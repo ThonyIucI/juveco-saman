@@ -307,7 +307,7 @@ function PaymentFormMock({ title, fieldsClassName }: IPaymentFormMockProps) {
           </div>
           {/* Vacío a propósito: para ver el texto de ayuda. */}
           <div className="space-y-2">
-            <Label htmlFor={`${idPrefix}-note`}>Nota (opcional)</Label>
+            <Label htmlFor={`${idPrefix}-note`} isOptional>Nota</Label>
             <Input
               id={`${idPrefix}-note`}
               placeholder="Ingresa una nota"

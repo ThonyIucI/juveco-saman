@@ -382,7 +382,8 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
               <div className="space-y-1.5">
                 <TextField
                   id="census-meter"
-                  label="Número de medidor de luz (opcional)"
+                  label="Número de medidor de luz"
+                  isOptional
                   icon={Zap}
                   inputMode="numeric"
                   autoComplete="off"

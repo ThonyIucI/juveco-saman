@@ -113,8 +113,8 @@ const toEditAccess = (value: TAccessValues, user: IUserResource): IEditAccessPay
 };
 
 const WHATSAPP_LABELS: Record<TWhatsAppMode, string> = {
-  phone: "Número de WhatsApp (opcional)",
-  username: "Usuario de WhatsApp (opcional)",
+  phone: "Número de WhatsApp",
+  username: "Usuario de WhatsApp",
 };
 
 /* El campo que corresponde a cada modo, para saber a cuál saltar si tiene un error. */
@@ -328,7 +328,7 @@ export default function UserFormModal({
           <form.Field name="neighborhoodId">
             {(field) => (
               <div className="space-y-2">
-                <Label htmlFor={field.name}>Barrio (opcional)</Label>
+                <Label htmlFor={field.name} isOptional>Barrio</Label>
                 <Select
                   inputId={field.name}
                   options={NEIGHBORHOOD_OPTIONS}
@@ -364,7 +364,9 @@ export default function UserFormModal({
               <div className="space-y-2">
                 {/* Mismo alto que el label de Barrio: los tabs no empujan el campo hacia abajo. */}
                 <div className="flex h-5 items-center justify-between gap-2">
-                  <Label htmlFor={WHATSAPP_FIELD_BY_MODE[whatsappMode]}>{WHATSAPP_LABELS[whatsappMode]}</Label>
+                  <Label htmlFor={WHATSAPP_FIELD_BY_MODE[whatsappMode]} isOptional>
+                    {WHATSAPP_LABELS[whatsappMode]}
+                  </Label>
                   <SegmentedTabs
                     className="-my-1.5"
                     label="Cómo se escribe el WhatsApp"
@@ -471,7 +473,8 @@ export default function UserFormModal({
                       {(field) => (
                         <TextField
                           id={field.name}
-                          label={hasLogin ? "Nueva contraseña (opcional)" : "Contraseña"}
+                          label={hasLogin ? "Nueva contraseña" : "Contraseña"}
+                          isOptional={hasLogin}
                           type="text"
                           autoComplete="new-password"
                           placeholder={hasLogin ? "Ingresa la nueva contraseña" : "Ingresa la contraseña"}
@@ -509,7 +512,7 @@ export default function UserFormModal({
         <form.Field name="note">
           {(field) => (
             <div className="space-y-2">
-              <Label htmlFor={field.name}>Nota (opcional)</Label>
+              <Label htmlFor={field.name} isOptional>Nota</Label>
               <Textarea
                 id={field.name}
                 name={field.name}

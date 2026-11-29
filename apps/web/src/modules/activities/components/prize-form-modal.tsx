@@ -252,7 +252,7 @@ export default function PrizeFormModal({
         <form.Field name="note">
           {(field) => (
             <div className="space-y-2">
-              <Label htmlFor={field.name}>Nota (opcional)</Label>
+              <Label htmlFor={field.name} isOptional>Nota</Label>
               <Textarea
                 id={field.name}
                 name={field.name}

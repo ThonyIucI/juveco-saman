@@ -266,7 +266,7 @@ export default function CensusPersonModal({
     <form.Field name="phone" validators={{ onSubmit: ({ value }) => phoneTakenError(value) }}>
       {(field) => (
         <div className="space-y-2">
-          <Label htmlFor={field.name}>Celular (opcional)</Label>
+          <Label htmlFor={field.name} isOptional>Celular</Label>
           <PhoneInput
             id={field.name}
             icon={Phone}

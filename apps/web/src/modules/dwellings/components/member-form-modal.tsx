@@ -362,7 +362,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
             <form.Field name="phone">
               {(field) => (
                 <div className="space-y-2">
-                  <Label htmlFor={field.name}>Celular (opcional)</Label>
+                  <Label htmlFor={field.name} isOptional>Celular</Label>
                   <PhoneInput
                     id={field.name}
                     icon={Phone}

@@ -1,5 +1,5 @@
 import { Input } from "@juveco/ui/components/input";
-import { Label } from "@juveco/ui/components/label";
+import { Label, OptionalBadge } from "@juveco/ui/components/label";
 import { cn } from "@juveco/ui/lib/utils";
 import type { LucideIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
@@ -17,6 +17,8 @@ interface ITextFieldProps extends Omit<ComponentProps<"input">, "value" | "onCha
   icon?: LucideIcon;
   /** Al lado de la etiqueta (p. ej. una `InfoTip`): la ayuda va ahí y no ocupa una línea abajo. */
   labelAction?: ReactNode;
+  /** Se puede dejar vacío: el badge «Opcional» a la derecha de la etiqueta. */
+  isOptional?: boolean;
 }
 
 /** Etiqueta + campo de texto + su error: lo que se repite en cada formulario. */
@@ -28,6 +30,7 @@ export default function TextField({
   errors,
   icon: Icon,
   labelAction,
+  isOptional = false,
   className,
   ...inputProps
 }: ITextFieldProps) {
@@ -38,9 +41,12 @@ export default function TextField({
         <div className="flex h-3.5 items-center gap-1.5">
           <Label htmlFor={id}>{label}</Label>
           {labelAction}
+          {isOptional && <OptionalBadge className="ml-auto" />}
         </div>
       ) : (
-        <Label htmlFor={id}>{label}</Label>
+        <Label htmlFor={id} isOptional={isOptional}>
+          {label}
+        </Label>
       )}
       <div className="relative">
         {Icon && (

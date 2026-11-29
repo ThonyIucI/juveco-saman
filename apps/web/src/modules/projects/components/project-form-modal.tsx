@@ -208,7 +208,7 @@ export default function ProjectFormModal({ open, project, onSaved, onClose }: IP
           <form.Field name="endDate">
             {(field) => (
               <div className="space-y-2">
-                <Label htmlFor={field.name}>{dateLabels.end} (opcional)</Label>
+                <Label htmlFor={field.name} isOptional>{dateLabels.end}</Label>
                 <DateField
                   id={field.name}
                   value={field.state.value}
@@ -229,7 +229,7 @@ export default function ProjectFormModal({ open, project, onSaved, onClose }: IP
           <form.Field name="goalAmount">
             {(field) => (
               <div className="space-y-2">
-                <Label htmlFor={field.name}>Meta de recaudación (opcional)</Label>
+                <Label htmlFor={field.name} isOptional>Meta de recaudación</Label>
                 <SolesInput
                   id={field.name}
                   placeholder="Ingresa la meta"
@@ -247,7 +247,8 @@ export default function ProjectFormModal({ open, project, onSaved, onClose }: IP
             {(field) => (
               <TextField
                 id={field.name}
-                label="Beneficiarios (opcional)"
+                label="Beneficiarios"
+                isOptional
                 inputMode="numeric"
                 autoComplete="off"
                 placeholder="Ej. 400 niños"
@@ -263,7 +264,7 @@ export default function ProjectFormModal({ open, project, onSaved, onClose }: IP
         <form.Field name="description">
           {(field) => (
             <div className="space-y-2">
-              <Label htmlFor={field.name}>Descripción (opcional)</Label>
+              <Label htmlFor={field.name} isOptional>Descripción</Label>
               <Textarea
                 id={field.name}
                 name={field.name}

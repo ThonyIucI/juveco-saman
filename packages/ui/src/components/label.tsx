@@ -1,9 +1,27 @@
 "use client";
 
+import { Badge } from "@juveco/ui/components/badge";
 import { cn } from "@juveco/ui/lib/utils";
 import * as React from "react";
 
-function Label({ className, ...props }: React.ComponentProps<"label">) {
+/**
+ * El badge gris «Opcional» al lado de la etiqueta de un campo (como `isOptional` del saas), en
+ * vez de «(opcional)» dentro del texto (Thony, 2026-11-29).
+ */
+function OptionalBadge({ className }: { className?: string }) {
+  return (
+    <Badge className={cn("font-medium", className)}>
+      Opcional
+    </Badge>
+  );
+}
+
+interface ILabelProps extends React.ComponentProps<"label"> {
+  /** Un campo que se puede dejar vacío: el badge «Opcional» a la derecha. */
+  isOptional?: boolean;
+}
+
+function Label({ className, isOptional = false, children, ...props }: ILabelProps) {
   return (
     <label
       data-slot="label"
@@ -12,8 +30,12 @@ function Label({ className, ...props }: React.ComponentProps<"label">) {
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      {/* Sin alto propio: el badge (20 px) no estira la etiqueta (14 px) ni corre el campo hacia abajo. */}
+      {isOptional && <OptionalBadge className="-my-1 ml-auto" />}
+    </label>
   );
 }
 
-export { Label };
+export { Label, OptionalBadge };

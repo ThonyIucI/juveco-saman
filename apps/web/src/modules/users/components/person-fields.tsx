@@ -70,7 +70,8 @@ export function PersonNameFields({ form, isFlat = false }: IPersonFieldsProps & 
           {(field) => (
             <TextField
               id={field.name}
-              label="Apellido paterno (opcional)"
+              label="Apellido paterno"
+              isOptional
               autoCapitalize="words"
               maxLength={PERSON_NAME_MAX_LENGTH}
               placeholder="Ingresa el apellido paterno"
@@ -86,7 +87,8 @@ export function PersonNameFields({ form, isFlat = false }: IPersonFieldsProps & 
           {(field) => (
             <TextField
               id={field.name}
-              label="Apellido materno (opcional)"
+              label="Apellido materno"
+              isOptional
               autoCapitalize="words"
               maxLength={PERSON_NAME_MAX_LENGTH}
               placeholder="Ingresa el apellido materno"
@@ -248,7 +250,7 @@ export function PersonGenderField({ form }: IPersonFieldsProps) {
     <form.Field name="gender">
       {(field) => (
         <div className="space-y-2">
-          <Label id={GENDER_LABEL_ID}>Género (opcional)</Label>
+          <Label id={GENDER_LABEL_ID} isOptional>Género</Label>
           <div
             role="radiogroup"
             aria-labelledby={GENDER_LABEL_ID}
@@ -288,7 +290,7 @@ export function PersonConditionFields({ form }: IPersonFieldsProps) {
       <form.Field name="conditions">
         {(field) => (
           <div className="space-y-2">
-            <Label id={CONDITIONS_LABEL_ID}>Condiciones de prioridad (opcional)</Label>
+            <Label id={CONDITIONS_LABEL_ID} isOptional>Condiciones de prioridad</Label>
             <ConditionChips labelledBy={CONDITIONS_LABEL_ID} value={field.state.value} onChange={field.handleChange} />
           </div>
         )}
@@ -297,7 +299,7 @@ export function PersonConditionFields({ form }: IPersonFieldsProps) {
       <form.Field name="conditionNote">
         {(field) => (
           <div className="space-y-2">
-            <Label htmlFor={field.name}>Detalle de las condiciones (opcional)</Label>
+            <Label htmlFor={field.name} isOptional>Detalle de las condiciones</Label>
             <Textarea
               id={field.name}
               name={field.name}

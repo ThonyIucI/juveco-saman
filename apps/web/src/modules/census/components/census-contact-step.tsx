@@ -161,7 +161,7 @@ export default function CensusContactStep({
       )}
 
       <div className="space-y-2">
-        <Label htmlFor="census-note">Nota (opcional)</Label>
+        <Label htmlFor="census-note" isOptional>Nota</Label>
         <Textarea
           id="census-note"
           rows={3}

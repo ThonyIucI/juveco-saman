@@ -429,7 +429,8 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
                 <div className="space-y-2">
                   <TextField
                     id={field.name}
-                    label="Número de medidor (opcional)"
+                    label="Número de medidor"
+                    isOptional
                     icon={Zap}
                     inputMode="numeric"
                     autoComplete="off"
@@ -474,7 +475,7 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
                 <div className="space-y-2">
                   {/* El (i) va fuera del label: tocarlo no debe enfocar el select. */}
                   <div className="flex items-center gap-1.5">
-                    <Label htmlFor={field.name}>Material de las paredes (opcional)</Label>
+                    <Label htmlFor={field.name} isOptional>Material de las paredes</Label>
                     <InfoTip label="Ayuda sobre el material de las paredes">{WALL_MATERIAL_HELP}</InfoTip>
                   </div>
                   <Select
@@ -555,7 +556,7 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
             <form.Field name="note">
               {(field) => (
                 <div className="space-y-2">
-                  <Label htmlFor={field.name}>Nota (opcional)</Label>
+                  <Label htmlFor={field.name} isOptional>Nota</Label>
                   <Textarea
                     id={field.name}
                     name={field.name}
