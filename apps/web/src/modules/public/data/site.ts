@@ -18,6 +18,16 @@ export const SITE = {
   whatsappUsername: null as string | null,
 } as const;
 
+/**
+ * El empadronamiento en «Eventos en curso» de la portada (Thony, 2026-11-29): para que cualquiera
+ * que entre pueda llenarlo. Al cerrar el censo, `isOpen: false` lo saca de la portada.
+ */
+export const CENSUS_CALL = {
+  isOpen: true,
+  title: "Empadronamiento de viviendas",
+  text: "Registra tu casa para recibir las ayudas",
+} as const;
+
 export interface ISiteFunction {
   icon: LucideIcon;
   title: string;

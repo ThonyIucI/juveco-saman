@@ -31,6 +31,15 @@
 		// proyecto Pages te asigna otro subdominio (`juveco-saman-xxx.pages.dev`), cámbialo acá.
 		"CORS_ORIGIN": "https://juveco-saman.gaiamundo.com,https://juveco-saman.pages.dev"
 	},
+	// Consultas públicas del censo (DNI, celular): 20 por minuto por conexión. Debe coincidir con
+	// CENSUS_LOOKUPS_PER_MINUTE. El namespace_id es un número cualquiera, único en la cuenta.
+	"ratelimits": [
+		{
+			"name": "PUBLIC_LOOKUP_LIMITER",
+			"namespace_id": "1301",
+			"simple": { "limit": 20, "period": 60 }
+		}
+	],
 	// Secrets (BETTER_AUTH_SECRET, SEED_TOKEN) se cargan con `wrangler secret put <NOMBRE>`.
 	"d1_databases": [
 		{

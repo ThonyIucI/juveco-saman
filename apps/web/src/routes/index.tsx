@@ -110,7 +110,16 @@ function EventSkeleton() {
   );
 }
 
-/* Con la forma del cartel: una tarjeta, más alta en celular donde va en dos filas. */
+/* Con la forma del cartel: una fila por evento; en escritorio, de a dos. */
 function EventPosterSkeleton() {
-  return <Skeleton className="h-52 w-full rounded-xl md:h-40" />;
+  return (
+    <div className="rounded-xl border border-border bg-card p-3 md:p-4">
+      <Skeleton className="mb-2.5 h-4 w-32 rounded-md" />
+      <div className="grid gap-2 md:grid-cols-2">
+        {Array.from({ length: 4 }, (_, index) => (
+          <Skeleton key={index} className="h-16 rounded-lg" />
+        ))}
+      </div>
+    </div>
+  );
 }

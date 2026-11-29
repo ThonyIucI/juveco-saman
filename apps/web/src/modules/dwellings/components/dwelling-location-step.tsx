@@ -3,7 +3,7 @@ import { Skeleton } from "@juveco/ui/components/skeleton";
 import { cn } from "@juveco/ui/lib/utils";
 import { DWELLING_COORDINATE_DECIMALS } from "@juveco/shared/dwellings";
 import { LocateFixed, MapPinOff } from "lucide-react";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 
 import { type ICoordinates, useCurrentPosition } from "@/common/hooks/use-current-position";
 
@@ -23,13 +23,18 @@ const formatCoordinate = (value: number) => value.toFixed(DWELLING_COORDINATE_DE
 interface IDwellingLocationStepProps {
   position: ICoordinates | null;
   onChange: (position: ICoordinates | null) => void;
+  /**
+   * Al entrar al paso sin pin, pide la ubicación del celular de una vez (formulario público:
+   * la gente espera que el mapa ya muestre dónde está y solo mover el pin).
+   */
+  shouldLocateOnMount?: boolean;
 }
 
 /**
  * Paso «Ubicación»: mapa satelital (o de calles) con un pin que se mueve tocando o arrastrando.
  * Las coordenadas salen del pin; «Usar mi ubicación» lo lleva al GPS del celular.
  */
-export default function DwellingLocationStep({ position, onChange }: IDwellingLocationStepProps) {
+export default function DwellingLocationStep({ position, onChange, shouldLocateOnMount = false }: IDwellingLocationStepProps) {
   const CurrentPosition = useCurrentPosition();
   const [layer, setLayer] = useState<TMapLayer>("streets");
   const [flyTarget, setFlyTarget] = useState<IFlyTarget | null>(null);
@@ -45,12 +50,19 @@ export default function DwellingLocationStep({ position, onChange }: IDwellingLo
     }
   };
 
+  useEffect(() => {
+    if (shouldLocateOnMount && !position) {
+      void locateMe();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button type="button" variant="outline" onClick={locateMe}>
           <LocateFixed className={cn(CurrentPosition.loading && "animate-pulse motion-reduce:animate-none")} />
-          {CurrentPosition.loading ? "Buscando tu ubicación…" : "Usar mi ubicación"}
+          {CurrentPosition.loading ? "Buscando tu ubicación…" : shouldLocateOnMount ? "Volver a mi ubicación" : "Usar mi ubicación"}
         </Button>
 
         <div role="group" aria-label="Tipo de mapa" className="inline-flex gap-0.5 rounded-lg bg-muted p-0.5">

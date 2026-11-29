@@ -12,6 +12,7 @@ import {
   PROJECT_NAME_LENGTH_MESSAGE,
   PROJECT_NAME_MAX_LENGTH,
   PROJECT_NAME_REQUIRED_MESSAGE,
+  PROJECT_TYPES,
   type TProjectType,
   projectDateLabels,
   projectTypeLabels,
@@ -38,7 +39,8 @@ const isPositiveInteger = (value: string) => /^\d+$/.test(value.trim()) && Numbe
 
 const formSchema = z
   .object({
-    type: z.enum([EProjectType.EVENT, EProjectType.PROJECT]),
+    /* Los valores como texto («EVENT»), igual que `TYPE_OPTIONS` y el recurso: el enum de zod no los mezcla. */
+    type: z.enum(PROJECT_TYPES),
     name: z
       .string()
       .trim()

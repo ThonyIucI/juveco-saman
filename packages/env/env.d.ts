@@ -25,6 +25,10 @@ export interface CloudflareEnv {
   IDPOS_IDENTIFICATION_URL?: string;
   /** Cabecera `I-Store` de id-pos, si el servicio la pide. */
   IDPOS_STORE_ID?: string;
+  /** Captcha del formulario público (Cloudflare Turnstile). Sin él, el captcha está apagado. Secret. */
+  TURNSTILE_SECRET_KEY?: string;
+  /** Límite de consultas públicas (DNI, celular) por conexión: `ratelimits` en wrangler.jsonc. */
+  PUBLIC_LOOKUP_LIMITER?: RateLimit;
 }
 
 declare global {

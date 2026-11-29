@@ -136,8 +136,9 @@ export default function MemberFormModal({ open, dwelling, member, onSaved, onClo
   /* RENIEC solo para una persona nueva: si ya está registrada (o se edita), no se consulta. */
   const autofill = useDocumentAutofill(form, !isEdit && !linked && !documentMatch);
 
+  /* `keepDefaultValues`: si no, el siguiente render de `useForm` vuelve a los valores vacíos. */
   const resetTo = (values: TMemberPersonValues) => {
-    form.reset(values);
+    form.reset(values, { keepDefaultValues: true });
     setTab("main");
     focusById(DOCUMENT_INPUT_ID);
   };

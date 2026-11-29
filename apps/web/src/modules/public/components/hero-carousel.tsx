@@ -54,7 +54,7 @@ export default function HeroCarousel({ hasEvent = true }: { hasEvent?: boolean }
       onMouseLeave={() => setIsHovered(false)}
       onFocus={() => setIsFocused(true)}
       onBlur={() => setIsFocused(false)}
-      className="relative isolate flex min-h-[64svh] scroll-mt-16 items-end overflow-hidden bg-linear-to-br from-primary to-[#14214A]"
+      className="relative isolate flex min-h-[82svh] scroll-mt-16 flex-col overflow-hidden bg-linear-to-br from-primary to-[#14214A] md:min-h-[72svh]"
     >
       <motion.div aria-hidden style={{ y: photoY }} className="absolute inset-0 -z-10">
         <AnimatePresence initial={false}>
@@ -76,31 +76,37 @@ export default function HeroCarousel({ hasEvent = true }: { hasEvent?: boolean }
         </AnimatePresence>
       </motion.div>
 
-      {/* Oscurece abajo y a la izquierda (donde va el texto) para que se lea sobre cualquier foto. */}
+      {/*
+        Oscurece solo arriba (título) y abajo (botones); el centro queda claro para que se vea la
+        foto (Thony, 2026-11-29: las letras y los botones tapaban las imágenes).
+      */}
       {slide && (
-        <>
-          <div
-            aria-hidden
-            className="absolute inset-0 -z-10 bg-linear-to-t from-[#0b1330]/90 via-[#0b1330]/65 to-[#0b1330]/10"
-          />
-          <div
-            aria-hidden
-            className="absolute inset-0 -z-10 bg-linear-to-r from-[#0b1330]/70 via-[#0b1330]/30 to-transparent"
-          />
-        </>
+        <div
+          aria-hidden
+          className="absolute inset-0 -z-10 bg-linear-to-b from-[#0b1330]/85 via-[#0b1330]/10 to-[#0b1330]/90"
+        />
       )}
 
-      <div className={cn("mx-auto w-full max-w-6xl px-4 pt-20 md:px-6", hasEvent ? "pb-24 md:pb-28" : "pb-12 md:pb-16")}>
+      {/* Título arriba y botones abajo, con el medio libre para la foto. */}
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-6xl flex-1 flex-col justify-between gap-10 px-4 pt-10 md:px-6",
+          hasEvent ? "pb-20 md:pb-24" : "pb-10 md:pb-14",
+        )}
+      >
         <motion.div
           initial={isReduced ? false : { opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, ease: EASE_OUT }}
           className="max-w-xl text-white"
         >
-          {/* El nombre es el título (Thony, 2026-11-28): blanco, 700, 24px. El dorado suelto se perdía en fotos claras. */}
-          <h1 className="font-heading text-2xl leading-tight font-bold uppercase">{SITE.fullName}</h1>
-          <p className="mt-3 text-base text-white/85">{SITE.intro}</p>
-          <div className="mt-6 flex flex-wrap gap-3">
+          {/* El nombre es el título (Thony, 2026-11-28): blanco, 700, 24px, con aire entre letras y líneas. */}
+          <h1 className="font-heading text-2xl leading-snug font-bold tracking-wide uppercase">{SITE.fullName}</h1>
+          <p className="mt-2 text-base leading-relaxed text-white/90">{SITE.intro}</p>
+        </motion.div>
+
+        <div className="text-white">
+          <div className="flex flex-wrap gap-3">
             {hasEvent && (
               <button
                 type="button"
@@ -122,11 +128,10 @@ export default function HeroCarousel({ hasEvent = true }: { hasEvent?: boolean }
               <ArrowDown />
             </button>
           </div>
-        </motion.div>
 
         {slideCount > 1 && slide && (
-          <div className="mt-8 flex items-center gap-4 text-sm text-white/80">
-            <div className="flex">
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/80">
+            <div className="-ml-3 flex">
               {slides.map((item, dotIndex) => (
                 <button
                   key={item.image}
@@ -147,12 +152,13 @@ export default function HeroCarousel({ hasEvent = true }: { hasEvent?: boolean }
             </div>
             <span
               aria-live={isPaused ? "polite" : "off"}
-              className="rounded-full bg-black/55 px-3 py-1 font-medium text-white backdrop-blur-sm"
+              className="max-w-full truncate rounded-full bg-black/55 px-3 py-1 font-medium text-white backdrop-blur-sm"
             >
               {slide.caption}
             </span>
           </div>
         )}
+        </div>
       </div>
     </section>
   );

@@ -58,7 +58,7 @@ const useIsOverContent = (): boolean => {
 
   useEffect(() => {
     const targets = [document.getElementById(FOLLOW_ID), document.querySelector("footer")].filter(
-      (target): target is Element => target !== null,
+      (target): target is HTMLElement => target !== null,
     );
     if (targets.length === 0) {
       return;

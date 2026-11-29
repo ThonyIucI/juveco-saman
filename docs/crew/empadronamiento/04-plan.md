@@ -59,6 +59,21 @@ Aprobado por Thony el 2026-11-28.
     - **Alta:** «Agregar integrantes» es una lista repetible. Cada fila tiene su buscador por DNI, que crea a la persona si no existe, más parentesco y ⭐. Se guarda todo junto.
     - **Formulario de persona** por pasos, con el DNI primero: DNI → Principal → Contacto → Prioridad. El género va como grupo de botones.
     - **Autocompletar con DNI:** se deja el punto preparado. El proveedor (cuenta propia de consulta RENIEC) se conecta después; no se usa el gateway de id-pos.
+16. **Formulario público, ajustes** (Thony, 2026-11-29; manda sobre la 11 donde choquen):
+    - **Autocompletar por DNI también en el público**, con el servicio de identificación de id-pos, para que el equipo llene más rápido. Va frenado por conexión (20 consultas por minuto). Sigue sin mostrar si alguien ya está en la base.
+    - **El material de las paredes es obligatorio** en el público. En el panel sigue opcional.
+    - Con sesión iniciada no se pide el contacto de quien llena. Sin sesión, el celular va primero y autocompleta el nombre si ese número ya envió antes.
+    - El avance se guarda en el celular. Antes de enviar hay un resumen opcional.
+17. **Al aprobar: actualizar a la persona que ya existía con datos parciales, no crear otra** (Thony, 2026-11-29). Pendiente para la pantalla de revisión (2b).
+    - **El caso:** alguien registró a «Marcos Garrido» al venderle un bingo, sin DNI ni segundo apellido. Luego llega en el censo «Marcos Edmundo Garrido Yarlequé» con DNI y fecha, que son los datos oficiales de RENIEC. Es la misma persona: hay que **completar** su registro, no crear un duplicado.
+    - **Qué buscar por cada persona de la solicitud** que no coincide por DNI: personas existentes **sin DNI** cuyo nombre sea compatible:
+      - el primer nombre coincide, sin importar mayúsculas ni tildes;
+      - el apellido paterno coincide;
+      - si la existente tiene apellido materno, también coincide;
+      - el celular igual suma confianza.
+    - **En la revisión** se muestra «Puede ser: Marcos Garrido (sin DNI)» con dos opciones: **«Es la misma: actualizar»** o **«Es otra persona: crear nueva»**. Nunca se une sola: lo decide el admin.
+    - **Al actualizar:** los datos oficiales (nombres completos, apellidos, DNI, fecha, género) pisan los parciales. Lo que solo tenía la existente se conserva: celular, notas e historial de bingos, pagos y equipos. Es el mismo id, así que no se mueve nada.
+    - Se reutiliza la búsqueda de parecidos que ya existe (`/users/matches` por nombres + apellido paterno), que hoy pide fecha de nacimiento. Hay que ampliarla para encontrar personas sin fecha ni DNI.
 13. **Nuevo orden de trabajo** (el ítem creció; se pasa del tope de 4 slices):
     - **2 (ajuste):** diseño, pasos 1–3 sin fotos, mapa y material.
     - **2b:** formulario público con solicitudes y revisión.

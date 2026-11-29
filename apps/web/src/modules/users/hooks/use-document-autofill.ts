@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 
 import { isoToWrittenDate } from "@/common/utils/person-form";
 import type { TPersonFormApi } from "@/modules/users/components/person-fields";
-import { useDocumentLookup } from "@/modules/users/hooks/use-document-lookup";
+import { type TDocumentLookupRequest, useDocumentLookup } from "@/modules/users/hooks/use-document-lookup";
 
 const AUTOFILL_FIELDS = ["firstName", "paternalLastName", "maternalLastName", "birthDate", "gender"] as const;
 type TAutofillField = (typeof AUTOFILL_FIELDS)[number];
@@ -17,9 +17,9 @@ type TAutofillField = (typeof AUTOFILL_FIELDS)[number];
  * del nuevo, pero lo que se escribió o corrigió a mano no se pisa. `isEnabled` en falso (editar,
  * o la persona ya está registrada) no consulta.
  */
-export const useDocumentAutofill = (form: TPersonFormApi, isEnabled: boolean) => {
+export const useDocumentAutofill = (form: TPersonFormApi, isEnabled: boolean, lookup?: TDocumentLookupRequest) => {
   const documentNumber = useStore(form.store, (state) => state.values.documentNumber as string);
-  const { result, isLooking } = useDocumentLookup(documentNumber, isEnabled);
+  const { result, isLooking } = useDocumentLookup(documentNumber, isEnabled, lookup);
   /* Lo último que puso el autocompletado en cada campo. */
   const filledRef = useRef<Partial<Record<TAutofillField, string>>>({});
 

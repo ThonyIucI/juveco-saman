@@ -12,7 +12,17 @@ const LOOKUP_DEBOUNCE_MS = 400;
  * `isEnabled` (p. ej. la persona ya está registrada) no consulta. Si falla o no lo encuentra,
  * devuelve `null` y se sigue a mano: nunca muestra error.
  */
-export const useDocumentLookup = (documentNumber: string, isEnabled: boolean) => {
+export type TDocumentLookupRequest = (
+  documentNumber: string,
+  signal?: AbortSignal,
+) => Promise<IDocumentLookupResource | null>;
+
+/* `lookup`: el panel usa la ruta con sesión; el formulario público, la pública (con límite). */
+export const useDocumentLookup = (
+  documentNumber: string,
+  isEnabled: boolean,
+  lookup: TDocumentLookupRequest = lookupDocumentRequest,
+) => {
   const [result, setResult] = useState<IDocumentLookupResource | null>(null);
   const [isLooking, setIsLooking] = useState(false);
   const trimmed = documentNumber.trim();
@@ -28,7 +38,7 @@ export const useDocumentLookup = (documentNumber: string, isEnabled: boolean) =>
     const timer = window.setTimeout(async () => {
       setIsLooking(true);
       try {
-        const found = await lookupDocumentRequest(trimmed, controller.signal);
+        const found = await lookup(trimmed, controller.signal);
         if (!controller.signal.aborted) {
           setResult(found);
         }

@@ -16,6 +16,8 @@ export const env = createEnv({
   clientPrefix: "VITE_",
   client: {
     VITE_SERVER_URL: serverUrlSchema,
+    /** Clave pública de Cloudflare Turnstile (captcha del formulario público). Sin ella, no hay captcha. */
+    VITE_TURNSTILE_SITE_KEY: z.string().optional(),
   },
   runtimeEnv: viteEnv,
   emptyStringAsUndefined: true,

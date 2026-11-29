@@ -6,12 +6,12 @@ import {
   type IMeterMatchResource,
   dwellingCodeTakenMessage,
   dwellingHasFamiliesMessage,
-  formatDwellingCode,
 } from "@juveco/shared/dwellings";
-import { isKnownNeighborhood, neighborhoodOf } from "@juveco/shared/neighborhoods";
-import { and, eq, max, ne, sql } from "drizzle-orm";
+import { isKnownNeighborhood } from "@juveco/shared/neighborhoods";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 
+import { nextCodeOf } from "../lib/dwelling-codes";
 import { addMember, addMembers, removeMember, updateMember } from "../lib/dwelling-members";
 import {
   createDwellingSchema,
@@ -45,25 +45,6 @@ const METER_QUERY_MESSAGE = "Indica el número de medidor.";
 const MAX_METER_MATCHES = 5;
 
 type TDb = ReturnType<typeof createDb>;
-
-/* El correlativo que sigue en el barrio: el máximo actual más uno. */
-const nextSequenceOf = async (db: TDb, neighborhoodId: string): Promise<number> => {
-  const row = await db
-    .select({ last: max(dwellings.localSequence) })
-    .from(dwellings)
-    .where(eq(dwellings.neighborhoodId, neighborhoodId))
-    .get();
-  return (row?.last ?? 0) + 1;
-};
-
-const nextCodeOf = async (db: TDb, neighborhoodId: string): Promise<{ sequence: number; code: string }> => {
-  const neighborhood = neighborhoodOf(neighborhoodId);
-  if (!neighborhood) {
-    throw badRequest(DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE);
-  }
-  const sequence = await nextSequenceOf(db, neighborhoodId);
-  return { sequence, code: formatDwellingCode(neighborhood.prefix, sequence) };
-};
 
 const findFamilyRow = async (db: TDb, dwellingId: string, familyId: string) => {
   const row = await db

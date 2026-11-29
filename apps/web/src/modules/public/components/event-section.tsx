@@ -1,11 +1,13 @@
 import { EActivityType, activityTypeLabels } from "@juveco/shared/activities";
 import type { IPublicActivity, IPublicProject } from "@juveco/shared/public";
-import { ArrowRight, Clock } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowRight, ClipboardList, Clock } from "lucide-react";
 
 import { formatLongDate } from "@/common/utils/format-date";
+import { CENSUS_CALL } from "@/modules/public/data/site";
 import { ACTIVITY_ICONS } from "@/modules/public/utils/activity-icons";
-import { activityFirstDateOf, activityNextDateOf, activityShownDateOf } from "@/modules/public/utils/activity-links";
-import { countdownLabelOf, daysUntil } from "@/modules/public/utils/event-dates";
+import { activityNextDateOf, activityShownDateOf } from "@/modules/public/utils/activity-links";
+import { compareByNearest, countdownLabelOf, daysUntil } from "@/modules/public/utils/event-dates";
 
 import AccountsPanel from "./accounts-panel";
 import ActivityLink from "./activity-link";
@@ -30,7 +32,7 @@ const statusOf = (activity: IPublicActivity): string => {
  */
 export default function EventSection({ event }: { event: IPublicProject }) {
   const activities = [...event.activities].sort((first, second) =>
-    activityFirstDateOf(first).localeCompare(activityFirstDateOf(second)),
+    compareByNearest(activityShownDateOf(first), activityShownDateOf(second)),
   );
   const facts = [
     formatLongDate(event.startDate),
@@ -40,11 +42,34 @@ export default function EventSection({ event }: { event: IPublicProject }) {
   return (
     <SiteSection
       tone="navy"
-      eyebrow="Evento en curso"
+      eyebrow="Eventos en curso"
       title={event.name}
       intro={event.description ?? `${facts.join(", ")}. Estas actividades reúnen los fondos para hacerla posible.`}
     >
       <RevealGroup className="grid gap-4 md:grid-cols-2">
+        {/* El censo va primero mientras esté abierto: es lo que cualquiera puede hacer ya. */}
+        {CENSUS_CALL.isOpen && (
+          <RevealItem>
+            <Link
+              to="/censo"
+              className="group flex min-h-24 items-center gap-3 rounded-xl border border-gold/60 bg-gold/10 p-4 transition-colors hover:border-gold hover:bg-gold/15 md:min-h-32 md:gap-4 md:p-5"
+            >
+              <span className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-gold text-gold-foreground">
+                <ClipboardList aria-hidden className="size-6" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="text-xs font-semibold tracking-widest text-gold uppercase">Abierto ahora</span>
+                <span className="mt-1 block font-heading text-xl font-semibold text-white">{CENSUS_CALL.title}</span>
+                <span className="mt-1 block text-sm text-white/80">{CENSUS_CALL.text}. Toma unos 5 minutos.</span>
+                <span className="mt-1 block text-sm font-semibold text-gold">Llenar el formulario</span>
+              </span>
+              <ArrowRight
+                aria-hidden
+                className="size-6 shrink-0 text-white/70 transition-transform group-hover:translate-x-1 group-hover:text-gold motion-reduce:transition-none"
+              />
+            </Link>
+          </RevealItem>
+        )}
         {activities.map((activity) => {
           const Icon = ACTIVITY_ICONS[activity.type];
           return (

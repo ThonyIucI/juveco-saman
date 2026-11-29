@@ -1,5 +1,5 @@
 import { Skeleton } from "@juveco/ui/components/skeleton";
-import { EUserRole, userRoleLabels } from "@juveco/shared/roles";
+import { EUserRole, parseUserRole, userRoleLabels } from "@juveco/shared/roles";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { PartyPopper, UsersRound } from "lucide-react";
 import { useEffect } from "react";
@@ -83,7 +83,7 @@ function DashboardPage() {
       */}
       <PageBox>
         <h1 className="font-heading text-xl font-semibold text-foreground">Hola, {user.name}</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">{userRoleLabels[user.role]}</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">{userRoleLabels[parseUserRole(user.role)]}</p>
       </PageBox>
 
       <PageBox isFill>

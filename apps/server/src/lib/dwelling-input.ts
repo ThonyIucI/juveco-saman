@@ -107,7 +107,22 @@ export const createDwellingSchema = z
   })
   .transform(withoutStaleOtherMaterial);
 
-const contactSchema = z
+/* La vivienda de una solicitud pública: igual que el alta, sin código (se asigna al aprobar). */
+/* En el formulario público el material es obligatorio (Thony, 2026-11-29); en el panel sigue opcional. */
+export const submittedDwellingSchema = z
+  .object({
+    ...dwellingInputShape,
+    neighborhoodId: neighborhoodRequiredSchema,
+    wallMaterial: z.enum(EWallMaterial, DWELLING_MATERIAL_INVALID_MESSAGE),
+  })
+  .refine(hasCoordinatesPair, { message: DWELLING_COORDINATES_PAIR_MESSAGE })
+  .refine(hasOtherMaterialText, {
+    path: ["wallMaterialOther"],
+    message: DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE,
+  })
+  .transform(withoutStaleOtherMaterial);
+
+export const contactSchema = z
   .object({
     name: z
       .string(FAMILY_CONTACT_NAME_REQUIRED_MESSAGE)
@@ -119,7 +134,7 @@ const contactSchema = z
   .nullable();
 
 /* El jefe no tiene parentesco que elegir: es «Jefe(a)». Sin él, el servidor usa «Hijo(a)». */
-const relationshipSchema = z
+export const relationshipSchema = z
   .enum(EFamilyRelationship, FAMILY_RELATIONSHIP_INVALID_MESSAGE)
   .refine((relationship) => relationship !== EFamilyRelationship.HEAD, FAMILY_RELATIONSHIP_INVALID_MESSAGE)
   .optional();
