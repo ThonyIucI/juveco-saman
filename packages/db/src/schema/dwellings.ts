@@ -32,6 +32,8 @@ export const dwellings = sqliteTable(
     note: text("note"),
     /* Carpeta de Drive con las fotos («SR-0001 - Familia Pérez»). Se crea con la primera foto. */
     photosFolderId: text("photos_folder_id"),
+    /* Cuántas fotos tiene: se actualiza al subir o borrar, para filtrar «sin fotos» sin preguntar a Drive. */
+    photoCount: integer("photo_count").default(0).notNull(),
     ...timestamps(),
   },
   (table) => [

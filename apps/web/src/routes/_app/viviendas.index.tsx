@@ -3,31 +3,47 @@ import { iconButtonVariants } from "@juveco/ui/components/icon-button";
 import { ECensusSubmissionStatus } from "@juveco/shared/census-submissions";
 import type { IDwellingDetailResource, IDwellingResource } from "@juveco/shared/dwellings";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { House, Inbox, Pencil, Plus, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { House, Inbox, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { type ChangeEvent, useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
 import EmptyState from "@/common/components/empty-state";
+import FilterButton from "@/common/components/filter-button";
 import ListPagination, { ResultsCounter } from "@/common/components/list-pagination";
 import Loadable from "@/common/components/loadable";
 import PageBox from "@/common/components/page-box";
 import PageContainer from "@/common/components/page-container";
 import PageHeader from "@/common/components/page-header";
 import type { IRowAction } from "@/common/components/row-actions";
+import SearchInput from "@/common/components/search-input";
+import StickyToolbar from "@/common/components/sticky-toolbar";
 import { useBoolean } from "@/common/hooks/use-boolean";
 import { usePagination } from "@/common/hooks/use-pagination";
+import { useSessionState } from "@/common/hooks/use-session-state";
 import DwellingCardList from "@/modules/dwellings/components/dwelling-card-list";
+import {
+  DwellingFilterFields,
+  DwellingFiltersModal,
+  DwellingStatusFilter,
+} from "@/modules/dwellings/components/dwelling-filters";
 import DwellingFormModal from "@/modules/dwellings/components/dwelling-form-modal";
 import DwellingTable from "@/modules/dwellings/components/dwelling-table";
 import { useListCensusSubmissions } from "@/modules/census/hooks/use-census-submissions";
 import { useDeleteDwelling } from "@/modules/dwellings/hooks/use-delete-dwelling";
 import { useListDwellings } from "@/modules/dwellings/hooks/use-list-dwellings";
+import {
+  EMPTY_DWELLING_FILTERS,
+  type IDwellingFilters,
+  countActiveDwellingFilters,
+  matchesDwellingFilters,
+} from "@/modules/dwellings/utils/dwelling-filters";
 
 export const Route = createFileRoute("/_app/viviendas/")({
   component: DwellingsPage,
 });
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
+const FILTERS_STORAGE_KEY = "juveco:dwelling-filters";
 
 const pluralize = (count: number, singular: string, plural: string) =>
   `${count} ${count === 1 ? singular : plural}`;
@@ -44,6 +60,9 @@ function DwellingsPage() {
   const showForm = useBoolean();
   const [editTarget, setEditTarget] = useState<IDwellingResource | undefined>();
   const [deleteTarget, setDeleteTarget] = useState<IDwellingResource | null>(null);
+  /* Siguen puestos al volver a la lista, hasta cerrar la pestaña (Thony, 2026-11-29). */
+  const [filters, setFilters] = useSessionState<IDwellingFilters>(FILTERS_STORAGE_KEY, EMPTY_DWELLING_FILTERS);
+  const showFilters = useBoolean();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -59,8 +78,30 @@ function DwellingsPage() {
 
   const { dwellings } = ListDwellings;
   const isLoading = ListDwellings.loading && dwellings.length === 0;
-  const pager = usePagination(dwellings, { initialPageSize: PAGE_SIZE_OPTIONS[0] });
-  const hasContent = !isLoading && dwellings.length > 0;
+  const visible = dwellings.filter((dwelling) => matchesDwellingFilters(dwelling, filters));
+  const activeFilterCount = countActiveDwellingFilters(filters);
+  const pager = usePagination(visible, { initialPageSize: PAGE_SIZE_OPTIONS[0] });
+  const hasContent = !isLoading && visible.length > 0;
+
+  /* Con otros filtros, la página actual puede no existir: se vuelve a la primera. */
+  const handleFiltersChange = (next: IDwellingFilters) => {
+    setFilters(next);
+    pager.resetPage();
+  };
+
+  const handleSearchChange = (event: ChangeEvent<HTMLInputElement>) =>
+    handleFiltersChange({ ...filters, term: event.target.value });
+
+  const clearFilters = () => handleFiltersChange(EMPTY_DWELLING_FILTERS);
+
+  const searchInput = (
+    <SearchInput
+      placeholder="Buscar vivienda…"
+      aria-label="Buscar vivienda por código, medidor o nombre de un integrante"
+      value={filters.term}
+      onChange={handleSearchChange}
+    />
+  );
 
   const openDetail = (dwelling: IDwellingResource) =>
     navigate({ to: "/viviendas/$dwellingId", params: { dwellingId: dwelling.id } });
@@ -170,6 +211,44 @@ function DwellingsPage() {
             </div>
           }
         >
+          {/* Escritorio: el buscador y el estado en badges arriba (con «Quitar filtros»), y los demás filtros en una fila. */}
+          {dwellings.length > 0 && (
+            <div className="hidden space-y-3 md:block">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <div className="w-full max-w-sm">{searchInput}</div>
+                <DwellingStatusFilter filters={filters} onChange={handleFiltersChange} />
+                {(activeFilterCount > 0 || filters.term) && (
+                  <Button type="button" variant="link" className="ml-auto" onClick={clearFilters}>
+                    Quitar filtros
+                  </Button>
+                )}
+              </div>
+              <DwellingFilterFields filters={filters} onChange={handleFiltersChange} isRow />
+            </div>
+          )}
+
+          {/* Celular: el buscador en su barra fija y, a su derecha, el botón que abre los filtros. */}
+          {dwellings.length > 0 && (
+            <StickyToolbar className="md:hidden">
+              <div className="flex items-center gap-2">
+                <div className="min-w-0 flex-1">{searchInput}</div>
+                <FilterButton activeCount={activeFilterCount} onClick={showFilters.on} />
+              </div>
+            </StickyToolbar>
+          )}
+
+          {!isLoading && dwellings.length > 0 && visible.length === 0 && (
+            <EmptyState
+              icon={Search}
+              title={filters.term.trim() ? `Sin resultados para "${filters.term.trim()}"` : "Ninguna coincide con los filtros"}
+              action={
+                <Button type="button" variant="link" onClick={clearFilters}>
+                  Quitar filtros
+                </Button>
+              }
+            />
+          )}
+
           {!isLoading && dwellings.length === 0 && (
             <EmptyState
               icon={House}
@@ -209,6 +288,14 @@ function DwellingsPage() {
           )}
         </Loadable>
       </PageBox>
+
+      <DwellingFiltersModal
+        open={showFilters.active}
+        filters={filters}
+        resultCount={visible.length}
+        onChange={handleFiltersChange}
+        onClose={showFilters.off}
+      />
 
       <DwellingFormModal
         open={showForm.active}

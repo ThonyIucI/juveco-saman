@@ -319,13 +319,30 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
             {(isSubmitting) => (
               <>
                 {/* Anterior y Siguiente siempre a la vista; guardar, en el último paso (o siempre, al editar). */}
-                <Button type="button" variant="outline" disabled={step === FIRST_STEP} onClick={goBack}>
+                {/*
+                  En celular, Anterior y Siguiente solo con su chevron: con el texto no entraban junto a
+                  «Guardar cambios» (Thony, 2026-11-29). El nombre queda para el lector de pantalla.
+                */}
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label="Anterior"
+                  className="max-sm:flex-none! max-sm:px-3"
+                  disabled={step === FIRST_STEP}
+                  onClick={goBack}
+                >
                   <ChevronLeft />
-                  Anterior
+                  <span className="hidden sm:inline">Anterior</span>
                 </Button>
                 {!isLastStep && (
-                  <Button type="button" variant={isEdit ? "outline" : "default"} onClick={goNext}>
-                    Siguiente
+                  <Button
+                    type="button"
+                    variant={isEdit ? "outline" : "default"}
+                    aria-label="Siguiente"
+                    className="max-sm:flex-none! max-sm:px-3"
+                    onClick={goNext}
+                  >
+                    <span className="hidden sm:inline">Siguiente</span>
                     <ChevronRight />
                   </Button>
                 )}

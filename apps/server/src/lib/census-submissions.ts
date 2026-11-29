@@ -427,7 +427,11 @@ export const approveSubmission = async (
   /* De `Pendientes/<id>` a «SR-0001 - Familia Pérez». Si falla, la vivienda ya está y las fotos se ven igual. */
   const { photosFolderId } = row;
   if (photosFolderId) {
-    await tryDrive(() => moveToRootAndRename(photosFolderId, dwellingFolderName(code, headLastNamesOf(payload))));
+    await tryDrive(async () => {
+      await moveToRootAndRename(photosFolderId, dwellingFolderName(code, headLastNamesOf(payload)));
+      const photos = await listFiles(photosFolderId);
+      await db.update(dwellings).set({ photoCount: photos.length }).where(eq(dwellings.id, dwellingId));
+    });
   }
   return dwellingId;
 };

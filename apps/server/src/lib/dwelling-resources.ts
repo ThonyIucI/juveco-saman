@@ -7,6 +7,7 @@ import { ageOn, todayInLima } from "@juveco/shared/dates";
 import {
   type IDwellingDetailResource,
   type IDwellingResource,
+  ageGroupOf,
   formatDwellingCode,
 } from "@juveco/shared/dwellings";
 import {
@@ -92,13 +93,14 @@ const compareMembers = (first: IMemberRow, second: IMemberRow): number => {
   return fullName(first.user).localeCompare(fullName(second.user), "es");
 };
 
-const loadConditions = async (db: TDb, dwellingId: string): Promise<Map<string, EUserCondition[]>> => {
-  const rows = await db
+/* Las condiciones de los integrantes (de una vivienda, o de todas si no se pasa `dwellingId`). */
+const loadConditions = async (db: TDb, dwellingId?: string): Promise<Map<string, EUserCondition[]>> => {
+  const query = db
     .select({ userId: userConditions.userId, condition: userConditions.condition })
     .from(userConditions)
     .innerJoin(familyMembers, eq(familyMembers.userId, userConditions.userId))
-    .innerJoin(families, eq(families.id, familyMembers.familyId))
-    .where(eq(families.dwellingId, dwellingId));
+    .innerJoin(families, eq(families.id, familyMembers.familyId));
+  const rows = await (dwellingId ? query.where(eq(families.dwellingId, dwellingId)) : query);
   const byUser = new Map<string, EUserCondition[]>();
   for (const { userId, condition } of rows) {
     byUser.set(userId, [...(byUser.get(userId) ?? []), condition]);
@@ -131,23 +133,40 @@ const toMemberResource = (
   conditions: [...(conditions.get(row.user.id) ?? [])].sort(),
 });
 
-/** Lo que dice la lista de una vivienda, sacado de sus familias. */
-interface IDwellingSummary {
-  familyCount: number;
-  memberCount: number;
-  headNames: string[];
-}
+/** Lo que dice la lista de una vivienda, sacado de sus familias: lo que se ve y lo que se filtra. */
+type TDwellingSummary = Pick<
+  IDwellingResource,
+  "familyCount" | "memberCount" | "headNames" | "memberNames" | "conditions" | "ageGroups" | "hasContact"
+>;
 
-const summarize = (rows: IMemberRow[]): IDwellingSummary => ({
+/* Una familia tiene a quién avisar si su jefe(a) tiene celular o si dejó un contacto. */
+const isFamilyReachable = (familyRows: IMemberRow[]): boolean => {
+  const family = familyRows[0]?.family;
+  const head = familyRows.find((row) => row.relationship === EFamilyRelationship.HEAD);
+  return Boolean((head && toPhoneResource(head.user)) || (family && toContact(family)));
+};
+
+const unique = <TItem>(items: TItem[]): TItem[] => [...new Set(items)];
+
+const summarize = (rows: IMemberRow[], conditions: Map<string, EUserCondition[]>, today: string): TDwellingSummary => ({
   familyCount: new Set(rows.map((row) => row.family.id)).size,
   memberCount: rows.length,
   headNames: rows
     .filter((row) => row.relationship === EFamilyRelationship.HEAD)
     .map((row) => fullName(row.user))
     .sort((first, second) => first.localeCompare(second, "es")),
+  memberNames: rows.map((row) => fullName(row.user)),
+  conditions: unique(rows.flatMap((row) => conditions.get(row.user.id) ?? [])).sort(),
+  ageGroups: unique(
+    rows.flatMap((row) => {
+      const group = row.birthDate ? ageGroupOf(ageOn(row.birthDate, today)) : null;
+      return group ? [group] : [];
+    }),
+  ),
+  hasContact: [...groupBy(rows, (row) => row.family.id).values()].every(isFamilyReachable),
 });
 
-const toDwellingResource = (row: TDwellingRow, summary: IDwellingSummary): IDwellingResource => ({
+const toDwellingResource = (row: TDwellingRow, summary: TDwellingSummary): IDwellingResource => ({
   id: row.id,
   code: dwellingCodeOf(row),
   neighborhood: neighborhoodOfDwelling(row),
@@ -158,6 +177,7 @@ const toDwellingResource = (row: TDwellingRow, summary: IDwellingSummary): IDwel
   wallMaterial: row.wallMaterial,
   wallMaterialOther: row.wallMaterialOther,
   note: row.note,
+  photoCount: row.photoCount,
   createdAt: row.createdAt.toISOString(),
   ...summary,
 });
@@ -172,13 +192,15 @@ export const findDwellingRow = async (db: TDb, id: string): Promise<TDwellingRow
 
 /** Todas las viviendas con su resumen (familias, personas, jefes), de la más nueva a la más vieja. */
 export const listDwellings = async (db: TDb): Promise<IDwellingResource[]> => {
-  const [rows, memberRows] = await Promise.all([
+  const [rows, memberRows, conditions] = await Promise.all([
     db.select().from(dwellings),
     selectMemberRows(db),
+    loadConditions(db),
   ]);
+  const today = todayInLima();
   const membersByDwelling = groupBy(memberRows, (row) => row.dwellingId);
   return rows
-    .map((row) => toDwellingResource(row, summarize(membersByDwelling.get(row.id) ?? [])))
+    .map((row) => toDwellingResource(row, summarize(membersByDwelling.get(row.id) ?? [], conditions, today)))
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt));
 };
 
@@ -202,5 +224,5 @@ export const findDwellingDetail = async (db: TDb, id: string): Promise<IDwelling
       .map((member) => toMemberResource(member, conditions, today)),
   }));
 
-  return { ...toDwellingResource(row, summarize(memberRows)), families: familyResources };
+  return { ...toDwellingResource(row, summarize(memberRows, conditions, today)), families: familyResources };
 };

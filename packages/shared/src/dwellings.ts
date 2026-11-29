@@ -8,6 +8,7 @@
  */
 import type { IFamilyResource } from "./families";
 import type { INeighborhood } from "./neighborhoods";
+import type { EUserCondition } from "./user-profiles";
 
 export const DWELLING_METER_MAX_LENGTH = 20;
 export const DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH = 120;
@@ -128,6 +129,27 @@ export interface IDwellingCreateInput extends IDwellingInput {
   expectedCode: string;
 }
 
+/**
+ * Grupos de edad que se filtran en la lista (Thony, 2026-11-29): las ayudas suelen ir a niños
+ * pequeños y a adultos mayores.
+ */
+export enum EAgeGroup {
+  UNDER_FIVE = "UNDER_FIVE",
+  SENIOR = "SENIOR",
+}
+
+export const ageGroupLabels: Record<EAgeGroup, string> = {
+  [EAgeGroup.UNDER_FIVE]: "Niños menores de 5 años",
+  [EAgeGroup.SENIOR]: "Adultos mayores (65 o más)",
+};
+
+const UNDER_FIVE_LIMIT = 5;
+const SENIOR_MIN_AGE = 65;
+
+/** El grupo de una edad, o `null` si no entra en ninguno. */
+export const ageGroupOf = (age: number): EAgeGroup | null =>
+  age < UNDER_FIVE_LIMIT ? EAgeGroup.UNDER_FIVE : age >= SENIOR_MIN_AGE ? EAgeGroup.SENIOR : null;
+
 /** Una vivienda en la lista. */
 export interface IDwellingResource extends IDwellingInput {
   id: string;
@@ -138,6 +160,15 @@ export interface IDwellingResource extends IDwellingInput {
   memberCount: number;
   /** Los nombres de los jefes de hogar, para reconocerla en la lista. */
   headNames: string[];
+  /** Los nombres de todos sus integrantes: el buscador los encuentra. */
+  memberNames: string[];
+  /** Las condiciones que tiene alguno de sus integrantes (gestante, discapacidad…), sin repetir. */
+  conditions: EUserCondition[];
+  /** Los grupos de edad que hay entre sus integrantes. */
+  ageGroups: EAgeGroup[];
+  /** Cada familia tiene a quién avisar: el jefe(a) con celular o un contacto. Sin familias, `true`. */
+  hasContact: boolean;
+  photoCount: number;
   createdAt: string;
 }
 

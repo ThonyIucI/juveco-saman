@@ -8,7 +8,14 @@ import { and, eq } from "drizzle-orm";
 
 import { dwellingCodeOf, findDwellingRow } from "./dwelling-resources";
 import { badRequest, notFound } from "./errors";
-import { createDwellingFolder, isFileInFolder, listFiles, trashFile } from "./google-drive";
+import {
+  createDwellingFolder,
+  isDriveConfigured,
+  isFileInFolder,
+  listFiles,
+  renameFile,
+  trashFile,
+} from "./google-drive";
 import { assertValidPhotos, dwellingFolderName, photoResponse, uploadPhotos, withDrive } from "./photo-uploads";
 
 type TDb = ReturnType<typeof createDb>;
@@ -52,8 +59,14 @@ export const addDwellingPhotos = async (db: TDb, id: string, files: File[]): Pro
       await db.update(dwellings).set({ photosFolderId: folderId }).where(eq(dwellings.id, row.id));
     }
     await uploadPhotos(folderId, files);
-    return listFiles(folderId);
+    return saveCount(db, row.id, await listFiles(folderId));
   });
+};
+
+/* Anota cuántas quedaron (para el filtro «sin fotos») y las devuelve. */
+const saveCount = async (db: TDb, dwellingId: string, photos: IPhotoResource[]): Promise<IPhotoResource[]> => {
+  await db.update(dwellings).set({ photoCount: photos.length }).where(eq(dwellings.id, dwellingId));
+  return photos;
 };
 
 /** Manda la foto a la papelera de Drive. Devuelve las que quedan. */
@@ -65,8 +78,24 @@ export const removeDwellingPhoto = async (db: TDb, id: string, fileId: string): 
       throw notFound(PHOTO_NOT_FOUND_MESSAGE);
     }
     await trashFile(fileId);
-    return listFiles(folderId);
+    return saveCount(db, row.id, await listFiles(folderId));
   });
+};
+
+/**
+ * Pone a la carpeta el nombre que le toca hoy («SR-0001 - Familia <apellidos del jefe>»): al cambiar
+ * el jefe o la primera familia, Drive sigue siendo fácil de recorrer. Si falla, solo queda en el log.
+ */
+export const syncDwellingFolderName = async (db: TDb, id: string): Promise<void> => {
+  try {
+    const row = await findDwellingRow(db, id);
+    if (!row.photosFolderId || !isDriveConfigured()) {
+      return;
+    }
+    await renameFile(row.photosFolderId, dwellingFolderName(dwellingCodeOf(row), await headLastNamesOf(db, row.id)));
+  } catch (error) {
+    console.error(error);
+  }
 };
 
 export const dwellingPhotoResponse = async (db: TDb, id: string, fileId: string): Promise<Response> => {

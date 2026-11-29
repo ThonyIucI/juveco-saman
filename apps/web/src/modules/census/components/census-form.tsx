@@ -54,6 +54,7 @@ import {
   saveSubmitter,
 } from "@/modules/census/utils/census-draft";
 import DwellingLocationStep from "@/modules/dwellings/components/dwelling-location-step";
+import { STATUS_SELECTED_CLASS } from "@/modules/dwellings/utils/dwelling-status-styles";
 import type { TMemberPersonValues } from "@/modules/dwellings/utils/member-form";
 import { SITE } from "@/modules/public/data/site";
 
@@ -75,14 +76,6 @@ const LAST_STEP = STEPS.length;
 const WALL_MATERIAL_HELP = "Elige el material de las paredes. Si hay varios, el que más predomina.";
 const MATERIAL_OPTIONS: IOption[] = Object.entries(wallMaterialLabels).map(([value, label]) => ({ value, label }));
 const NEIGHBORHOOD_OPTIONS = NEIGHBORHOODS.map((neighborhood) => ({ value: neighborhood.id, label: neighborhood.name }));
-
-/* Color de cada estado al elegirlo: de nada a grave. */
-const STATUS_SELECTED_CLASS: Record<EDwellingStatus, string> = {
-  [EDwellingStatus.NONE]: "border-success bg-success/10 text-success",
-  [EDwellingStatus.AFFECTED]: "border-yellow bg-yellow/15 text-foreground",
-  [EDwellingStatus.SEVERELY_AFFECTED]: "border-orange bg-orange/15 text-foreground",
-  [EDwellingStatus.UNINHABITABLE]: "border-destructive bg-destructive/10 text-destructive",
-};
 
 type TErrors = Partial<Record<string, string>>;
 

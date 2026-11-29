@@ -176,6 +176,15 @@ export const moveToRootAndRename = async (folderId: string, name: string): Promi
   });
 };
 
+/** Le cambia el nombre a un archivo o carpeta (p. ej. al cambiar el jefe de hogar). */
+export const renameFile = async (fileId: string, name: string): Promise<void> => {
+  await driveFetch(`${FILES_URL}/${encodeURIComponent(fileId)}?fields=id`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+};
+
 /** A la papelera de Drive (30 días para recuperarlo), no borrado del todo. */
 export const trashFile = async (fileId: string): Promise<void> => {
   await driveFetch(`${FILES_URL}/${encodeURIComponent(fileId)}?fields=id`, {

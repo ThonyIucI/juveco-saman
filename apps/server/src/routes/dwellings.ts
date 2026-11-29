@@ -9,7 +9,7 @@ import {
 } from "@juveco/shared/dwellings";
 import { isKnownNeighborhood } from "@juveco/shared/neighborhoods";
 import { and, eq, ne, sql } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 
 import { nextCodeOf } from "../lib/dwelling-codes";
 import { addMember, addMembers, removeMember, updateMember } from "../lib/dwelling-members";
@@ -22,7 +22,13 @@ import {
 } from "../lib/dwelling-input";
 import { dwellingCodeOf, findDwellingDetail, findDwellingRow, listDwellings } from "../lib/dwelling-resources";
 import type { TAppEnv } from "../lib/app-env";
-import { addDwellingPhotos, dwellingPhotoResponse, listDwellingPhotos, removeDwellingPhoto } from "../lib/dwelling-photos";
+import {
+  addDwellingPhotos,
+  dwellingPhotoResponse,
+  listDwellingPhotos,
+  removeDwellingPhoto,
+  syncDwellingFolderName,
+} from "../lib/dwelling-photos";
 import { photosFromBody } from "../lib/photo-uploads";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
@@ -49,6 +55,19 @@ const METER_QUERY_MESSAGE = "Indica el número de medidor.";
 const MAX_METER_MATCHES = 5;
 
 type TDb = ReturnType<typeof createDb>;
+
+/*
+  Después de tocar familias o integrantes, la carpeta de fotos se renombra con el jefe(a) de hoy.
+  En segundo plano (`waitUntil`): la respuesta no espera a Drive. Sin contexto de Worker (tests), se espera.
+*/
+const syncFolderInBackground = async (context: Context<TAppEnv>, db: TDb, dwellingId: string): Promise<void> => {
+  const task = syncDwellingFolderName(db, dwellingId);
+  try {
+    context.executionCtx.waitUntil(task);
+  } catch {
+    await task;
+  }
+};
 
 const findFamilyRow = async (db: TDb, dwellingId: string, familyId: string) => {
   const row = await db
@@ -156,6 +175,7 @@ export const dwellingRoutes = new Hono<TAppEnv>()
       db.delete(familyMembers).where(eq(familyMembers.familyId, family.id)),
       db.delete(families).where(eq(families.id, family.id)),
     ]);
+    await syncFolderInBackground(context, db, dwelling.id);
 
     return ok(context, await findDwellingDetail(db, dwelling.id));
   })
@@ -165,6 +185,7 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     const db = createDb();
     const dwelling = await findDwellingRow(db, context.req.param("id"));
     await addMember(db, dwelling, context.req.valid("json"));
+    await syncFolderInBackground(context, db, dwelling.id);
 
     return ok(context, await findDwellingDetail(db, dwelling.id), 201);
   })
@@ -174,6 +195,7 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     const db = createDb();
     const dwelling = await findDwellingRow(db, context.req.param("id"));
     await addMembers(db, dwelling, context.req.valid("json"));
+    await syncFolderInBackground(context, db, dwelling.id);
 
     return ok(context, await findDwellingDetail(db, dwelling.id), 201);
   })
@@ -182,6 +204,7 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     const db = createDb();
     const dwelling = await findDwellingRow(db, context.req.param("id"));
     await updateMember(db, dwelling, context.req.param("memberId"), context.req.valid("json"));
+    await syncFolderInBackground(context, db, dwelling.id);
 
     return ok(context, await findDwellingDetail(db, dwelling.id));
   })
@@ -190,6 +213,7 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     const db = createDb();
     const dwelling = await findDwellingRow(db, context.req.param("id"));
     await removeMember(db, dwelling, context.req.param("memberId"));
+    await syncFolderInBackground(context, db, dwelling.id);
 
     return ok(context, await findDwellingDetail(db, dwelling.id));
   })

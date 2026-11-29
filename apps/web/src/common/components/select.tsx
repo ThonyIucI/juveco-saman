@@ -62,6 +62,45 @@ export function CreatableSelect({ isInvalid, isHighlighted, ...props }: ICreatab
   );
 }
 
+interface IMultiSelectProps
+  extends Omit<ReactSelectProps<IOption, true>, "className" | "classNames" | "unstyled" | "isMulti" | "placeholder"> {
+  inputId?: string;
+  isHighlighted?: boolean;
+  size?: TSelectSize;
+  /** Lo que se lee sin nada elegido («Todos»). */
+  placeholder: string;
+}
+
+/**
+ * Elegir **varias** opciones (filtros: varios barrios, varios estados). Para no crecer en alto, no
+ * muestra cada elegida como chip: dice la primera y cuántas más («Afectada +1»). El menú queda
+ * abierto mientras se eligen.
+ */
+export function MultiSelect({ isHighlighted, size = "md", placeholder, value, ...props }: IMultiSelectProps) {
+  const chosen = Array.isArray(value) ? (value as readonly IOption[]) : [];
+  const summary =
+    chosen.length === 0 ? (
+      placeholder
+    ) : (
+      <span className="truncate font-medium text-foreground">
+        {chosen[0]?.label}
+        {chosen.length > 1 && <span className="text-primary"> +{chosen.length - 1}</span>}
+      </span>
+    );
+  return (
+    <ReactSelect<IOption, true>
+      {...(sharedSelectProps(undefined, isHighlighted, size) as Partial<ReactSelectProps<IOption, true>>)}
+      isMulti
+      closeMenuOnSelect={false}
+      hideSelectedOptions={false}
+      controlShouldRenderValue={false}
+      placeholder={summary}
+      value={value}
+      {...props}
+    />
+  );
+}
+
 /* Lo que comparten `Select` y `CreatableSelect`: el mismo aspecto y los mismos textos. */
 const sharedSelectProps = (
   isInvalid: boolean | undefined,
