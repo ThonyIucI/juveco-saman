@@ -482,10 +482,19 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
                               <Star aria-label="Jefe(a) de hogar" className="size-4 shrink-0 fill-primary text-primary" />
                             )}
                           </p>
-                          <p className="truncate text-sm text-muted-foreground">
-                            {personRoleOf(person)} ·{" "}
-                            {person.values.documentNumber ? `DNI ${person.values.documentNumber}` : "Sin DNI"}
-                          </p>
+                          {/* Cada dato con su etiqueta, no pegados con un punto. */}
+                          <dl className="mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-sm">
+                            <div className="flex min-w-0 gap-1.5">
+                              <dt className="text-muted-foreground">Parentesco</dt>
+                              <dd className="truncate font-medium text-foreground">{personRoleOf(person)}</dd>
+                            </div>
+                            <div className="flex gap-1.5">
+                              <dt className="text-muted-foreground">DNI</dt>
+                              <dd className="font-medium text-foreground tabular-nums">
+                                {person.values.documentNumber || "Sin DNI"}
+                              </dd>
+                            </div>
+                          </dl>
                         </div>
                         <IconButton label="Corregir" isBordered onClick={() => openPersonModal(person, family)}>
                           <Pencil />

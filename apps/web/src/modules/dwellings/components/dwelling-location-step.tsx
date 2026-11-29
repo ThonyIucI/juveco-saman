@@ -8,6 +8,7 @@ import { Suspense, lazy, useEffect, useState } from "react";
 import { type ICoordinates, LOCATION_PROBLEM_MESSAGES, useCurrentPosition } from "@/common/hooks/use-current-position";
 
 import type { IFlyTarget, TMapLayer } from "./dwelling-location-map";
+import LocationPermissionModal from "./location-permission-modal";
 
 /* Leaflet y su CSS viajan en un chunk aparte: solo se bajan al llegar a este paso. */
 const DwellingLocationMap = lazy(() => import("./dwelling-location-map"));
@@ -19,6 +20,21 @@ const LAYER_OPTIONS: readonly { value: TMapLayer; label: string }[] = [
 ];
 
 const formatCoordinate = (value: number) => value.toFixed(DWELLING_COORDINATE_DECIMALS);
+
+/*
+  Si el permiso de ubicación ya se decidió. Sin la API de permisos (Safari viejo) o fuera de https,
+  `null`: se muestra la explicación igual y el hook dice qué pasó si no se pudo.
+*/
+const geolocationPermissionOf = async (): Promise<PermissionState | null> => {
+  if (!window.isSecureContext || !navigator.permissions) {
+    return null;
+  }
+  try {
+    return (await navigator.permissions.query({ name: "geolocation" })).state;
+  } catch {
+    return null;
+  }
+};
 
 interface IDwellingLocationStepProps {
   position: ICoordinates | null;
@@ -38,11 +54,30 @@ export default function DwellingLocationStep({ position, onChange, shouldLocateO
   const CurrentPosition = useCurrentPosition();
   const [layer, setLayer] = useState<TMapLayer>("streets");
   const [flyTarget, setFlyTarget] = useState<IFlyTarget | null>(null);
+  const [isAskOpen, setIsAskOpen] = useState(false);
 
+  /*
+    Si el permiso aún no se decidió, primero la explicación propia y recién al aceptarla el aviso
+    del navegador. Ya permitido (o bloqueado, que trae sus pasos para desbloquearlo), va directo.
+  */
   const locateMe = async () => {
     if (CurrentPosition.loading) {
       return;
     }
+    const state = await geolocationPermissionOf();
+    if (state === "granted" || state === "denied") {
+      await locate();
+      return;
+    }
+    setIsAskOpen(true);
+  };
+
+  const allowLocation = () => {
+    setIsAskOpen(false);
+    void locate();
+  };
+
+  const locate = async () => {
     const found = await CurrentPosition.handler();
     if (found) {
       onChange(found);
@@ -115,6 +150,8 @@ export default function DwellingLocationStep({ position, onChange, shouldLocateO
           </Button>
         )}
       </div>
+
+      <LocationPermissionModal open={isAskOpen} onAllow={allowLocation} onClose={() => setIsAskOpen(false)} />
     </div>
   );
 }

@@ -9,7 +9,7 @@ import { formatDayMonth } from "@/common/utils/format-date";
 import SubmissionStatusBadge from "./submission-status-badge";
 
 const TABLE_SKELETON_ROWS = 6;
-const TABLE_COLUMNS = 4;
+const TABLE_COLUMNS = 5;
 const CARD_SKELETON_COUNT = 4;
 
 interface ISubmissionListProps {
@@ -20,13 +20,9 @@ interface ISubmissionListProps {
 
 const peopleLabel = (count: number) => (count === 1 ? "1 persona" : `${count} personas`);
 
-/* «Rosa Díaz · 29 nov»: quién la envió y cuándo. */
-const sentLabel = (submission: ICensusSubmissionResource) =>
-  `${submission.submitterName} · ${formatDayMonth(submission.createdAt)}`;
-
 /**
- * Tabla de escritorio de las solicitudes: Jefe(a) (con cuántas personas) · Barrio · Enviada ·
- * Estado. Tocar la fila abre la revisión. En celular van las cards.
+ * Tabla de escritorio de las solicitudes, una columna por dato: jefe(a) (con cuántas personas),
+ * barrio, quién la envió, fecha y estado. Tocar la fila abre la revisión. En celular van las cards.
  */
 export function SubmissionTable({ submissions, isLoading, onOpen }: ISubmissionListProps) {
   return (
@@ -37,6 +33,7 @@ export function SubmissionTable({ submissions, isLoading, onOpen }: ISubmissionL
             <TableHead>Jefe(a) de hogar</TableHead>
             <TableHead>Barrio</TableHead>
             <TableHead>Enviada por</TableHead>
+            <TableHead>Fecha</TableHead>
             <TableHead>Estado</TableHead>
           </TableRow>
         </TableHeader>
@@ -62,7 +59,10 @@ export function SubmissionTable({ submissions, isLoading, onOpen }: ISubmissionL
                   <TableCell>
                     <NeighborhoodBadge neighborhood={submission.neighborhood} hasIcon={false} />
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{sentLabel(submission)}</TableCell>
+                  <TableCell className="text-sm text-foreground">{submission.submitterName}</TableCell>
+                  <TableCell className="text-sm whitespace-nowrap text-muted-foreground">
+                    {formatDayMonth(submission.createdAt)}
+                  </TableCell>
                   <TableCell>
                     <SubmissionStatusBadge status={submission.status} />
                   </TableCell>
@@ -74,7 +74,7 @@ export function SubmissionTable({ submissions, isLoading, onOpen }: ISubmissionL
   );
 }
 
-/** Cards de las solicitudes en celular: header gris con el jefe y el estado; abajo, barrio y quién envió. */
+/** Cards de las solicitudes en celular: header gris con el jefe y el estado; abajo, barrio, quién envió y la fecha. */
 export function SubmissionCardList({ submissions, isLoading, onOpen }: ISubmissionListProps) {
   if (isLoading) {
     return (
@@ -85,9 +85,10 @@ export function SubmissionCardList({ submissions, isLoading, onOpen }: ISubmissi
               <Skeleton className="h-6 w-48 rounded-md" />
               <Skeleton className="h-4 w-24 rounded-md" />
             </div>
-            <div className="flex justify-between gap-2 p-3">
-              <Skeleton className="h-6 w-28 rounded-md" />
-              <Skeleton className="h-5 w-32 rounded-md" />
+            <div className="space-y-2 p-3">
+              <Skeleton className="h-6 w-full rounded-md" />
+              <Skeleton className="h-5 w-full rounded-md" />
+              <Skeleton className="h-5 w-full rounded-md" />
             </div>
           </div>
         ))}
@@ -113,10 +114,17 @@ export function SubmissionCardList({ submissions, isLoading, onOpen }: ISubmissi
             </div>
             <SubmissionStatusBadge status={submission.status} />
           </div>
-          <div className="flex items-center justify-between gap-2 p-3">
-            <NeighborhoodBadge neighborhood={submission.neighborhood} hasIcon={false} />
-            <span className="truncate text-sm text-muted-foreground">{sentLabel(submission)}</span>
-          </div>
+          {/* Cada dato con su etiqueta, no pegados con un punto. */}
+          <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5 p-3 text-sm">
+            <dt className="text-muted-foreground">Barrio</dt>
+            <dd className="justify-self-end">
+              <NeighborhoodBadge neighborhood={submission.neighborhood} hasIcon={false} />
+            </dd>
+            <dt className="text-muted-foreground">Enviada por</dt>
+            <dd className="min-w-0 truncate text-right font-medium text-foreground">{submission.submitterName}</dd>
+            <dt className="text-muted-foreground">Fecha</dt>
+            <dd className="text-right text-foreground">{formatDayMonth(submission.createdAt)}</dd>
+          </dl>
         </button>
       ))}
     </div>
