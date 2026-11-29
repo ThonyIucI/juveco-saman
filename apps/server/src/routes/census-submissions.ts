@@ -13,7 +13,7 @@ import { Hono } from "hono";
 
 import type { TAppEnv } from "../lib/app-env";
 import { hashIp, verifyCaptcha } from "../lib/captcha";
-import { censusRejectSchema, censusSubmissionSchema } from "../lib/census-submission-input";
+import { censusApproveSchema, censusRejectSchema, censusSubmissionSchema } from "../lib/census-submission-input";
 import {
   type ISubmissionAuthor,
   approveSubmission,
@@ -123,8 +123,9 @@ export const censusSubmissionRoutes = new Hono<TAppEnv>()
     ok(context, await findSubmissionDetail(createDb(), context.req.param("id"))),
   )
 
-  .post(CENSUS_ROUTES.APPROVE, requireAuth, async (context) => {
-    const dwellingId = await approveSubmission(createDb(), context.req.param("id"), context.get("user").id);
+  .post(CENSUS_ROUTES.APPROVE, requireAuth, validateJson(censusApproveSchema), async (context) => {
+    const { mergeUserIds } = context.req.valid("json");
+    const dwellingId = await approveSubmission(createDb(), context.req.param("id"), context.get("user").id, mergeUserIds);
     return ok(context, { dwellingId });
   })
 

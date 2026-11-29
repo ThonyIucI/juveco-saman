@@ -1,7 +1,9 @@
 import { Button } from "@juveco/ui/components/button";
+import { iconButtonVariants } from "@juveco/ui/components/icon-button";
+import { ECensusSubmissionStatus } from "@juveco/shared/census-submissions";
 import type { IDwellingDetailResource, IDwellingResource } from "@juveco/shared/dwellings";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { House, Pencil, Plus, Trash2 } from "lucide-react";
+import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
+import { House, Inbox, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
@@ -17,6 +19,7 @@ import { usePagination } from "@/common/hooks/use-pagination";
 import DwellingCardList from "@/modules/dwellings/components/dwelling-card-list";
 import DwellingFormModal from "@/modules/dwellings/components/dwelling-form-modal";
 import DwellingTable from "@/modules/dwellings/components/dwelling-table";
+import { useListCensusSubmissions } from "@/modules/census/hooks/use-census-submissions";
 import { useDeleteDwelling } from "@/modules/dwellings/hooks/use-delete-dwelling";
 import { useListDwellings } from "@/modules/dwellings/hooks/use-list-dwellings";
 
@@ -37,6 +40,7 @@ function DwellingsPage() {
   const navigate = useNavigate();
   const ListDwellings = useListDwellings();
   const DeleteDwelling = useDeleteDwelling();
+  const ListSubmissions = useListCensusSubmissions();
   const showForm = useBoolean();
   const [editTarget, setEditTarget] = useState<IDwellingResource | undefined>();
   const [deleteTarget, setDeleteTarget] = useState<IDwellingResource | null>(null);
@@ -44,9 +48,14 @@ function DwellingsPage() {
   useEffect(() => {
     const controller = new AbortController();
     ListDwellings.handler(controller.signal);
+    ListSubmissions.handler(controller.signal);
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const pendingCount = (ListSubmissions.submissions ?? []).filter(
+    (submission) => submission.status === ECensusSubmissionStatus.PENDING,
+  ).length;
 
   const { dwellings } = ListDwellings;
   const isLoading = ListDwellings.loading && dwellings.length === 0;
@@ -110,13 +119,44 @@ function DwellingsPage() {
           subtitle={dwellings.length > 0 ? pluralize(dwellings.length, "vivienda", "viviendas") : undefined}
           isLoadingSubtitle={isLoading}
           action={
-            <Button type="button" size="lg" onClick={openCreate}>
-              <Plus />
-              Nueva vivienda
-            </Button>
+            <div className="flex items-center gap-2">
+              {/* Las solicitudes del formulario público, con cuántas faltan revisar. */}
+              <Link
+                to="/viviendas/solicitudes"
+                title="Solicitudes del censo"
+                aria-label={`Solicitudes del censo${pendingCount > 0 ? `: ${pendingCount} por revisar` : ""}`}
+                className={iconButtonVariants({ size: "lg", isBordered: true })}
+              >
+                <Inbox />
+                {pendingCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs leading-none font-semibold text-primary-foreground tabular-nums">
+                    {pendingCount}
+                  </span>
+                )}
+              </Link>
+              <Button type="button" size="lg" onClick={openCreate}>
+                <Plus />
+                Nueva vivienda
+              </Button>
+            </div>
           }
         />
       </PageBox>
+
+      {pendingCount > 0 && (
+        <Link
+          to="/viviendas/solicitudes"
+          className="flex items-center gap-3 rounded-xl border border-yellow/50 bg-yellow/10 px-4 py-3 text-sm text-foreground transition-colors hover:bg-yellow/20"
+        >
+          <Inbox aria-hidden className="size-5 shrink-0" />
+          <span className="flex-1">
+            {pendingCount === 1
+              ? "Llegó 1 solicitud del formulario público por revisar."
+              : `Llegaron ${pendingCount} solicitudes del formulario público por revisar.`}
+          </span>
+          <span className="font-semibold text-primary dark:text-blue-400">Revisar</span>
+        </Link>
+      )}
 
       <PageBox isFill>
         <Loadable

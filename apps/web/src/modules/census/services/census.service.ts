@@ -1,4 +1,5 @@
 import type {
+  ICensusApproveInput,
   ICensusRejectInput,
   ICensusSubmissionDetailResource,
   ICensusSubmissionInput,
@@ -39,8 +40,8 @@ export const listCensusSubmissionsRequest = (signal?: AbortSignal) =>
 export const getCensusSubmissionRequest = (id: string, signal?: AbortSignal) =>
   apiRequest<ICensusSubmissionDetailResource>(submissionPath(id), { signal });
 
-export const approveCensusSubmissionRequest = (id: string) =>
-  apiRequest<{ dwellingId: string }>(`${submissionPath(id)}/approve`, { method: "POST" });
+export const approveCensusSubmissionRequest = (id: string, payload: ICensusApproveInput) =>
+  apiRequest<{ dwellingId: string }>(`${submissionPath(id)}/approve`, { method: "POST", body: payload });
 
 export const rejectCensusSubmissionRequest = (id: string, payload: ICensusRejectInput) =>
   apiRequest<ICensusSubmissionDetailResource>(`${submissionPath(id)}/reject`, { method: "POST", body: payload });

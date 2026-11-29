@@ -66,6 +66,13 @@ export const censusSubmissionSchema = z
 
 export type TCensusSubmissionBody = z.infer<typeof censusSubmissionSchema>;
 
+/* Sin cuerpo (o sin decisiones): todas las personas sin DNI coincidente se crean nuevas. */
+export const censusApproveSchema = z
+  .object({
+    mergeUserIds: z.array(z.string().min(1).max(64).nullable()).max(CENSUS_MEMBERS_MAX).default([]),
+  })
+  .default({ mergeUserIds: [] });
+
 export const censusRejectSchema = z.object({
   reason: z
     .string(CENSUS_REJECT_REASON_MESSAGE)

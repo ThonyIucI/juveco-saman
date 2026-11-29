@@ -96,10 +96,30 @@ export interface ICensusMemberMatch {
   dwellingCode: string | null;
 }
 
+/**
+ * Una persona ya registrada **sin DNI** cuyo nombre encaja con alguien de la solicitud (ítem 17 del
+ * plan): p. ej. «Marcos Garrido», registrado al venderle un bingo, y «Marcos Edmundo Garrido
+ * Yarlequé» del censo. El admin decide si es la misma (se completa) u otra (se crea).
+ */
+export interface ICensusMemberCandidate {
+  userId: string;
+  label: string;
+  /** Su celular, ya con formato; `null` si no tiene. */
+  phone: string | null;
+  /** Tiene el mismo celular que el de la solicitud: casi seguro es la misma. */
+  isSamePhone: boolean;
+  /** Ya integra una familia: no se puede elegir. */
+  dwellingCode: string | null;
+}
+
 export interface ICensusSubmissionDetailResource extends ICensusSubmissionResource {
   payload: Omit<ICensusSubmissionInput, "captchaToken">;
   /** Por posición de `payload.members`: quién ya existe con ese DNI. */
   matches: (ICensusMemberMatch | null)[];
+  /** Por posición de `payload.members`: parecidos sin DNI (vacío si ya coincide por DNI). */
+  candidates: ICensusMemberCandidate[][];
+  /** Quien llenó el formulario: su celular, para escribirle si falta algo. */
+  submitterPhone: IPhone | null;
   rejectReason: string | null;
   reviewedAt: string | null;
   /** La vivienda creada al aprobar. */
@@ -116,3 +136,17 @@ export const censusMemberTakenMessage = (name: string, dwellingCode: string) =>
 export interface ICensusRejectInput {
   reason: string;
 }
+
+/** Hasta cuántos parecidos se muestran por persona. */
+export const CENSUS_CANDIDATES_MAX = 3;
+
+/**
+ * Lo que decide el admin al aprobar. Por posición de `payload.members`: el id del parecido que
+ * es la misma persona (se completan sus datos) o `null` para crear una nueva.
+ */
+export interface ICensusApproveInput {
+  mergeUserIds: (string | null)[];
+}
+
+export const CENSUS_MERGE_INVALID_MESSAGE = "Esa persona ya no coincide. Recarga la solicitud y vuelve a elegir.";
+export const CENSUS_MERGE_DUPLICATE_MESSAGE = "Elegiste a la misma persona para dos integrantes.";

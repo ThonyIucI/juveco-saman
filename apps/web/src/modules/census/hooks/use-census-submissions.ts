@@ -37,12 +37,15 @@ export const useGetCensusSubmission = () => {
   return { submission: request.data, loading: request.loading, handler, onReplace };
 };
 
-/** Aprueba: crea la vivienda, las personas y la familia. Devuelve el id de la vivienda. */
+/**
+ * Aprueba: crea la vivienda, las personas y la familia. `mergeUserIds`, por persona: a quién
+ * completar en vez de crear. Devuelve el id de la vivienda.
+ */
 export const useApproveCensusSubmission = () => {
   const { loading, handleRequest } = useRequest<{ dwellingId: string }>();
-  const handler = (id: string) =>
+  const handler = (id: string, mergeUserIds: (string | null)[]) =>
     handleRequest(async () => {
-      const result = await approveCensusSubmissionRequest(id);
+      const result = await approveCensusSubmissionRequest(id, { mergeUserIds });
       toast.success("Solicitud aprobada: la vivienda ya está en el censo");
       return result;
     });

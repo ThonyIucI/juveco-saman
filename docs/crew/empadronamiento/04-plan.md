@@ -64,7 +64,7 @@ Aprobado por Thony el 2026-11-28.
     - **El material de las paredes es obligatorio** en el público. En el panel sigue opcional.
     - Con sesión iniciada no se pide el contacto de quien llena. Sin sesión, el celular va primero y autocompleta el nombre si ese número ya envió antes.
     - El avance se guarda en el celular. Antes de enviar hay un resumen opcional.
-17. **Al aprobar: actualizar a la persona que ya existía con datos parciales, no crear otra** (Thony, 2026-11-29). Pendiente para la pantalla de revisión (2b).
+17. **Al aprobar: actualizar a la persona que ya existía con datos parciales, no crear otra** (Thony, 2026-11-29). Hecho en la pantalla de revisión (2b), 2026-11-29: se busca en el código (SQLite no compara sin tildes) en vez de ampliar `/users/matches`.
     - **El caso:** alguien registró a «Marcos Garrido» al venderle un bingo, sin DNI ni segundo apellido. Luego llega en el censo «Marcos Edmundo Garrido Yarlequé» con DNI y fecha, que son los datos oficiales de RENIEC. Es la misma persona: hay que **completar** su registro, no crear un duplicado.
     - **Qué buscar por cada persona de la solicitud** que no coincide por DNI: personas existentes **sin DNI** cuyo nombre sea compatible:
       - el primer nombre coincide, sin importar mayúsculas ni tildes;

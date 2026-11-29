@@ -4,9 +4,12 @@ import { dwellings } from "@juveco/db/schema/dwellings";
 import { families, familyMembers } from "@juveco/db/schema/families";
 import { users } from "@juveco/db/schema/users";
 import {
+  CENSUS_MERGE_DUPLICATE_MESSAGE,
+  CENSUS_MERGE_INVALID_MESSAGE,
   CENSUS_NOT_FOUND_MESSAGE,
   CENSUS_NOT_PENDING_MESSAGE,
   ECensusSubmissionStatus,
+  type ICensusMemberCandidate,
   type ICensusMemberMatch,
   type ICensusSubmissionDetailResource,
   type ICensusSubmissionResource,
@@ -18,11 +21,12 @@ import { fullName } from "@juveco/shared/people";
 import type { IPhone } from "@juveco/shared/phones";
 import { and, desc, eq } from "drizzle-orm";
 
+import { completePersonRecord, findCandidates } from "./census-candidates";
 import type { TCensusSubmissionBody } from "./census-submission-input";
 import { nextCodeOf } from "./dwelling-codes";
 import { addMembers } from "./dwelling-members";
 import { dwellingCodeOf, findDwellingRow } from "./dwelling-resources";
-import { conflict, notFound } from "./errors";
+import { badRequest, conflict, notFound } from "./errors";
 import { newId } from "./ids";
 import { createPersonRecord } from "./person-records";
 import { findUserByDocument } from "./user-profiles";
@@ -144,12 +148,30 @@ const findMatches = async (db: TDb, payload: TPayload): Promise<(ICensusMemberMa
     }),
   );
 
+/* Parecidos sin DNI de quienes no coinciden por DNI (ítem 17 del plan). */
+const candidatesOf = (db: TDb, payload: TPayload, matches: (ICensusMemberMatch | null)[]) =>
+  findCandidates(
+    db,
+    payload.members.map((member) => member.person),
+    matches.map((match) => match !== null),
+    new Set(matches.flatMap((match) => (match ? [match.userId] : []))),
+    (userId) => dwellingCodeOfUser(db, userId),
+  );
+
 export const findSubmissionDetail = async (db: TDb, id: string): Promise<ICensusSubmissionDetailResource> => {
   const row = await findSubmissionRow(db, id);
+  const isPending = row.status === ECensusSubmissionStatus.PENDING;
+  const matches = await findMatches(db, row.payload);
   return {
     ...toResource(row),
     payload: row.payload,
-    matches: await findMatches(db, row.payload),
+    matches,
+    /* Ya revisada no hay nada que decidir: no se busca. */
+    candidates: isPending ? await candidatesOf(db, row.payload, matches) : row.payload.members.map(() => []),
+    submitterPhone:
+      row.submitterCountryPrefix && row.submitterPhone
+        ? { countryPrefix: row.submitterCountryPrefix, number: row.submitterPhone }
+        : null,
     rejectReason: row.rejectReason,
     reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
     dwellingId: row.dwellingId,
@@ -162,13 +184,47 @@ const assertPending = (row: TSubmissionRow) => {
   }
 };
 
+/*
+  Revisa lo que eligió el admin: cada id tiene que ser un parecido de esa misma persona, sin
+  vivienda, y no repetirse. Devuelve, por posición, el parecido elegido o `null`.
+*/
+const resolveMerges = (
+  mergeUserIds: (string | null)[],
+  candidates: ICensusMemberCandidate[][],
+): (ICensusMemberCandidate | null)[] => {
+  const chosenIds = mergeUserIds.filter((userId): userId is string => userId !== null);
+  if (new Set(chosenIds).size !== chosenIds.length) {
+    throw badRequest(CENSUS_MERGE_DUPLICATE_MESSAGE);
+  }
+  return candidates.map((options, index) => {
+    const userId = mergeUserIds[index] ?? null;
+    if (userId === null) {
+      return null;
+    }
+    const chosen = options.find((option) => option.userId === userId);
+    if (!chosen) {
+      throw badRequest(CENSUS_MERGE_INVALID_MESSAGE);
+    }
+    if (chosen.dwellingCode) {
+      throw conflict(censusMemberTakenMessage(chosen.label, chosen.dwellingCode));
+    }
+    return chosen;
+  });
+};
+
 /**
  * Aprueba: recién ahora se asigna el código y se crean la vivienda, las personas nuevas y la
- * familia. Quien ya está registrado con su DNI se vincula (sus datos no se tocan). Si algo
- * falla a mitad, se deshace lo creado: no quedan personas ni viviendas sueltas.
+ * familia. Quien ya está registrado con su DNI se vincula (sus datos no se tocan). Quien el admin
+ * marcó como «la misma» se vincula y se completa con los datos del censo. Si algo falla a mitad,
+ * se deshace lo creado: no quedan personas ni viviendas sueltas.
  * Devuelve el id de la vivienda creada.
  */
-export const approveSubmission = async (db: TDb, id: string, reviewerId: string): Promise<string> => {
+export const approveSubmission = async (
+  db: TDb,
+  id: string,
+  reviewerId: string,
+  mergeUserIds: (string | null)[],
+): Promise<string> => {
   const row = await findSubmissionRow(db, id);
   assertPending(row);
   const { payload } = row;
@@ -180,15 +236,16 @@ export const approveSubmission = async (db: TDb, id: string, reviewerId: string)
       throw conflict(censusMemberTakenMessage(match.label, match.dwellingCode));
     }
   });
+  const merges = resolveMerges(mergeUserIds, await candidatesOf(db, payload, matches));
 
   const createdUserIds: string[] = [];
   let dwellingId: string | null = null;
   try {
     const userIds: string[] = [];
     for (const [index, member] of payload.members.entries()) {
-      const match = matches[index];
-      if (match) {
-        userIds.push(match.userId);
+      const linkedId = matches[index]?.userId ?? merges[index]?.userId;
+      if (linkedId) {
+        userIds.push(linkedId);
         continue;
       }
       const created = await createPersonRecord(db, member.person);
@@ -208,6 +265,13 @@ export const approveSubmission = async (db: TDb, id: string, reviewerId: string)
       })),
       contact: payload.contact,
     });
+
+    /* Al final, cuando todo lo demás salió: completar no se puede deshacer como un alta. */
+    for (const [index, merge] of merges.entries()) {
+      if (merge) {
+        await completePersonRecord(db, merge.userId, payload.members[index]!.person);
+      }
+    }
 
     await db
       .update(censusSubmissions)

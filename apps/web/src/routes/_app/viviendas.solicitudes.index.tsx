@@ -1,0 +1,101 @@
+import { type ICensusSubmissionResource, ECensusSubmissionStatus } from "@juveco/shared/census-submissions";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Inbox } from "lucide-react";
+import { useEffect } from "react";
+
+import EmptyState from "@/common/components/empty-state";
+import ListPagination, { ResultsCounter } from "@/common/components/list-pagination";
+import Loadable from "@/common/components/loadable";
+import PageBox from "@/common/components/page-box";
+import PageContainer from "@/common/components/page-container";
+import PageHeader from "@/common/components/page-header";
+import { usePagination } from "@/common/hooks/use-pagination";
+import { SubmissionCardList, SubmissionTable } from "@/modules/census/components/submission-list";
+import { useListCensusSubmissions } from "@/modules/census/hooks/use-census-submissions";
+
+export const Route = createFileRoute("/_app/viviendas/solicitudes/")({
+  component: SubmissionsPage,
+});
+
+const PAGE_SIZE_OPTIONS = [10, 20, 50];
+
+const pendingLabel = (count: number) =>
+  count === 0 ? "Nada por revisar" : count === 1 ? "1 por revisar" : `${count} por revisar`;
+
+/**
+ * Solicitudes del formulario público (/censo): las pendientes arriba. Tocar una abre la revisión,
+ * donde se aprueba (entra al censo como vivienda) o se rechaza con motivo.
+ */
+function SubmissionsPage() {
+  const navigate = useNavigate();
+  const ListSubmissions = useListCensusSubmissions();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    ListSubmissions.handler(controller.signal);
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const submissions = ListSubmissions.submissions ?? [];
+  const isLoading = ListSubmissions.loading && ListSubmissions.submissions === null;
+  const pendingCount = submissions.filter((submission) => submission.status === ECensusSubmissionStatus.PENDING).length;
+  const pager = usePagination(submissions, { initialPageSize: PAGE_SIZE_OPTIONS[0] });
+
+  const openReview = (submission: ICensusSubmissionResource) =>
+    navigate({ to: "/viviendas/solicitudes/$submissionId", params: { submissionId: submission.id } });
+
+  const pagination = (
+    <ListPagination
+      currentPage={pager.currentPage}
+      totalPages={pager.totalPages}
+      onPageChange={pager.setPage}
+      pageSize={pager.pageSize}
+      pageSizeOptions={PAGE_SIZE_OPTIONS}
+      onPageSizeChange={pager.changePageSize}
+    />
+  );
+
+  return (
+    <PageContainer>
+      <PageBox>
+        <PageHeader
+          title="Solicitudes del censo"
+          back={{ label: "Volver a las viviendas", onClick: () => navigate({ to: "/viviendas" }) }}
+          subtitle={submissions.length > 0 ? pendingLabel(pendingCount) : undefined}
+          isLoadingSubtitle={isLoading}
+        />
+      </PageBox>
+
+      <PageBox isFill>
+        <Loadable
+          isLoading={isLoading}
+          skeleton={
+            <div className="space-y-1.5">
+              <ResultsCounter from={0} to={0} total={0} isLoading className="text-xs" />
+              <SubmissionTable submissions={[]} isLoading onOpen={openReview} />
+              <SubmissionCardList submissions={[]} isLoading onOpen={openReview} />
+            </div>
+          }
+        >
+          {!isLoading && submissions.length === 0 && (
+            <EmptyState
+              icon={Inbox}
+              title="Todavía no llegan solicitudes"
+              description="Lo que envíen desde el formulario público del censo aparece aquí para revisarlo."
+            />
+          )}
+
+          {!isLoading && submissions.length > 0 && (
+            <div className="space-y-1.5">
+              <ResultsCounter from={pager.rangeStart} to={pager.rangeEnd} total={pager.totalItems} className="text-xs" />
+              <SubmissionTable submissions={pager.pagedItems} isLoading={false} onOpen={openReview} />
+              <SubmissionCardList submissions={pager.pagedItems} isLoading={false} onOpen={openReview} />
+              <div className="rounded-xl bg-card px-4 py-3 shadow-card">{pagination}</div>
+            </div>
+          )}
+        </Loadable>
+      </PageBox>
+    </PageContainer>
+  );
+}

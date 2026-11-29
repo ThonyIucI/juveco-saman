@@ -43,12 +43,28 @@ export const FUNCTIONS: ISiteFunction[] = [
 ];
 
 export interface IBoardMember {
+  /** El cargo como oficina («Presidencia», «Vocal 1»): no depende de quién lo ocupe. */
   role: string;
   name: string;
+  /** Qué hace, en una línea. */
+  duty: string;
 }
 
-/** Directiva 2026 – 2028, en el orden en que se muestra. Pendiente (Thony): cargos y nombres. */
-export const BOARD: IBoardMember[] = [];
+/** Directiva 2026 – 2028 (pasada por Thony el 2026-11-29), en el orden oficial. */
+export const BOARD: IBoardMember[] = [
+  { role: "Presidencia", name: "Genaro More Chapilliquen", duty: "Representa a la junta y coordina con la municipalidad." },
+  { role: "Vicepresidencia", name: "Lizbeth Carolina Silva Mejías", duty: "Suple a la presidencia y lleva las comisiones delegadas." },
+  { role: "Actas y Archivo", name: "Anthony Aldair Urbina Calderón", duty: "Redacta las actas y guarda los documentos." },
+  { role: "Obras y Ornato", name: "Jaime Ipanaque Suárez", duty: "Vías, limpieza y mejora de los espacios comunes." },
+  {
+    role: "Seguridad Ciudadana y Defensa Civil",
+    name: "Catalino Yacila Calderón",
+    duty: "Vigilancia vecinal, serenazgo y emergencias.",
+  },
+  { role: "Asuntos Sociales y Comunales", name: "Iris Silva Valdiviezo", duty: "Apoyo social, salud, educación y deporte." },
+  { role: "Vocal 1", name: "Jeyson Saúl Agurto Farías", duty: "Apoya las gestiones y suple otros cargos." },
+  { role: "Vocal 2", name: "Rolando Toño Calderón Urbina", duty: "Apoya las gestiones y suple otros cargos." },
+];
 
 export type TSiteProjectStatus = "DONE" | "IN_PROGRESS" | "PLANNED";
 
