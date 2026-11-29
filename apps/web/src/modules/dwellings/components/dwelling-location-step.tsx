@@ -7,17 +7,14 @@ import { Suspense, lazy, useEffect, useState } from "react";
 
 import { type ICoordinates, LOCATION_PROBLEM_MESSAGES, useCurrentPosition } from "@/common/hooks/use-current-position";
 
-import type { IFlyTarget, TMapLayer } from "./dwelling-location-map";
+import type { TMapLayer } from "@/modules/dwellings/utils/map-layers";
+
+import type { IFlyTarget } from "./dwelling-location-map";
 import LocationPermissionModal from "./location-permission-modal";
+import MapLayerToggle from "./map-layer-toggle";
 
 /* Leaflet y su CSS viajan en un chunk aparte: solo se bajan al llegar a este paso. */
 const DwellingLocationMap = lazy(() => import("./dwelling-location-map"));
-
-const LAYER_OPTIONS: readonly { value: TMapLayer; label: string }[] = [
-  /* Calles primero: sus mosaicos pesan menos y cargan más rápido que el satélite. */
-  { value: "streets", label: "Calles" },
-  { value: "satellite", label: "Satélite" },
-];
 
 const formatCoordinate = (value: number) => value.toFixed(DWELLING_COORDINATE_DECIMALS);
 
@@ -100,22 +97,7 @@ export default function DwellingLocationStep({ position, onChange, shouldLocateO
           {CurrentPosition.loading ? "Buscando tu ubicación…" : shouldLocateOnMount ? "Ubicarme" : "Usar mi ubicación"}
         </Button>
 
-        <div role="group" aria-label="Tipo de mapa" className="inline-flex gap-0.5 rounded-lg bg-muted p-0.5">
-          {LAYER_OPTIONS.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              aria-pressed={layer === option.value}
-              onClick={() => setLayer(option.value)}
-              className={cn(
-                "h-9 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
-                layer === option.value && "bg-card text-foreground shadow-sm",
-              )}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
+        <MapLayerToggle value={layer} onChange={setLayer} />
       </div>
 
       {/* Junto al mapa y sin irse solo: los pasos para desbloquear la ubicación hay que poder leerlos. */}

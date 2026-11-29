@@ -8,26 +8,11 @@ import { useEffect, useMemo, useRef } from "react";
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
 import type { ICoordinates } from "@/common/hooks/use-current-position";
-
-export type TMapLayer = "satellite" | "streets";
+import { MAP_MAX_ZOOM as MAX_ZOOM, TILE_LAYERS, type TMapLayer } from "@/modules/dwellings/utils/map-layers";
 
 const INITIAL_ZOOM_WITHOUT_PIN = 16;
 const INITIAL_ZOOM_WITH_PIN = 18;
 const FLY_TO_ZOOM = 19;
-/* El máximo real de las imágenes satelitales de Esri en la zona. */
-const MAX_ZOOM = 19;
-
-const TILE_LAYERS: Record<TMapLayer, { url: string; attribution: string }> = {
-  satellite: {
-    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    attribution:
-      "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
-  },
-  streets: {
-    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    attribution: "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors",
-  },
-};
 
 /* El ícono por defecto de Leaflet busca sus imágenes por una ruta que Vite no resuelve. */
 const PIN_ICON = icon({

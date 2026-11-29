@@ -13,6 +13,16 @@ export const PATERNAL_LAST_NAME_LENGTH_MESSAGE = "El apellido paterno va hasta 6
 export const MATERNAL_LAST_NAME_LENGTH_MESSAGE = "El apellido materno va hasta 60 letras.";
 export const PERSON_NOTE_LENGTH_MESSAGE = "La nota va hasta 200 letras.";
 
+/**
+ * Nombres y apellidos con la primera letra de cada palabra en mayúscula y el resto en minúscula
+ * (Thony, 2026-11-29): «MARCOS garrido» → «Marcos Garrido». También tras un guion
+ * («Pérez-Albela»).
+ */
+export const capitalizeName = (value: string): string =>
+  value
+    .toLocaleLowerCase("es")
+    .replace(/(^|[\s-])(\p{L})/gu, (_match, separator: string, letter: string) => separator + letter.toLocaleUpperCase("es"));
+
 /** Cómo se llama una persona: nombres y los dos apellidos por separado. */
 export interface IPersonName {
   firstName: string;

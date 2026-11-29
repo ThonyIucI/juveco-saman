@@ -3,7 +3,7 @@ import { cn } from "@juveco/ui/lib/utils";
 import { EDwellingStatus, ageGroupLabels, dwellingStatusLabels, wallMaterialLabels } from "@juveco/shared/dwellings";
 import { NEIGHBORHOODS } from "@juveco/shared/neighborhoods";
 import { userConditionLabels } from "@juveco/shared/user-profiles";
-import { Check } from "lucide-react";
+import { Check, MapPin } from "lucide-react";
 import { useId } from "react";
 
 import FiltersModal from "@/common/components/filters-modal";
@@ -14,7 +14,7 @@ import {
   countActiveDwellingFilters,
   missingDataLabels,
 } from "@/modules/dwellings/utils/dwelling-filters";
-import { STATUS_SELECTED_CLASS } from "@/modules/dwellings/utils/dwelling-status-styles";
+import { STATUS_PIN_CLASS, STATUS_SELECTED_CLASS } from "@/modules/dwellings/utils/dwelling-status-styles";
 
 /* Sin nada elegido: «Todos», sin repetir el label. */
 const ALL_PLACEHOLDER = "Todos";
@@ -28,43 +28,65 @@ const optionsOf = (labels: Record<string, string>): IOption[] =>
 */
 const DAMAGE_STATUSES = [EDwellingStatus.AFFECTED, EDwellingStatus.SEVERELY_AFFECTED, EDwellingStatus.UNINHABITABLE];
 
+/** Marca o desmarca un estado en los filtros. */
+export const toggleStatusFilter = (filters: IDwellingFilters, status: EDwellingStatus): IDwellingFilters => ({
+  ...filters,
+  statuses: filters.statuses.includes(status)
+    ? filters.statuses.filter((item) => item !== status)
+    : [...filters.statuses, status],
+});
+
+interface IStatusChipProps {
+  status: EDwellingStatus;
+  isOn: boolean;
+  onToggle: () => void;
+  /** En la leyenda del mapa: el pin de su color delante y cuántas hay detrás. */
+  count?: number;
+}
+
+/** Un estado como chip: tocarlo lo marca con su color; tocarlo de nuevo, lo quita. */
+export function StatusChip({ status, isOn, onToggle, count }: IStatusChipProps) {
+  const isLegend = count !== undefined;
+  return (
+    <button
+      type="button"
+      aria-pressed={isOn}
+      onClick={onToggle}
+      className={cn(
+        "flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
+        isOn
+          ? STATUS_SELECTED_CLASS[status]
+          : "border-field-border bg-field text-muted-foreground hover:border-primary/50 hover:text-foreground",
+      )}
+    >
+      {isLegend ? (
+        <MapPin aria-hidden className={cn("size-4 fill-current stroke-card", STATUS_PIN_CLASS[status])} />
+      ) : (
+        isOn && <Check aria-hidden className="size-4" />
+      )}
+      {dwellingStatusLabels[status]}
+      {isLegend && <span className="font-semibold text-foreground tabular-nums">{count}</span>}
+    </button>
+  );
+}
+
 interface IStatusFilterProps {
   filters: IDwellingFilters;
   onChange: (filters: IDwellingFilters) => void;
 }
 
-/** Afectada, Muy afectada e Inhabitable: tocar uno lo marca con su color; tocarlo de nuevo, lo quita. */
+/** Afectada, Muy afectada e Inhabitable como chips de filtro. */
 export function DwellingStatusFilter({ filters, onChange }: IStatusFilterProps) {
-  const toggle = (status: EDwellingStatus) =>
-    onChange({
-      ...filters,
-      statuses: filters.statuses.includes(status)
-        ? filters.statuses.filter((item) => item !== status)
-        : [...filters.statuses, status],
-    });
-
   return (
     <div role="group" aria-label="Estado de la vivienda" className="flex flex-wrap gap-1.5">
-      {DAMAGE_STATUSES.map((status) => {
-        const isOn = filters.statuses.includes(status);
-        return (
-          <button
-            key={status}
-            type="button"
-            aria-pressed={isOn}
-            onClick={() => toggle(status)}
-            className={cn(
-              "flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
-              isOn
-                ? STATUS_SELECTED_CLASS[status]
-                : "border-field-border bg-field text-muted-foreground hover:border-primary/50 hover:text-foreground",
-            )}
-          >
-            {isOn && <Check aria-hidden className="size-4" />}
-            {dwellingStatusLabels[status]}
-          </button>
-        );
-      })}
+      {DAMAGE_STATUSES.map((status) => (
+        <StatusChip
+          key={status}
+          status={status}
+          isOn={filters.statuses.includes(status)}
+          onToggle={() => onChange(toggleStatusFilter(filters, status))}
+        />
+      ))}
     </div>
   );
 }
@@ -98,8 +120,6 @@ interface IDwellingFilterFieldsProps {
 export function DwellingFilterFields({ filters, onChange, isRow = false }: IDwellingFilterFieldsProps) {
   /* La fila de escritorio y la modal pueden estar montadas a la vez: ids distintos. */
   const idPrefix = useId();
-  /* En la fila, del alto del buscador; en la modal, del de un formulario. */
-  const selectSize = isRow ? "lg" : "md";
 
   /* Los valores salen de las mismas etiquetas de cada lista: siempre son de su tipo. */
   const change = (key: TListKey, values: readonly IOption[]) =>
@@ -122,7 +142,8 @@ export function DwellingFilterFields({ filters, onChange, isRow = false }: IDwel
             <Label htmlFor={inputId}>{field.label}</Label>
             <MultiSelect
               inputId={inputId}
-              size={selectSize}
+              /* Del alto del buscador compacto de Viviendas (Thony, 2026-11-29: el grande se veía muy alto). */
+              size="md"
               options={field.options}
               placeholder={ALL_PLACEHOLDER}
               isClearable

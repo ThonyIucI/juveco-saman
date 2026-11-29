@@ -5,17 +5,19 @@ interface IFilterButtonProps {
   /** Cuántos filtros hay puestos: se ve como globo sobre el ícono. */
   activeCount: number;
   onClick: () => void;
+  /** Junto a un buscador compacto (`h-control`, 44 px): del mismo alto. */
+  isCompact?: boolean;
 }
 
 /**
  * Botón de filtros al lado del buscador, como en id-pos (acordado 2026-10-13): los filtros
  * no ocupan la pantalla del listado, se abren en una modal. El globo dice cuántos hay.
  */
-export default function FilterButton({ activeCount, onClick }: IFilterButtonProps) {
+export default function FilterButton({ activeCount, onClick, isCompact = false }: IFilterButtonProps) {
   return (
     <IconButton
-      /* El mismo alto que el buscador de la barra (`h-control-lg`). */
-      size="lg"
+      /* El mismo alto que el buscador de la barra (`h-control-lg`, o `h-control` si es compacto). */
+      size={isCompact ? "md" : "lg"}
       isBordered
       label={activeCount > 0 ? `Filtros (${activeCount} puestos)` : "Filtros"}
       onClick={onClick}

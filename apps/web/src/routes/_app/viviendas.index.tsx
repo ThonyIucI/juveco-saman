@@ -1,14 +1,17 @@
 import { Button } from "@juveco/ui/components/button";
-import { iconButtonVariants } from "@juveco/ui/components/icon-button";
+import { IconButton, iconButtonVariants } from "@juveco/ui/components/icon-button";
+import { Skeleton } from "@juveco/ui/components/skeleton";
+import { cn } from "@juveco/ui/lib/utils";
 import { ECensusSubmissionStatus } from "@juveco/shared/census-submissions";
 import type { IDwellingDetailResource, IDwellingResource } from "@juveco/shared/dwellings";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { House, Inbox, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { House, Inbox, List, Map as MapIcon, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { type ChangeEvent, useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
 import EmptyState from "@/common/components/empty-state";
 import FilterButton from "@/common/components/filter-button";
+import FloatingActionButton from "@/common/components/floating-action-button";
 import ListPagination, { ResultsCounter } from "@/common/components/list-pagination";
 import Loadable from "@/common/components/loadable";
 import PageBox from "@/common/components/page-box";
@@ -16,6 +19,7 @@ import PageContainer from "@/common/components/page-container";
 import PageHeader from "@/common/components/page-header";
 import type { IRowAction } from "@/common/components/row-actions";
 import SearchInput from "@/common/components/search-input";
+import SegmentedTabs, { type ISegmentedTabOption } from "@/common/components/segmented-tabs";
 import StickyToolbar from "@/common/components/sticky-toolbar";
 import { useBoolean } from "@/common/hooks/use-boolean";
 import { usePagination } from "@/common/hooks/use-pagination";
@@ -27,12 +31,14 @@ import {
   DwellingStatusFilter,
 } from "@/modules/dwellings/components/dwelling-filters";
 import DwellingFormModal from "@/modules/dwellings/components/dwelling-form-modal";
+import DwellingMapView, { DWELLING_MAP_HEIGHT_CLASS } from "@/modules/dwellings/components/dwelling-map-view";
 import DwellingTable from "@/modules/dwellings/components/dwelling-table";
 import { useListCensusSubmissions } from "@/modules/census/hooks/use-census-submissions";
 import { useDeleteDwelling } from "@/modules/dwellings/hooks/use-delete-dwelling";
 import { useListDwellings } from "@/modules/dwellings/hooks/use-list-dwellings";
 import {
   EMPTY_DWELLING_FILTERS,
+  EMissingData,
   type IDwellingFilters,
   countActiveDwellingFilters,
   matchesDwellingFilters,
@@ -44,6 +50,14 @@ export const Route = createFileRoute("/_app/viviendas/")({
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
 const FILTERS_STORAGE_KEY = "juveco:dwelling-filters";
+const VIEW_STORAGE_KEY = "juveco:dwelling-view";
+
+type TDwellingView = "list" | "map";
+
+const VIEW_OPTIONS: ISegmentedTabOption<TDwellingView>[] = [
+  { value: "list", icon: List, label: "Listado" },
+  { value: "map", icon: MapIcon, label: "Mapa" },
+];
 
 const pluralize = (count: number, singular: string, plural: string) =>
   `${count} ${count === 1 ? singular : plural}`;
@@ -63,11 +77,19 @@ function DwellingsPage() {
   /* Siguen puestos al volver a la lista, hasta cerrar la pestaña (Thony, 2026-11-29). */
   const [filters, setFilters] = useSessionState<IDwellingFilters>(FILTERS_STORAGE_KEY, EMPTY_DWELLING_FILTERS);
   const showFilters = useBoolean();
+  /* «Listado | Mapa» (Thony, 2026-11-29): también se recuerda hasta cerrar la pestaña. */
+  const [{ view }, setViewState] = useSessionState<{ view: TDwellingView }>(VIEW_STORAGE_KEY, { view: "list" });
+  const isMapView = view === "map";
+
+  /* Al entrar y con «Recargar» (Thony, 2026-11-29): las viviendas y las solicitudes por revisar. */
+  const loadAll = (signal?: AbortSignal) => {
+    ListDwellings.handler(signal);
+    ListSubmissions.handler(signal);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
-    ListDwellings.handler(controller.signal);
-    ListSubmissions.handler(controller.signal);
+    loadAll(controller.signal);
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -82,6 +104,8 @@ function DwellingsPage() {
   const activeFilterCount = countActiveDwellingFilters(filters);
   const pager = usePagination(visible, { initialPageSize: PAGE_SIZE_OPTIONS[0] });
   const hasContent = !isLoading && visible.length > 0;
+  /* El mapa se queda aunque los filtros no dejen ninguna: su leyenda sirve para quitarlos. */
+  const isMapShown = isMapView && !isLoading && dwellings.length > 0;
 
   /* Con otros filtros, la página actual puede no existir: se vuelve a la primera. */
   const handleFiltersChange = (next: IDwellingFilters) => {
@@ -94,8 +118,37 @@ function DwellingsPage() {
 
   const clearFilters = () => handleFiltersChange(EMPTY_DWELLING_FILTERS);
 
+  /* Desde el aviso del mapa: al listado, con las que no tienen ubicación, para ponérsela. */
+  const showMissingLocation = () => {
+    handleFiltersChange({
+      ...filters,
+      missing: filters.missing.includes(EMissingData.LOCATION)
+        ? filters.missing
+        : [...filters.missing, EMissingData.LOCATION],
+    });
+    setViewState({ view: "list" });
+  };
+
+  const viewToggle = (
+    <SegmentedTabs
+      label="Ver como"
+      options={VIEW_OPTIONS}
+      value={view}
+      onChange={(next) => setViewState({ view: next })}
+      isLabelShown
+    />
+  );
+
+  const reloadButton = (
+    <IconButton label="Recargar" tone="muted" onClick={() => loadAll()}>
+      <RefreshCw className={cn(ListDwellings.loading && "animate-spin motion-reduce:animate-none")} />
+    </IconButton>
+  );
+
+  /* Compacto (44 px): el de 52 px se veía muy alto (Thony, 2026-11-29). */
   const searchInput = (
     <SearchInput
+      isCompact
       placeholder="Buscar vivienda…"
       aria-label="Buscar vivienda por código, medidor o nombre de un integrante"
       value={filters.term}
@@ -157,6 +210,7 @@ function DwellingsPage() {
       <PageBox>
         <PageHeader
           title="Viviendas"
+          titleAction={reloadButton}
           subtitle={dwellings.length > 0 ? pluralize(dwellings.length, "vivienda", "viviendas") : undefined}
           isLoadingSubtitle={isLoading}
           action={
@@ -184,31 +238,20 @@ function DwellingsPage() {
         />
       </PageBox>
 
-      {pendingCount > 0 && (
-        <Link
-          to="/viviendas/solicitudes"
-          className="flex items-center gap-3 rounded-xl border border-yellow/50 bg-yellow/10 px-4 py-3 text-sm text-foreground transition-colors hover:bg-yellow/20"
-        >
-          <Inbox aria-hidden className="size-5 shrink-0" />
-          <span className="flex-1">
-            {pendingCount === 1
-              ? "Llegó 1 solicitud del formulario público por revisar."
-              : `Llegaron ${pendingCount} solicitudes del formulario público por revisar.`}
-          </span>
-          <span className="font-semibold text-primary dark:text-blue-400">Revisar</span>
-        </Link>
-      )}
-
       <PageBox isFill>
         <Loadable
           isLoading={isLoading}
           className="space-y-4"
           skeleton={
+            isMapView ? (
+              <Skeleton className={cn(DWELLING_MAP_HEIGHT_CLASS, "w-full rounded-lg")} />
+            ) : (
             <div className="space-y-1.5">
               <ResultsCounter from={0} to={0} total={0} isLoading className="text-xs" />
               <DwellingTable dwellings={[]} isLoading buildActions={buildActions} onOpen={openDetail} />
               <DwellingCardList dwellings={[]} isLoading buildActions={buildActions} onOpen={openDetail} />
             </div>
+            )
           }
         >
           {/* Escritorio: el buscador y el estado en badges arriba (con «Quitar filtros»), y los demás filtros en una fila. */}
@@ -216,12 +259,16 @@ function DwellingsPage() {
             <div className="hidden space-y-3 md:block">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <div className="w-full max-w-sm">{searchInput}</div>
-                <DwellingStatusFilter filters={filters} onChange={handleFiltersChange} />
-                {(activeFilterCount > 0 || filters.term) && (
-                  <Button type="button" variant="link" className="ml-auto" onClick={clearFilters}>
-                    Quitar filtros
-                  </Button>
-                )}
+                {/* En el mapa, la leyenda ya filtra por estado. */}
+                {!isMapView && <DwellingStatusFilter filters={filters} onChange={handleFiltersChange} />}
+                <div className="ml-auto flex items-center gap-3">
+                  {(activeFilterCount > 0 || filters.term) && (
+                    <Button type="button" variant="link" onClick={clearFilters}>
+                      Quitar filtros
+                    </Button>
+                  )}
+                  {viewToggle}
+                </div>
               </div>
               <DwellingFilterFields filters={filters} onChange={handleFiltersChange} isRow />
             </div>
@@ -232,12 +279,12 @@ function DwellingsPage() {
             <StickyToolbar className="md:hidden">
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">{searchInput}</div>
-                <FilterButton activeCount={activeFilterCount} onClick={showFilters.on} />
+                <FilterButton isCompact activeCount={activeFilterCount} onClick={showFilters.on} />
               </div>
             </StickyToolbar>
           )}
 
-          {!isLoading && dwellings.length > 0 && visible.length === 0 && (
+          {!isLoading && !isMapView && dwellings.length > 0 && visible.length === 0 && (
             <EmptyState
               icon={Search}
               title={filters.term.trim() ? `Sin resultados para "${filters.term.trim()}"` : "Ninguna coincide con los filtros"}
@@ -262,7 +309,16 @@ function DwellingsPage() {
             />
           )}
 
-          {hasContent && (
+          {isMapShown && (
+            <DwellingMapView
+              dwellings={dwellings}
+              filters={filters}
+              onFiltersChange={handleFiltersChange}
+              onShowMissingLocation={showMissingLocation}
+            />
+          )}
+
+          {hasContent && !isMapView && (
             <div className="space-y-1.5">
               <ResultsCounter
                 from={pager.rangeStart}
@@ -288,6 +344,15 @@ function DwellingsPage() {
           )}
         </Loadable>
       </PageBox>
+
+      {/* Celular: «Listado | Mapa» como botón flotante con el ícono de la otra vista (Thony, 2026-11-29). */}
+      {dwellings.length > 0 && (
+        <FloatingActionButton
+          label={isMapView ? "Ver listado" : "Ver mapa"}
+          icon={isMapView ? List : MapIcon}
+          onClick={() => setViewState({ view: isMapView ? "list" : "map" })}
+        />
+      )}
 
       <DwellingFiltersModal
         open={showFilters.active}

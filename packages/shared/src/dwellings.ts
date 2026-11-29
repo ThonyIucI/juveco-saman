@@ -150,6 +150,44 @@ const SENIOR_MIN_AGE = 65;
 export const ageGroupOf = (age: number): EAgeGroup | null =>
   age < UNDER_FIVE_LIMIT ? EAgeGroup.UNDER_FIVE : age >= SENIOR_MIN_AGE ? EAgeGroup.SENIOR : null;
 
+const ADULT_MIN_AGE = 18;
+
+/**
+ * Cuántas personas hay por edad, para el resumen del mapa (Thony, 2026-11-29): los menores de 5
+ * aparte por ser los más críticos. Quien no tiene fecha de nacimiento va en `unknown`.
+ */
+export interface IDwellingAgeCounts {
+  underFive: number;
+  children: number;
+  adults: number;
+  seniors: number;
+  unknown: number;
+}
+
+export const EMPTY_AGE_COUNTS: IDwellingAgeCounts = { underFive: 0, children: 0, adults: 0, seniors: 0, unknown: 0 };
+
+export const ageCountLabels: Record<keyof IDwellingAgeCounts, string> = {
+  underFive: "Menores de 5 años",
+  children: "Niños (5 a 17)",
+  adults: "Adultos (18 a 64)",
+  seniors: "Adultos mayores (65 o más)",
+  unknown: "Sin fecha de nacimiento",
+};
+
+/** En qué casillero de `IDwellingAgeCounts` va una edad (`null` = sin fecha). */
+export const ageCountKeyOf = (age: number | null): keyof IDwellingAgeCounts => {
+  if (age === null) {
+    return "unknown";
+  }
+  if (age < UNDER_FIVE_LIMIT) {
+    return "underFive";
+  }
+  if (age < ADULT_MIN_AGE) {
+    return "children";
+  }
+  return age < SENIOR_MIN_AGE ? "adults" : "seniors";
+};
+
 /** Una vivienda en la lista. */
 export interface IDwellingResource extends IDwellingInput {
   id: string;
@@ -168,6 +206,12 @@ export interface IDwellingResource extends IDwellingInput {
   ageGroups: EAgeGroup[];
   /** Cada familia tiene a quién avisar: el jefe(a) con celular o un contacto. Sin familias, `true`. */
   hasContact: boolean;
+  /** Los apellidos del jefe(a) de la primera familia («Farias Urbina»); `null` sin jefe(a). */
+  familyName: string | null;
+  /** Cuántas gestantes hay. */
+  pregnantCount: number;
+  /** Sus integrantes por edad. */
+  ageCounts: IDwellingAgeCounts;
   photoCount: number;
   createdAt: string;
 }

@@ -5,8 +5,11 @@ import { userConditions, userProfiles } from "@juveco/db/schema/user-profiles";
 import { users } from "@juveco/db/schema/users";
 import { ageOn, todayInLima } from "@juveco/shared/dates";
 import {
+  EMPTY_AGE_COUNTS,
+  type IDwellingAgeCounts,
   type IDwellingDetailResource,
   type IDwellingResource,
+  ageCountKeyOf,
   ageGroupOf,
   formatDwellingCode,
 } from "@juveco/shared/dwellings";
@@ -18,7 +21,7 @@ import {
 } from "@juveco/shared/families";
 import { type INeighborhood, neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
-import type { EGender, EUserCondition } from "@juveco/shared/user-profiles";
+import { type EGender, EUserCondition } from "@juveco/shared/user-profiles";
 import { eq } from "drizzle-orm";
 
 import { notFound } from "./errors";
@@ -136,7 +139,16 @@ const toMemberResource = (
 /** Lo que dice la lista de una vivienda, sacado de sus familias: lo que se ve y lo que se filtra. */
 type TDwellingSummary = Pick<
   IDwellingResource,
-  "familyCount" | "memberCount" | "headNames" | "memberNames" | "conditions" | "ageGroups" | "hasContact"
+  | "familyCount"
+  | "memberCount"
+  | "headNames"
+  | "memberNames"
+  | "conditions"
+  | "ageGroups"
+  | "hasContact"
+  | "familyName"
+  | "pregnantCount"
+  | "ageCounts"
 >;
 
 /* Una familia tiene a quién avisar si su jefe(a) tiene celular o si dejó un contacto. */
@@ -148,7 +160,27 @@ const isFamilyReachable = (familyRows: IMemberRow[]): boolean => {
 
 const unique = <TItem>(items: TItem[]): TItem[] => [...new Set(items)];
 
+/* «Farias Urbina»: los apellidos del jefe(a) de la familia más antigua. */
+const familyNameOf = (rows: IMemberRow[]): string | null => {
+  const head = rows
+    .filter((row) => row.relationship === EFamilyRelationship.HEAD)
+    .sort((first, second) => first.family.createdAt.getTime() - second.family.createdAt.getTime())[0];
+  if (!head) {
+    return null;
+  }
+  return [head.user.paternalLastName, head.user.maternalLastName].filter(Boolean).join(" ") || null;
+};
+
+const countAges = (rows: IMemberRow[], today: string): IDwellingAgeCounts =>
+  rows.reduce<IDwellingAgeCounts>((counts, row) => {
+    const key = ageCountKeyOf(row.birthDate ? ageOn(row.birthDate, today) : null);
+    return { ...counts, [key]: counts[key] + 1 };
+  }, EMPTY_AGE_COUNTS);
+
 const summarize = (rows: IMemberRow[], conditions: Map<string, EUserCondition[]>, today: string): TDwellingSummary => ({
+  familyName: familyNameOf(rows),
+  pregnantCount: rows.filter((row) => conditions.get(row.user.id)?.includes(EUserCondition.PREGNANT)).length,
+  ageCounts: countAges(rows, today),
   familyCount: new Set(rows.map((row) => row.family.id)).size,
   memberCount: rows.length,
   headNames: rows

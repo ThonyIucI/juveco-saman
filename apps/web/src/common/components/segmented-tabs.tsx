@@ -16,6 +16,8 @@ interface ISegmentedTabsProps<TValue extends string> {
   onChange: (value: TValue) => void;
   /** Nombre del grupo para el lector de pantalla. */
   label: string;
+  /** Ícono y nombre («Listado | Mapa»). En celular sigue solo el ícono, para no quitarle espacio al resto. */
+  isLabelShown?: boolean;
   className?: string;
 }
 
@@ -28,6 +30,7 @@ export default function SegmentedTabs<TValue extends string>({
   value,
   onChange,
   label,
+  isLabelShown = false,
   className,
 }: ISegmentedTabsProps<TValue>) {
   return (
@@ -46,11 +49,13 @@ export default function SegmentedTabs<TValue extends string>({
             title={option.label}
             onClick={() => onChange(option.value)}
             className={cn(
-              "relative flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
+              "relative flex items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 ease-out outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
+              isLabelShown ? "h-9 min-w-9 gap-1.5 px-2 text-sm font-medium sm:px-3" : "size-7",
               isActive && "bg-card text-foreground shadow-sm",
             )}
           >
             <Icon aria-hidden className="size-4" />
+            {isLabelShown && <span className="hidden sm:inline">{option.label}</span>}
             {option.hasValue && !isActive && (
               <span aria-hidden className="absolute top-0.5 right-0.5 size-1.5 rounded-full bg-primary" />
             )}

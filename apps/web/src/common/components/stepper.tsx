@@ -9,8 +9,9 @@ interface IStepperProps {
 }
 
 /**
- * Pasos numerados de un formulario (1, 2, 3): el actual resaltado, los ya hechos con ✓ y una
- * línea que los une. Debajo de cada número, su nombre; en celular solo el del paso actual.
+ * Pasos numerados de un formulario (1, 2, 3), unidos por una línea, con su nombre debajo
+ * siempre, también en celular, para saber en cuál se está. Solo el actual va en el color de
+ * marca (Thony, 2026-11-29); los ya hechos llevan ✓ en gris.
  */
 export default function Stepper({ steps, current, onStepClick }: IStepperProps) {
   return (
@@ -21,13 +22,7 @@ export default function Stepper({ steps, current, onStepClick }: IStepperProps) 
         return (
           <li key={step.title} className="relative flex flex-1 flex-col items-center gap-1.5">
             {index > 0 && (
-              <span
-                aria-hidden
-                className={cn(
-                  "absolute top-4 right-1/2 h-0.5 w-full -translate-y-1/2",
-                  index <= current ? "bg-primary" : "bg-border",
-                )}
-              />
+              <span aria-hidden className="absolute top-4 right-1/2 h-0.5 w-full -translate-y-1/2 bg-border" />
             )}
             <button
               type="button"
@@ -39,7 +34,7 @@ export default function Stepper({ steps, current, onStepClick }: IStepperProps) 
                 "relative z-10 flex size-8 items-center justify-center rounded-full border-2 text-sm font-semibold transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/30",
                 onStepClick ? "cursor-pointer" : "cursor-default",
                 isCurrent && "border-primary bg-primary text-primary-foreground",
-                isDone && "border-primary bg-card text-primary",
+                isDone && "border-border bg-card text-foreground",
                 !isCurrent && !isDone && "border-border bg-card text-muted-foreground",
               )}
             >
@@ -47,8 +42,8 @@ export default function Stepper({ steps, current, onStepClick }: IStepperProps) 
             </button>
             <span
               className={cn(
-                "text-center text-xs",
-                isCurrent ? "font-semibold text-foreground" : "hidden text-muted-foreground sm:block",
+                "px-0.5 text-center text-xs leading-tight",
+                isCurrent ? "font-semibold text-primary dark:text-blue-400" : "text-muted-foreground",
               )}
             >
               {step.title}

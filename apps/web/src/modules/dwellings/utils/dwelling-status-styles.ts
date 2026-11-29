@@ -10,3 +10,11 @@ export const STATUS_SELECTED_CLASS: Record<EDwellingStatus, string> = {
   [EDwellingStatus.SEVERELY_AFFECTED]: "border-orange bg-orange/15 text-foreground",
   [EDwellingStatus.UNINHABITABLE]: "border-destructive bg-destructive/10 text-destructive",
 };
+
+/** El color del pin en el mapa y en la leyenda (el SVG se pinta con `currentColor`). */
+export const STATUS_PIN_CLASS: Record<EDwellingStatus, string> = {
+  [EDwellingStatus.NONE]: "text-success",
+  [EDwellingStatus.AFFECTED]: "text-yellow",
+  [EDwellingStatus.SEVERELY_AFFECTED]: "text-orange",
+  [EDwellingStatus.UNINHABITABLE]: "text-destructive",
+};

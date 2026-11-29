@@ -7,6 +7,7 @@ import {
   PERSON_NAME_MIN_LENGTH,
   PERSON_NOTE_LENGTH_MESSAGE,
   PERSON_NOTE_MAX_LENGTH,
+  capitalizeName,
 } from "@juveco/shared/people";
 import {
   WHATSAPP_USERNAME_INVALID_MESSAGE,
@@ -31,13 +32,18 @@ export const firstNameSchema = z
   .trim()
   .min(PERSON_NAME_MIN_LENGTH, FIRST_NAME_LENGTH_MESSAGE)
   .max(PERSON_NAME_MAX_LENGTH, FIRST_NAME_LENGTH_MESSAGE)
-  .transform(collapseSpaces);
+  .transform(collapseSpaces)
+  .transform(capitalizeName);
 
 const optionalText = (maxLength: number, message: string) =>
   z.string(message).trim().max(maxLength, message).transform(collapseSpaces).transform(emptyToNull).nullable();
 
-export const paternalLastNameSchema = optionalText(PERSON_NAME_MAX_LENGTH, PATERNAL_LAST_NAME_LENGTH_MESSAGE);
-export const maternalLastNameSchema = optionalText(PERSON_NAME_MAX_LENGTH, MATERNAL_LAST_NAME_LENGTH_MESSAGE);
+/* Los apellidos, como los nombres, se guardan con mayúscula inicial en cada palabra. */
+const lastNameSchema = (message: string) =>
+  optionalText(PERSON_NAME_MAX_LENGTH, message).transform((value) => (value === null ? null : capitalizeName(value)));
+
+export const paternalLastNameSchema = lastNameSchema(PATERNAL_LAST_NAME_LENGTH_MESSAGE);
+export const maternalLastNameSchema = lastNameSchema(MATERNAL_LAST_NAME_LENGTH_MESSAGE);
 /* Se valida contra las constantes, sin consultar la tabla. */
 export const neighborhoodIdSchema = z
   .string(NEIGHBORHOOD_INVALID_MESSAGE)
