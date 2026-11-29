@@ -17,7 +17,22 @@ const SUBMITTER_KEY = "juveco:census-submitter:v1";
 export interface IPersonDraft {
   key: string;
   values: TMemberPersonValues;
+  /** Su familia dentro de la casa: 0 la primera. `isHead` es jefe(a) de esta familia. */
+  family: number;
 }
+
+/** Las familias de la casa, en orden, con sus personas (la primera aunque esté vacía). */
+export const familiesOf = (people: IPersonDraft[]): { family: number; people: IPersonDraft[] }[] => {
+  const indexes = [...new Set([0, ...people.map((person) => person.family)])].sort((first, second) => first - second);
+  return indexes.map((family) => ({ family, people: people.filter((person) => person.family === family) }));
+};
+
+/** «Familia Pérez Ruiz» con los apellidos del jefe(a); sin ellos, «Familia 2». */
+export const familyLabelOf = (familyPeople: IPersonDraft[], position: number): string => {
+  const head = familyPeople.find((person) => person.values.isHead) ?? familyPeople[0];
+  const lastNames = head ? [head.values.paternalLastName, head.values.maternalLastName].filter(Boolean).join(" ") : "";
+  return lastNames ? `Familia ${lastNames}` : `Familia ${position + 1}`;
+};
 
 export interface IDwellingDraft {
   neighborhoodId: string;
@@ -90,7 +105,8 @@ export const loadDraft = (): ICensusDraft | null => {
     ...EMPTY_DRAFT,
     ...saved,
     dwelling: { ...EMPTY_DWELLING, ...saved.dwelling },
-    people: Array.isArray(saved.people) ? saved.people : [],
+    /* Los borradores de antes de las familias no traen `family`: van a la primera. */
+    people: Array.isArray(saved.people) ? saved.people.map((person) => ({ ...person, family: person.family ?? 0 })) : [],
   };
 };
 

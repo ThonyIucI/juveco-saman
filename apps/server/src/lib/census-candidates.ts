@@ -1,19 +1,13 @@
 import type { createDb } from "@juveco/db";
 import { userProfiles } from "@juveco/db/schema/user-profiles";
 import { users } from "@juveco/db/schema/users";
-import {
-  CENSUS_CANDIDATES_MAX,
-  CENSUS_MERGE_INVALID_MESSAGE,
-  type ICensusMemberCandidate,
-} from "@juveco/shared/census-submissions";
+import { CENSUS_CANDIDATES_MAX, type ICensusMemberCandidate } from "@juveco/shared/census-submissions";
 import { fullName } from "@juveco/shared/people";
 import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
+import type { IUserProfile } from "@juveco/shared/user-profiles";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 
-import { badRequest } from "./errors";
 import type { TPersonBody } from "./person-input";
-import { updatePersonRecord } from "./person-records";
-import { loadUserProfile } from "./user-profiles";
 
 type TDb = ReturnType<typeof createDb>;
 type TUserRow = typeof users.$inferSelect;
@@ -115,15 +109,13 @@ export const findCandidates = async (
  * género) pisan los parciales; lo que solo tenía la registrada se conserva (celular, usuario de
  * WhatsApp, nota, condiciones). Es el mismo id: bingos, pagos y equipos siguen con ella.
  */
-export const completePersonRecord = async (db: TDb, userId: string, person: TPersonBody): Promise<void> => {
-  const current = await db.select().from(users).where(eq(users.id, userId)).get();
-  if (!current) {
-    throw badRequest(CENSUS_MERGE_INVALID_MESSAGE);
-  }
-  const profile = await loadUserProfile(db, userId);
+export const mergedPersonBody = (
+  current: TUserRow,
+  profile: IUserProfile,
+  person: TPersonBody,
+): Partial<TPersonBody> => {
   const details = person.details;
-
-  await updatePersonRecord(db, current, {
+  return {
     firstName: person.firstName,
     paternalLastName: person.paternalLastName ?? current.paternalLastName,
     maternalLastName: person.maternalLastName ?? current.maternalLastName,
@@ -137,5 +129,5 @@ export const completePersonRecord = async (db: TDb, userId: string, person: TPer
       conditionNote: details?.conditionNote ?? profile.conditionNote,
       conditions: [...new Set([...profile.conditions, ...(details?.conditions ?? [])])],
     },
-  });
+  };
 };

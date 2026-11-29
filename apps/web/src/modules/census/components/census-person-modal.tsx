@@ -1,34 +1,152 @@
 import { Button } from "@juveco/ui/components/button";
+import { Checkbox } from "@juveco/ui/components/checkbox";
 import { Label } from "@juveco/ui/components/label";
+import { cn } from "@juveco/ui/lib/utils";
+import { onlyDigits } from "@juveco/shared/phones";
 import { useForm, useStore } from "@tanstack/react-form";
 import { ChevronRight, Phone } from "lucide-react";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 import FieldError from "@/common/components/field-error";
 import FormSubmitButtons from "@/common/components/form-submit-buttons";
 import FormTabs from "@/common/components/form-tabs";
+import InfoTip from "@/common/components/info-tip";
 import Modal from "@/common/components/modal";
 import PhoneInput from "@/common/components/phone-input";
+import Select from "@/common/components/select";
 import { publicLookupDocumentRequest } from "@/modules/census/services/census.service";
-import MemberFamilyFields from "@/modules/dwellings/components/member-family-fields";
+import { RELATIONSHIP_OPTIONS } from "@/modules/dwellings/components/member-family-fields";
 import { EMPTY_MEMBER_PERSON, type TMemberPersonValues, memberPersonSchema } from "@/modules/dwellings/utils/member-form";
 import {
-  DocumentLookupStatus,
   PersonBirthDateField,
   PersonConditionFields,
   PersonDocumentField,
   PersonGenderField,
   PersonNameFields,
+  type TPersonFormApi,
 } from "@/modules/users/components/person-fields";
+import { useMediaQuery } from "@/common/hooks/use-media-query";
 import { useDocumentAutofill } from "@/modules/users/hooks/use-document-autofill";
 
 const FORM_ID = "census-person-form";
 const DOCUMENT_INPUT_ID = "documentNumber";
 
-type TTab = "main" | "extra";
-const MAIN_FIELDS = ["documentNumber", "firstName", "paternalLastName", "maternalLastName", "birthDate", "phone"] as const;
+/*
+  En escritorio hay espacio: 2 pasos (Persona con el celular; Adicionales con la fecha). En celular,
+  3 pasos cortos: Persona, Contacto (celular y fecha) y Adicionales.
+*/
+type TTab = "person" | "contact" | "extra";
+const DESKTOP_QUERY = "(min-width: 640px)";
+const DESKTOP_TABS: readonly { value: TTab; label: string }[] = [
+  { value: "person", label: "Persona" },
+  { value: "extra", label: "Adicionales" },
+];
+const MOBILE_TABS: readonly { value: TTab; label: string }[] = [
+  { value: "person", label: "Persona" },
+  { value: "contact", label: "Contacto" },
+  { value: "extra", label: "Adicionales" },
+];
+const IDENTITY_FIELDS = [
+  "documentNumber",
+  "isHead",
+  "relationship",
+  "firstName",
+  "paternalLastName",
+  "maternalLastName",
+] as const;
+type TCheckedField = (typeof IDENTITY_FIELDS)[number] | "phone" | "birthDate";
+
+/* En qué pestaña está cada campo: al fallar el envío se abre la primera con errores. */
+const tabFieldsOf = (isDesktop: boolean): Record<Exclude<TTab, "extra">, readonly TCheckedField[]> =>
+  isDesktop
+    ? { person: [...IDENTITY_FIELDS, "phone"], contact: [] }
+    : { person: IDENTITY_FIELDS, contact: ["phone", "birthDate"] };
 
 const focusById = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus());
+
+/** El celular de otra persona de la casa, para no repetirlo. */
+export interface ITakenPhone {
+  /** «51-987654321». */
+  phone: string;
+  name: string;
+}
+
+export const phoneKeyOf = (phone: { countryPrefix: string; number: string }): string =>
+  `${phone.countryPrefix}-${onlyDigits(phone.number)}`;
+
+interface IHeadRelationshipFieldProps {
+  form: TPersonFormApi;
+  isHeadLocked: boolean;
+}
+
+/*
+  Al lado del DNI: la casilla «Es el jefe(a) de hogar» y, debajo, el parentesco. Al marcarla el
+  parentesco se pliega con una transición (no desaparece de golpe); al desmarcarla vuelve.
+*/
+function HeadRelationshipField({ form, isHeadLocked }: IHeadRelationshipFieldProps) {
+  return (
+    <form.Field name="isHead">
+      {(headField) => {
+        const isHead = headField.state.value as boolean;
+        return (
+          <div className="space-y-2">
+            {/*
+              El mismo `Label` (y alto) que el de los demás campos: así el parentesco queda a la
+              altura del DNI. La casilla (16 px) sobresale pareja de la fila de 14 px.
+            */}
+            <div className="flex h-3.5 items-center gap-1.5">
+              <Label className="cursor-pointer has-disabled:cursor-not-allowed">
+                <Checkbox
+                  checked={isHead}
+                  disabled={isHeadLocked}
+                  onCheckedChange={(checked) => headField.handleChange(checked)}
+                />
+                Jefe(a) de hogar
+              </Label>
+              <InfoTip label="Ayuda sobre el jefe(a) de hogar">
+                {isHeadLocked
+                  ? "La primera persona que agregas es el jefe(a) de hogar. Luego puedes marcar a otra."
+                  : "Quien responde por la familia. Si no lo es, elige su parentesco con el jefe(a)."}
+              </InfoTip>
+            </div>
+
+            <div
+              inert={isHead}
+              className={cn(
+                "grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+                isHead ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr] opacity-100",
+              )}
+            >
+              <div className="overflow-hidden">
+                <form.Field name="relationship">
+                  {(field) => (
+                    <div className="space-y-2">
+                      <Label htmlFor={field.name} className="sr-only">
+                        Parentesco con el jefe(a)
+                      </Label>
+                      <Select
+                        inputId={field.name}
+                        options={RELATIONSHIP_OPTIONS}
+                        placeholder="Parentesco con el jefe(a)"
+                        isSearchable={false}
+                        isInvalid={field.state.meta.errors.length > 0}
+                        value={RELATIONSHIP_OPTIONS.find((option) => option.value === field.state.value) ?? null}
+                        onBlur={field.handleBlur}
+                        onChange={(option) => field.handleChange(option?.value ?? "")}
+                      />
+                      <FieldError errors={field.state.meta.errors} />
+                    </div>
+                  )}
+                </form.Field>
+              </div>
+            </div>
+          </div>
+        );
+      }}
+    </form.Field>
+  );
+}
 
 interface ICensusPersonModalProps {
   open: boolean;
@@ -36,21 +154,35 @@ interface ICensusPersonModalProps {
   initialValues: TMemberPersonValues | null;
   /** La primera persona de la casa: es el jefe(a) sí o sí. */
   isFirstPerson: boolean;
+  /** Los celulares de las demás personas de la casa: dos personas no comparten celular. */
+  takenPhones: ITakenPhone[];
   onSave: (values: TMemberPersonValues) => void;
   onClose: () => void;
 }
 
 /**
- * Una persona de la vivienda en el formulario público. Dos pasos dentro de la modal, porque
- * nadie toca solo la pestaña «Adicionales»:
- * - **Principales**: DNI (autocompleta nombres, apellidos y fecha con RENIEC), nombres, fecha y
- *   celular. El botón de abajo es «Siguiente», no «Guardar».
- * - **Adicionales**: género, si es jefe(a) y su parentesco, y las condiciones. Recién acá se
- *   agrega a la lista.
+ * Una persona de la vivienda en el formulario público, por pasos dentro de la modal (los primeros
+ * terminan en «Siguiente», no en «Guardar»):
+ * - **Persona**: DNI (autocompleta con RENIEC) con la casilla de jefe(a) y el parentesco al lado;
+ *   nombres y apellidos. En escritorio, también el celular.
+ * - **Contacto** (solo celular): celular y fecha de nacimiento.
+ * - **Adicionales**: (en escritorio, la fecha), género y condiciones. Recién acá se agrega a la lista.
  */
-export default function CensusPersonModal({ open, initialValues, isFirstPerson, onSave, onClose }: ICensusPersonModalProps) {
+export default function CensusPersonModal({
+  open,
+  initialValues,
+  isFirstPerson,
+  takenPhones,
+  onSave,
+  onClose,
+}: ICensusPersonModalProps) {
   const isEdit = initialValues !== null;
-  const [tab, setTab] = useState<TTab>("main");
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const tabs = isDesktop ? DESKTOP_TABS : MOBILE_TABS;
+  const [selectedTab, setTab] = useState<TTab>("person");
+  /* Si se agranda la ventana estando en «Contacto», esos campos ya están en «Persona». */
+  const tab: TTab = isDesktop && selectedTab === "contact" ? "person" : selectedTab;
+  const isLastTab = tab === "extra";
   const [shouldContinue, setShouldContinue] = useState(false);
 
   const form = useForm({
@@ -66,16 +198,30 @@ export default function CensusPersonModal({ open, initialValues, isFirstPerson, 
       onClose();
     },
     onSubmitInvalid: () => {
-      const hasMainErrors = MAIN_FIELDS.some((name) => (form.getFieldMeta(name)?.errors.length ?? 0) > 0);
-      setTab(hasMainErrors ? "main" : "extra");
+      const hasErrors = (names: readonly TCheckedField[]) =>
+        names.some((name) => (form.getFieldMeta(name)?.errors.length ?? 0) > 0);
+      const tabFields = tabFieldsOf(isDesktop);
+      setTab(hasErrors(tabFields.person) ? "person" : hasErrors(tabFields.contact) ? "contact" : "extra");
     },
   });
 
+  /*
+    Los campos compartidos esperan un formulario genérico. Con `conditions` (arreglo) TanStack tipa
+    `pushFieldValue` de forma que no encaja con el genérico; los nombres de campo sí coinciden.
+  */
+  const personForm = form as unknown as TPersonFormApi;
   const isDirty = useStore(form.store, (state) => state.isDirty);
   const documentNumber = useStore(form.store, (state) => state.values.documentNumber);
   /* Al corregir, solo consulta si se cambió el DNI: lo ya escrito no se pisa al abrir. */
   const isLookupEnabled = initialValues === null || documentNumber !== initialValues.documentNumber;
-  const autofill = useDocumentAutofill(form, isLookupEnabled, publicLookupDocumentRequest);
+  const autofill = useDocumentAutofill(personForm, isLookupEnabled, publicLookupDocumentRequest);
+
+  /* Encontró a la persona: un toast, no texto metido en el formulario. */
+  useEffect(() => {
+    if (autofill.isFilled) {
+      toast.success("Datos de RENIEC completados");
+    }
+  }, [autofill.isFilled]);
 
   /*
     `keepDefaultValues`: sin él, TanStack Form toma estos valores como los nuevos por defecto y en
@@ -83,7 +229,7 @@ export default function CensusPersonModal({ open, initialValues, isFirstPerson, 
   */
   const resetTo = (values: TMemberPersonValues) => {
     form.reset(values, { keepDefaultValues: true });
-    setTab("main");
+    setTab("person");
     focusById(DOCUMENT_INPUT_ID);
   };
 
@@ -94,12 +240,46 @@ export default function CensusPersonModal({ open, initialValues, isFirstPerson, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialValues]);
 
-  const goToExtra = () => setTab("extra");
+  const goNext = () => {
+    const index = tabs.findIndex((item) => item.value === tab);
+    setTab(tabs[Math.min(index + 1, tabs.length - 1)]!.value);
+  };
 
   const submit = (isContinue: boolean) => {
     setShouldContinue(isContinue);
     form.handleSubmit();
   };
+
+  /* Dos personas de la casa no pueden tener el mismo celular: el servidor tampoco lo acepta. */
+  const phoneTakenError = (phone: { countryPrefix: string; number: string }) => {
+    if (!onlyDigits(phone.number)) {
+      return undefined;
+    }
+    const taken = takenPhones.find((item) => item.phone === phoneKeyOf(phone));
+    return taken
+      ? { message: `Ese celular ya es de ${taken.name}. Cada persona va con su propio celular; si no tiene, déjalo vacío.` }
+      : undefined;
+  };
+
+  /* Uno solo en pantalla: en «Persona» (escritorio) o en «Contacto» (celular). */
+  const phoneField = (
+    <form.Field name="phone" validators={{ onSubmit: ({ value }) => phoneTakenError(value) }}>
+      {(field) => (
+        <div className="space-y-2">
+          <Label htmlFor={field.name}>Celular (opcional)</Label>
+          <PhoneInput
+            id={field.name}
+            icon={Phone}
+            value={field.state.value}
+            isInvalid={field.state.meta.errors.length > 0}
+            onBlur={field.handleBlur}
+            onChange={field.handleChange}
+          />
+          <FieldError errors={field.state.meta.errors} />
+        </div>
+      )}
+    </form.Field>
+  );
 
   return (
     <Modal
@@ -109,12 +289,7 @@ export default function CensusPersonModal({ open, initialValues, isFirstPerson, 
       width="xl"
       onClose={onClose}
       footer={
-        tab === "main" ? (
-          <Button type="button" className="min-w-32" onClick={goToExtra}>
-            Siguiente
-            <ChevronRight />
-          </Button>
-        ) : (
+        isLastTab ? (
           <FormSubmitButtons
             formId={FORM_ID}
             isSubmitting={false}
@@ -122,77 +297,65 @@ export default function CensusPersonModal({ open, initialValues, isFirstPerson, 
             continueLabel="Agregar y seguir con otra"
             onSubmitAndContinue={isEdit ? undefined : () => submit(true)}
           />
+        ) : (
+          <Button type="button" className="min-w-32" onClick={goNext}>
+            Siguiente
+            <ChevronRight />
+          </Button>
         )
       }
     >
-      <FormTabs
-        tabs={[
-          { value: "main", label: "Principales" },
-          { value: "extra", label: "Adicionales" },
-        ]}
-        value={tab}
-        onChange={setTab}
-      />
+      <FormTabs tabs={tabs} value={tab} onChange={setTab} />
 
       <form
         id={FORM_ID}
         onSubmit={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          /* Enter en «Principales» pasa a «Adicionales», igual que el botón. */
-          if (tab === "main") {
-            goToExtra();
+          /* Enter en los primeros pasos pasa al siguiente, igual que el botón. */
+          if (!isLastTab) {
+            goNext();
             return;
           }
           submit(false);
         }}
       >
-        <div hidden={tab !== "main"} className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <PersonDocumentField form={form} documentMatch={null} />
-            {autofill.isLooking || autofill.isFilled ? (
-              <DocumentLookupStatus isLooking={autofill.isLooking} isFilled={autofill.isFilled} />
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                Con el DNI se llenan solos los nombres y la fecha. Si es un bebé o no tiene DNI, déjalo vacío.
-              </p>
-            )}
+        <div hidden={tab !== "person"} className="space-y-4">
+          {/* DNI y jefe(a) uno al lado del otro, también en celular. */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className="min-w-0 space-y-1.5">
+              <PersonDocumentField
+                form={personForm}
+                documentMatch={null}
+                isLooking={autofill.isLooking}
+                hint="Con el DNI se llenan solos los nombres y la fecha de nacimiento. Si es un bebé o no tiene DNI, déjalo vacío."
+              />
+            </div>
+            <div className="min-w-0">
+              <HeadRelationshipField form={personForm} isHeadLocked={isFirstPerson && !isEdit} />
+            </div>
           </div>
-          <PersonNameFields form={form} isFlat />
-          <PersonBirthDateField form={form} />
-
-          <form.Field name="phone">
-            {(field) => (
-              <div className="space-y-2">
-                <Label htmlFor={field.name}>Celular (opcional)</Label>
-                <PhoneInput
-                  id={field.name}
-                  icon={Phone}
-                  value={field.state.value}
-                  isInvalid={field.state.meta.errors.length > 0}
-                  onBlur={field.handleBlur}
-                  onChange={field.handleChange}
-                />
-                <FieldError errors={field.state.meta.errors} />
-              </div>
-            )}
-          </form.Field>
+          {/* En escritorio el celular llena el hueco al lado del apellido materno. */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <PersonNameFields form={personForm} isFlat />
+            {isDesktop && phoneField}
+          </div>
         </div>
+
+        {!isDesktop && (
+          <div hidden={tab !== "contact"} className="grid gap-4">
+            {phoneField}
+            <PersonBirthDateField form={personForm} />
+          </div>
+        )}
 
         <div hidden={tab !== "extra"} className="space-y-5">
           <div className="grid gap-4 sm:grid-cols-2">
-            <PersonGenderField form={form} />
-            <MemberFamilyFields
-              form={form}
-              isHeadLocked={isFirstPerson && !isEdit}
-              headHint={isFirstPerson && !isEdit ? "La primera persona es el jefe(a) de hogar" : null}
-            />
+            {isDesktop && <PersonBirthDateField form={personForm} />}
+            <PersonGenderField form={personForm} />
           </div>
           <div className="space-y-3 border-t border-border pt-4">
-            <p className="text-sm text-muted-foreground">
-              Marca las siguientes opciones solo si aplican, sino aplica ninguna deja todo sin marcar.
-            </p>
-            <PersonConditionFields form={form} />
+            <PersonConditionFields form={personForm} />
           </div>
         </div>
       </form>

@@ -38,7 +38,7 @@ const FAMILY_NOT_FOUND = "No encontramos esa familia.";
 const MEMBER_NOT_FOUND = "No encontramos a ese integrante.";
 const PERSON_NOT_FOUND = "No encontramos a esa persona.";
 /* El parentesco que más se repite, si no llega ninguno. */
-const DEFAULT_RELATIONSHIP = EFamilyRelationship.CHILD;
+export const DEFAULT_RELATIONSHIP = EFamilyRelationship.CHILD;
 
 const findUserRow = async (db: TDb, id: string): Promise<TUserRow> => {
   const row = await db.select().from(users).where(eq(users.id, id)).get();
@@ -70,7 +70,7 @@ const hasPhone = (user: { countryPrefix: string | null; phone: string | null }):
   El contacto alternativo solo se guarda si el jefe no tiene teléfono: con teléfono, el jefe
   ya es el contacto y lo que llegue se ignora.
 */
-const contactColumns = (contact: TCreateMemberBody["contact"], headHasPhone: boolean) => {
+export const contactColumns = (contact: TCreateMemberBody["contact"], headHasPhone: boolean) => {
   const effective = headHasPhone ? null : contact;
   const phone = toPhoneColumns(effective?.phone ?? null);
   return {

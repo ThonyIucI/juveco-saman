@@ -2,7 +2,12 @@ import { env } from "@juveco/env/web";
 import { Button } from "@juveco/ui/components/button";
 import { IconButton } from "@juveco/ui/components/icon-button";
 import { Label } from "@juveco/ui/components/label";
-import type { ICensusMemberInput, ICensusSubmissionInput } from "@juveco/shared/census-submissions";
+import { cn } from "@juveco/ui/lib/utils";
+import {
+  CENSUS_FAMILIES_MAX,
+  type ICensusMemberInput,
+  type ICensusSubmissionInput,
+} from "@juveco/shared/census-submissions";
 import {
   DWELLING_METER_MAX_LENGTH,
   DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH,
@@ -25,7 +30,7 @@ import TextField from "@/common/components/text-field";
 import { useSessionRole } from "@/common/hooks/use-session-role";
 import { toDetailsPayload, toPersonPayload } from "@/common/utils/person-form";
 import CensusContactStep from "@/modules/census/components/census-contact-step";
-import CensusPersonModal from "@/modules/census/components/census-person-modal";
+import CensusPersonModal, { type ITakenPhone, phoneKeyOf } from "@/modules/census/components/census-person-modal";
 import CensusSendModal from "@/modules/census/components/census-send-modal";
 import { personNameOf, personRoleOf } from "@/modules/census/components/census-summary";
 import ChoiceTiles, { StepHelp } from "@/modules/census/components/choice-tiles";
@@ -37,6 +42,8 @@ import {
   type ISubmitterDraft,
   EMPTY_DRAFT,
   clearDraft,
+  familiesOf,
+  familyLabelOf,
   hasProgress,
   loadDraft,
   loadSubmitter,
@@ -70,6 +77,12 @@ const STATUS_SELECTED_CLASS: Record<EDwellingStatus, string> = {
 type TErrors = Partial<Record<string, string>>;
 
 const errorsOf = (message: string | undefined) => (message ? [{ message }] : []);
+
+/*
+  Clave de cada persona de la lista. No `crypto.randomUUID()`: el navegador solo lo da en páginas
+  https, y en http (el celular por la IP de la red) tumbaba la página al agregar a alguien.
+*/
+const newPersonKey = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 const scrollToTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
 
 interface ICensusFormProps {
@@ -97,6 +110,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
   );
   const [submitter, setSubmitter] = useState<ISubmitterDraft>(() => loadSubmitter());
   const [editing, setEditing] = useState<IPersonDraft | null>(null);
+  const [targetFamily, setTargetFamily] = useState(0);
   const [isPersonModalOpen, setIsPersonModalOpen] = useState(false);
   const [isSendModalOpen, setIsSendModalOpen] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
@@ -117,8 +131,18 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
   };
   const clearError = (name: string) => setErrors((current) => ({ ...current, [name]: undefined }));
 
-  const head = people.find((person) => person.values.isHead)?.values ?? people[0]?.values;
+  /* El contacto alternativo es del jefe(a) de la primera familia. */
+  const firstFamily = people.filter((person) => person.family === 0);
+  const head = firstFamily.find((person) => person.values.isHead)?.values ?? firstFamily[0]?.values;
+  const families = familiesOf(people);
+  const lastFamily = families[families.length - 1];
+  /* Otra familia solo cuando la última ya tiene a alguien (no se apilan familias vacías). */
+  const canAddFamily = families.length < CENSUS_FAMILIES_MAX && (lastFamily?.people.length ?? 0) > 0;
   const isContactAsked = head !== undefined && head.phone.number.trim() === "";
+  /* Los celulares de las demás personas (no de la que se corrige): no se pueden repetir. */
+  const takenPhones: ITakenPhone[] = people
+    .filter((person) => person.key !== editing?.key && person.values.phone.number.trim() !== "")
+    .map((person) => ({ phone: phoneKeyOf(person.values.phone), name: personNameOf(person) }));
   const neighborhoodName = NEIGHBORHOODS.find((item) => item.id === dwelling.neighborhoodId)?.name ?? "";
   const submitterNumber = submitter.phone.number.trim();
   const submitterLabel = isSignedIn
@@ -203,37 +227,43 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
     setErrors({});
   };
 
-  const openPersonModal = (person: IPersonDraft | null) => {
+  /* `family`: a qué familia se agrega la persona nueva (al corregir, se queda en la suya). */
+  const openPersonModal = (person: IPersonDraft | null, family: number) => {
     setEditing(person);
+    setTargetFamily(person?.family ?? family);
     setIsPersonModalOpen(true);
   };
 
-  /* Solo un jefe(a): si se marca a otra persona, la anterior deja de serlo. */
+  /* Un solo jefe(a) por familia: si se marca a otra persona de la misma familia, la anterior deja de serlo. */
   const savePerson = (values: TMemberPersonValues) => {
     setDraft((current) => {
       const cleared = values.isHead
-        ? current.people.map((person) => ({ ...person, values: { ...person.values, isHead: false } }))
+        ? current.people.map((person) =>
+            person.family === targetFamily ? { ...person, values: { ...person.values, isHead: false } } : person,
+          )
         : current.people;
       const nextPeople = editing
         ? cleared.map((person) => (person.key === editing.key ? { ...person, values } : person))
-        : [...cleared, { key: crypto.randomUUID(), values }];
+        : [...cleared, { key: newPersonKey(), values, family: targetFamily }];
       return { ...current, people: nextPeople };
     });
     clearError("people");
   };
 
-  const removePerson = (key: string) =>
+  const removePerson = (removed: IPersonDraft) =>
     setDraft((current) => {
-      const remaining = current.people.filter((person) => person.key !== key);
-      /* Si se quitó al jefe(a), el primero que queda pasa a serlo. */
-      const hasHead = remaining.some((person) => person.values.isHead);
-      const nextPeople = remaining.map((person, index) =>
-        !hasHead && index === 0 ? { ...person, values: { ...person.values, isHead: true } } : person,
+      const remaining = current.people.filter((person) => person.key !== removed.key);
+      /* Si se quitó al jefe(a), el primero que queda de su familia pasa a serlo. */
+      const familyPeople = remaining.filter((person) => person.family === removed.family);
+      const hasHead = familyPeople.some((person) => person.values.isHead);
+      const newHeadKey = hasHead ? null : familyPeople[0]?.key;
+      const nextPeople = remaining.map((person) =>
+        person.key === newHeadKey ? { ...person, values: { ...person.values, isHead: true } } : person,
       );
       return { ...current, people: nextPeople };
     });
 
-  const toMember = (values: TMemberPersonValues): ICensusMemberInput => ({
+  const toMember = ({ values, family }: IPersonDraft): ICensusMemberInput => ({
     person: {
       ...toPersonPayload(values),
       /* La persona vive en el barrio de la vivienda. */
@@ -242,6 +272,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
     },
     isHead: values.isHead,
     relationship: values.isHead ? undefined : (values.relationship as EFamilyRelationship),
+    family,
   });
 
   const submit = async () => {
@@ -257,7 +288,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
         wallMaterialOther: dwelling.wallMaterial === EWallMaterial.OTHER ? dwelling.wallMaterialOther.trim() : null,
         note: dwelling.note.trim() || null,
       },
-      members: people.map((person) => toMember(person.values)),
+      members: people.map(toMember),
       contact:
         isContactAsked && contactNumber
           ? { name: contactName.trim(), phone: { countryPrefix: contactPhone.countryPrefix, number: contactNumber } }
@@ -282,8 +313,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
         <div>
           <h1 className="font-heading text-2xl font-bold text-foreground">Empadronamiento de viviendas</h1>
           <p className="mt-1 text-base text-muted-foreground">
-            {SITE.fullName}. Registra tu casa y a las personas que viven en ella para que reciban las ayudas que lleguen
-            al pueblo. Toma unos 5 minutos.
+            Registra tu casa y a las personas que viven en ella para aplicar a ayudas que pueda brindar el gobierno. Toma unos 5 minutos.
           </p>
         </div>
         <div className="space-y-2">
@@ -396,8 +426,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
         {step === LOCATION_STEP && (
           <div>
             <StepHelp>
-              El mapa busca dónde estás. Si no es la casa, arrastra el pin o toca el mapa donde queda. Si no sabes, sigue
-              sin marcarla.
+              Si no es la casa, arrastra el pin o toca el mapa donde queda. 
             </StepHelp>
             <DwellingLocationStep
               position={dwelling.position}
@@ -414,42 +443,67 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
               también cuentan.
             </StepHelp>
 
-            {/* Lista con su fila «⊕ Agregar persona» al pie, como la tabla de integrantes. */}
-            <ul className="divide-y divide-border overflow-hidden rounded-sm border border-border">
-              {people.map((person) => (
-                <li key={person.key} className="flex items-center gap-3 px-4 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate font-semibold text-foreground">{personNameOf(person)}</span>
-                      {person.values.isHead && (
-                        <Star aria-label="Jefe(a) de hogar" className="size-4 shrink-0 fill-primary text-primary" />
-                      )}
+            {/*
+              Una sola lista. Con una familia, plana; con dos o más, cada familia empieza con una línea y
+              su nombre (nada de cajas dentro de cajas). Cada familia trae su fila «⊕ Agregar persona».
+            */}
+            <div className="overflow-hidden rounded-sm border border-border">
+              {families.map(({ family, people: familyPeople }, position) => (
+                <section key={family} className={cn(position > 0 && "border-t-2 border-border")}>
+                  {families.length > 1 && (
+                    <p className="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                      {familyLabelOf(familyPeople, position)}
                     </p>
-                    <p className="truncate text-sm text-muted-foreground">
-                      {personRoleOf(person)} ·{" "}
-                      {person.values.documentNumber ? `DNI ${person.values.documentNumber}` : "Sin DNI"}
-                    </p>
-                  </div>
-                  <IconButton label="Corregir" isBordered onClick={() => openPersonModal(person)}>
-                    <Pencil />
-                  </IconButton>
-                  <IconButton label="Quitar" tone="destructive" isBordered onClick={() => removePerson(person.key)}>
-                    <Trash2 />
-                  </IconButton>
-                </li>
+                  )}
+                  <ul className="divide-y divide-border">
+                    {familyPeople.map((person) => (
+                      <li key={person.key} className="flex items-center gap-3 px-4 py-2.5">
+                        <div className="min-w-0 flex-1">
+                          <p className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate font-semibold text-foreground">{personNameOf(person)}</span>
+                            {person.values.isHead && (
+                              <Star aria-label="Jefe(a) de hogar" className="size-4 shrink-0 fill-primary text-primary" />
+                            )}
+                          </p>
+                          <p className="truncate text-sm text-muted-foreground">
+                            {personRoleOf(person)} ·{" "}
+                            {person.values.documentNumber ? `DNI ${person.values.documentNumber}` : "Sin DNI"}
+                          </p>
+                        </div>
+                        <IconButton label="Corregir" isBordered onClick={() => openPersonModal(person, family)}>
+                          <Pencil />
+                        </IconButton>
+                        <IconButton label="Quitar" tone="destructive" isBordered onClick={() => removePerson(person)}>
+                          <Trash2 />
+                        </IconButton>
+                      </li>
+                    ))}
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => openPersonModal(null, family)}
+                        className="flex min-h-12 w-full cursor-pointer items-center gap-2 px-4 text-sm font-medium text-muted-foreground transition-colors outline-none hover:bg-muted/50 hover:text-foreground focus-visible:bg-muted"
+                      >
+                        <CirclePlus aria-hidden className="size-5 text-primary" />
+                        {familyPeople.length === 0 ? "Agregar al jefe o jefa de hogar" : "Agregar otra persona"}
+                      </button>
+                    </li>
+                  </ul>
+                </section>
               ))}
-              <li>
-                <button
-                  type="button"
-                  onClick={() => openPersonModal(null)}
-                  className="flex min-h-12 w-full cursor-pointer items-center gap-2 px-4 text-sm font-medium text-muted-foreground transition-colors outline-none hover:bg-muted/50 hover:text-foreground focus-visible:bg-muted"
-                >
-                  <CirclePlus aria-hidden className="size-5 text-primary" />
-                  {people.length === 0 ? "Agregar al jefe o jefa de hogar" : "Agregar otra persona"}
-                </button>
-              </li>
-            </ul>
+            </div>
             <FieldError errors={errorsOf(errors.people)} />
+
+            {/* Discreto: casi toda casa tiene una sola familia. La nueva empieza por su jefe(a). */}
+            {canAddFamily && (
+              <button
+                type="button"
+                onClick={() => openPersonModal(null, (lastFamily?.family ?? 0) + 1)}
+                className="mt-3 cursor-pointer text-sm font-medium text-primary underline underline-offset-2"
+              >
+                ¿Vive otra familia en esta casa? Agrégala
+              </button>
+            )}
           </div>
         )}
 
@@ -491,7 +545,8 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
       <CensusPersonModal
         open={isPersonModalOpen}
         initialValues={editing?.values ?? null}
-        isFirstPerson={people.length === 0}
+        isFirstPerson={!editing && !people.some((person) => person.family === targetFamily)}
+        takenPhones={takenPhones}
         onSave={savePerson}
         onClose={() => setIsPersonModalOpen(false)}
       />

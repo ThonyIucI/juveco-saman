@@ -2,12 +2,13 @@ import type { createDb } from "@juveco/db";
 import { users } from "@juveco/db/schema/users";
 import { fullName } from "@juveco/shared/people";
 import { and, eq, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 
 import { assertDocumentAvailable, assertPhoneAvailable, assertUsernameAvailable } from "./person-guards";
 import type { TPersonBody } from "./person-input";
 import { type TPhoneInput, toPhoneColumns } from "./phone-input";
 import { newId } from "./ids";
-import { findUserByDocument, saveUserProfile } from "./user-profiles";
+import { findUserByDocument, profileStatements, saveUserProfile } from "./user-profiles";
 
 /**
  * Alta y edición de una persona (usuario + datos del censo) con sus guardias de teléfono,
@@ -16,6 +17,7 @@ import { findUserByDocument, saveUserProfile } from "./user-profiles";
  */
 
 type TDb = ReturnType<typeof createDb>;
+type TStatement = BatchItem<"sqlite">;
 export type TUserRow = typeof users.$inferSelect;
 
 const toMatch = (row: TUserRow | undefined) => (row ? { id: row.id, label: fullName(row) } : undefined);
@@ -44,7 +46,8 @@ export const findByUsername = (db: TDb) => async (usernameLower: string) => {
   return toMatch(row);
 };
 
-const assertPersonAvailable = async (db: TDb, body: Partial<TPersonBody>, exceptId?: string) => {
+/** Teléfono, usuario de WhatsApp y DNI libres (salvo para `exceptId`). Solo lee: va antes de escribir. */
+export const assertPersonAvailable = async (db: TDb, body: Partial<TPersonBody>, exceptId?: string) => {
   await assertPhoneAvailable({ phone: body.phone, findByPhone: findByPhone(db), exceptId });
   await assertUsernameAvailable({
     username: body.whatsappUsername,
@@ -56,6 +59,43 @@ const assertPersonAvailable = async (db: TDb, body: Partial<TPersonBody>, except
     findByDocument: findByDocument(db),
     exceptId,
   });
+};
+
+/* Las columnas que cambian: solo lo que llega (`undefined` no se toca). */
+const personChangesOf = (body: Partial<TPersonBody>) => ({
+  ...(body.firstName !== undefined && { firstName: body.firstName }),
+  ...(body.paternalLastName !== undefined && { paternalLastName: body.paternalLastName }),
+  ...(body.maternalLastName !== undefined && { maternalLastName: body.maternalLastName }),
+  ...(body.neighborhoodId !== undefined && { neighborhoodId: body.neighborhoodId }),
+  ...(body.phone !== undefined && toPhoneColumns(body.phone)),
+  ...(body.whatsappUsername !== undefined && { whatsappUsername: body.whatsappUsername }),
+  ...(body.note !== undefined && { note: body.note }),
+});
+
+/*
+  Alta y edición como escrituras sueltas, para meterlas en un `db.batch` junto con otras (la
+  aprobación de una solicitud). Las guardias (`assertPersonAvailable`) van antes, aparte.
+*/
+export const personInsertStatements = (db: TDb, id: string, body: TPersonBody): TStatement[] => [
+  db.insert(users).values({
+    id,
+    firstName: body.firstName,
+    paternalLastName: body.paternalLastName ?? null,
+    maternalLastName: body.maternalLastName ?? null,
+    neighborhoodId: body.neighborhoodId ?? null,
+    ...toPhoneColumns(body.phone ?? null),
+    whatsappUsername: body.whatsappUsername ?? null,
+    note: body.note ?? null,
+  }),
+  ...(body.details ? profileStatements(db, id, body.details) : []),
+];
+
+export const personUpdateStatements = (db: TDb, id: string, body: Partial<TPersonBody>): TStatement[] => {
+  const changes = personChangesOf(body);
+  return [
+    ...(Object.keys(changes).length > 0 ? [db.update(users).set(changes).where(eq(users.id, id))] : []),
+    ...(body.details ? profileStatements(db, id, body.details) : []),
+  ];
 };
 
 /**
@@ -97,15 +137,7 @@ export const updatePersonRecord = async (
 ): Promise<TUserRow> => {
   await assertPersonAvailable(db, body, current.id);
 
-  const changes = {
-    ...(body.firstName !== undefined && { firstName: body.firstName }),
-    ...(body.paternalLastName !== undefined && { paternalLastName: body.paternalLastName }),
-    ...(body.maternalLastName !== undefined && { maternalLastName: body.maternalLastName }),
-    ...(body.neighborhoodId !== undefined && { neighborhoodId: body.neighborhoodId }),
-    ...(body.phone !== undefined && toPhoneColumns(body.phone)),
-    ...(body.whatsappUsername !== undefined && { whatsappUsername: body.whatsappUsername }),
-    ...(body.note !== undefined && { note: body.note }),
-  };
+  const changes = personChangesOf(body);
   /* Si solo cambió el acceso o el censo no hay nada que actualizar en la persona. */
   const [person] =
     Object.keys(changes).length > 0

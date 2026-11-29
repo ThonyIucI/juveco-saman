@@ -2,10 +2,10 @@ import { Button } from "@juveco/ui/components/button";
 import { Skeleton } from "@juveco/ui/components/skeleton";
 import { cn } from "@juveco/ui/lib/utils";
 import { DWELLING_COORDINATE_DECIMALS } from "@juveco/shared/dwellings";
-import { LocateFixed, MapPinOff } from "lucide-react";
+import { LocateFixed, MapPinOff, TriangleAlert } from "lucide-react";
 import { Suspense, lazy, useEffect, useState } from "react";
 
-import { type ICoordinates, useCurrentPosition } from "@/common/hooks/use-current-position";
+import { type ICoordinates, LOCATION_PROBLEM_MESSAGES, useCurrentPosition } from "@/common/hooks/use-current-position";
 
 import type { IFlyTarget, TMapLayer } from "./dwelling-location-map";
 
@@ -62,7 +62,7 @@ export default function DwellingLocationStep({ position, onChange, shouldLocateO
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button type="button" variant="outline" onClick={locateMe}>
           <LocateFixed className={cn(CurrentPosition.loading && "animate-pulse motion-reduce:animate-none")} />
-          {CurrentPosition.loading ? "Buscando tu ubicación…" : shouldLocateOnMount ? "Volver a mi ubicación" : "Usar mi ubicación"}
+          {CurrentPosition.loading ? "Buscando tu ubicación…" : shouldLocateOnMount ? "Ubicarme" : "Usar mi ubicación"}
         </Button>
 
         <div role="group" aria-label="Tipo de mapa" className="inline-flex gap-0.5 rounded-lg bg-muted p-0.5">
@@ -82,6 +82,17 @@ export default function DwellingLocationStep({ position, onChange, shouldLocateO
           ))}
         </div>
       </div>
+
+      {/* Junto al mapa y sin irse solo: los pasos para desbloquear la ubicación hay que poder leerlos. */}
+      {CurrentPosition.problem && (
+        <p
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-yellow/50 bg-yellow/10 px-3 py-2.5 text-sm text-foreground"
+        >
+          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+          {LOCATION_PROBLEM_MESSAGES[CurrentPosition.problem]}
+        </p>
+      )}
 
       <Suspense fallback={<Skeleton className="h-72 w-full rounded-lg sm:h-80" />}>
         <DwellingLocationMap position={position} layer={layer} flyTarget={flyTarget} onChange={onChange} />

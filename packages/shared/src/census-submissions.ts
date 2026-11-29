@@ -59,16 +59,30 @@ export interface ICensusSubmitterLookup {
 /** Una persona de la solicitud, tal como la escribió quien llenó el formulario. */
 export interface ICensusMemberInput {
   person: IPersonInput & { details?: IUserProfileInput };
+  /** Jefe(a) de **su** familia. */
   isHead: boolean;
-  /** Respecto al jefe; solo cuando no es jefe. */
+  /** Respecto al jefe de su familia; solo cuando no es jefe. */
   relationship?: EFamilyRelationship;
+  /**
+   * A qué familia de la casa pertenece: 0 la primera, 1 la segunda… En una vivienda pueden vivir
+   * varias familias, cada una con su jefe(a). Sin el dato (solicitudes viejas), la primera.
+   */
+  family?: number;
 }
+
+/* Familias por vivienda en una solicitud: de sobra para una casa. */
+export const CENSUS_FAMILIES_MAX = 5;
+export const CENSUS_FAMILY_INVALID_MESSAGE = `Una vivienda puede tener hasta ${CENSUS_FAMILIES_MAX} familias.`;
+export const CENSUS_FAMILY_ONE_HEAD_MESSAGE = "Cada familia tiene un solo jefe(a) de hogar.";
+
+/** La familia de una persona de la solicitud (0 si no la trae). */
+export const familyIndexOf = (member: Pick<ICensusMemberInput, "family">): number => member.family ?? 0;
 
 /** Lo que manda el formulario público. */
 export interface ICensusSubmissionInput {
   dwelling: IDwellingInput & { neighborhoodId: string };
   members: ICensusMemberInput[];
-  /** Solo si el jefe no tiene celular. */
+  /** Solo si el jefe de la primera familia no tiene celular. */
   contact: IFamilyContact | null;
   /** Quien llenó el formulario. `null` si tiene sesión: el servidor ya sabe quién es. */
   submitter: ICensusSubmitter | null;
@@ -150,3 +164,7 @@ export interface ICensusApproveInput {
 
 export const CENSUS_MERGE_INVALID_MESSAGE = "Esa persona ya no coincide. Recarga la solicitud y vuelve a elegir.";
 export const CENSUS_MERGE_DUPLICATE_MESSAGE = "Elegiste a la misma persona para dos integrantes.";
+export const CENSUS_REPEATED_DOCUMENT_MESSAGE =
+  "Dos personas de la solicitud tienen el mismo DNI. Recházala y pide que la envíen corregida.";
+export const CENSUS_REPEATED_PHONE_MESSAGE =
+  "Dos personas de la solicitud tienen el mismo celular. Recházala y pide que la envíen corregida.";

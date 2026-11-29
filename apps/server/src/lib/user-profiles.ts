@@ -3,10 +3,12 @@ import { userConditions, userProfiles } from "@juveco/db/schema/user-profiles";
 import { users } from "@juveco/db/schema/users";
 import { EMPTY_USER_PROFILE, type IUserProfile } from "@juveco/shared/user-profiles";
 import { asc, eq } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 
 import type { TUserProfileBody } from "./user-profile-input";
 
 type TDb = ReturnType<typeof createDb>;
+type TStatement = BatchItem<"sqlite">;
 
 /** Los datos del censo de una persona; vacíos si nunca se le cargó nada. */
 export const loadUserProfile = async (db: TDb, userId: string): Promise<IUserProfile> => {
@@ -28,10 +30,10 @@ export const loadUserProfile = async (db: TDb, userId: string): Promise<IUserPro
 };
 
 /**
- * Reemplaza los datos del censo de la persona por los recibidos, en un solo `batch`. Sin
- * ningún dato en la fila, no se deja una fila vacía.
+ * Las escrituras que reemplazan los datos del censo de la persona por los recibidos, para meterlas
+ * en un `batch` (solas o junto con otras). Sin ningún dato en la fila, no se deja una fila vacía.
  */
-export const saveUserProfile = async (db: TDb, userId: string, details: TUserProfileBody) => {
+export const profileStatements = (db: TDb, userId: string, details: TUserProfileBody): TStatement[] => {
   const columns = {
     documentNumber: details.documentNumber,
     birthDate: details.birthDate,
@@ -49,11 +51,16 @@ export const saveUserProfile = async (db: TDb, userId: string, details: TUserPro
   const clearConditions = db.delete(userConditions).where(eq(userConditions.userId, userId));
 
   if (details.conditions.length === 0) {
-    await db.batch([writeRow, clearConditions]);
-    return;
+    return [writeRow, clearConditions];
   }
   const conditionRows = details.conditions.map((condition) => ({ userId, condition }));
-  await db.batch([writeRow, clearConditions, db.insert(userConditions).values(conditionRows)]);
+  return [writeRow, clearConditions, db.insert(userConditions).values(conditionRows)];
+};
+
+/** Reemplaza los datos del censo de la persona, en un solo `batch`. */
+export const saveUserProfile = async (db: TDb, userId: string, details: TUserProfileBody) => {
+  const [first, ...rest] = profileStatements(db, userId, details);
+  await db.batch([first!, ...rest]);
 };
 
 /** Quién tiene ese DNI, si alguien. */

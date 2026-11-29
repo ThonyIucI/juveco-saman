@@ -13,6 +13,7 @@ import type { ReactFormExtendedApi } from "@tanstack/react-form";
 import { CircleCheck, IdCard, Loader2, Mars, TriangleAlert, Venus } from "lucide-react";
 
 import FieldError from "@/common/components/field-error";
+import InfoTip from "@/common/components/info-tip";
 import type { IOptionCard } from "@/common/components/option-cards";
 import TextField from "@/common/components/text-field";
 import { formatWrittenDateInput } from "@/common/utils/person-form";
@@ -113,7 +114,23 @@ interface IPersonDocumentFieldProps extends IPersonFieldsProps {
 }
 
 /** El DNI (opcional) y, si ya existe, quién lo tiene. */
-export function PersonDocumentField({ form, documentMatch, onViewMatch, onUseMatch, isLarge = false }: IPersonDocumentFieldProps) {
+export function PersonDocumentField({
+  form,
+  documentMatch,
+  onViewMatch,
+  onUseMatch,
+  isLarge = false,
+  hint,
+  isLooking = false,
+}: IPersonDocumentFieldProps & { hint?: string; isLooking?: boolean }) {
+  /* Ayuda e indicador de consulta al lado de la etiqueta: no ocupan una línea bajo el campo. */
+  const labelAction =
+    hint || isLooking ? (
+      <>
+        {hint && <InfoTip label="Ayuda sobre el DNI">{hint}</InfoTip>}
+        {isLooking && <Loader2 aria-label="Consultando RENIEC" className="size-3.5 animate-spin text-muted-foreground" />}
+      </>
+    ) : undefined;
   const matchAction = onUseMatch
     ? { label: "Usar esta persona", run: onUseMatch }
     : onViewMatch
@@ -127,6 +144,7 @@ export function PersonDocumentField({ form, documentMatch, onViewMatch, onUseMat
           <TextField
             id={field.name}
             label="DNI"
+            labelAction={labelAction}
             icon={IdCard}
             inputMode="numeric"
             autoComplete="off"
@@ -216,7 +234,7 @@ export function NameMatchesWarning({ nameMatches }: { nameMatches: IPersonMatchR
 }
 
 /* Color de cada opción elegida: rosado para femenino, azul para masculino. */
-const GENDER_SELECTED_CLASS: Record<EGender, string> = {
+export const GENDER_SELECTED_CLASS: Record<EGender, string> = {
   [EGender.FEMALE]: "bg-pink-100 text-pink-700 dark:bg-pink-500/20 dark:text-pink-200",
   [EGender.MALE]: "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-200",
 };

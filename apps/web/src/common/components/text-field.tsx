@@ -2,7 +2,7 @@ import { Input } from "@juveco/ui/components/input";
 import { Label } from "@juveco/ui/components/label";
 import { cn } from "@juveco/ui/lib/utils";
 import type { LucideIcon } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import FieldError from "./field-error";
 
@@ -15,6 +15,8 @@ interface ITextFieldProps extends Omit<ComponentProps<"input">, "value" | "onCha
   errors: readonly ({ message?: string } | undefined)[];
   /** Ícono a la izquierda, dentro del campo (p. ej. el rayo del medidor). */
   icon?: LucideIcon;
+  /** Al lado de la etiqueta (p. ej. una `InfoTip`): la ayuda va ahí y no ocupa una línea abajo. */
+  labelAction?: ReactNode;
 }
 
 /** Etiqueta + campo de texto + su error: lo que se repite en cada formulario. */
@@ -25,12 +27,21 @@ export default function TextField({
   onValueChange,
   errors,
   icon: Icon,
+  labelAction,
   className,
   ...inputProps
 }: ITextFieldProps) {
   return (
     <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
+      {labelAction ? (
+        /* Del alto de la etiqueta sola (14 px): el ícono no corre el campo hacia abajo. */
+        <div className="flex h-3.5 items-center gap-1.5">
+          <Label htmlFor={id}>{label}</Label>
+          {labelAction}
+        </div>
+      ) : (
+        <Label htmlFor={id}>{label}</Label>
+      )}
       <div className="relative">
         {Icon && (
           <Icon aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-4.5 -translate-y-1/2 text-muted-foreground" />

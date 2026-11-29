@@ -8,6 +8,8 @@ import {
   CENSUS_MERGE_INVALID_MESSAGE,
   CENSUS_NOT_FOUND_MESSAGE,
   CENSUS_NOT_PENDING_MESSAGE,
+  CENSUS_REPEATED_DOCUMENT_MESSAGE,
+  CENSUS_REPEATED_PHONE_MESSAGE,
   ECensusSubmissionStatus,
   type ICensusMemberCandidate,
   type ICensusMemberMatch,
@@ -15,29 +17,35 @@ import {
   type ICensusSubmissionResource,
   type ICensusSubmitterLookup,
   censusMemberTakenMessage,
+  familyIndexOf,
 } from "@juveco/shared/census-submissions";
+import { EFamilyRelationship } from "@juveco/shared/families";
 import { neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import type { IPhone } from "@juveco/shared/phones";
 import { and, desc, eq } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
 
-import { completePersonRecord, findCandidates } from "./census-candidates";
+import { findCandidates, mergedPersonBody } from "./census-candidates";
 import type { TCensusSubmissionBody } from "./census-submission-input";
 import { nextCodeOf } from "./dwelling-codes";
-import { addMembers } from "./dwelling-members";
-import { dwellingCodeOf, findDwellingRow } from "./dwelling-resources";
+import { DEFAULT_RELATIONSHIP, contactColumns } from "./dwelling-members";
+import { dwellingCodeOf } from "./dwelling-resources";
 import { badRequest, conflict, notFound } from "./errors";
 import { newId } from "./ids";
-import { createPersonRecord } from "./person-records";
-import { findUserByDocument } from "./user-profiles";
+import { assertPersonAvailable, personInsertStatements, personUpdateStatements } from "./person-records";
+import { findUserByDocument, loadUserProfile } from "./user-profiles";
 
 type TDb = ReturnType<typeof createDb>;
+type TStatement = BatchItem<"sqlite">;
+type TUserRow = typeof users.$inferSelect;
 type TSubmissionRow = typeof censusSubmissions.$inferSelect;
 type TPayload = TSubmissionRow["payload"];
 
-/* El jefe, o la primera persona si nadie lo es. */
+/* El jefe de la primera familia, o la primera persona si nadie lo es. */
 const headNameOf = (payload: Pick<TPayload, "members">): string => {
-  const head = payload.members.find((member) => member.isHead) ?? payload.members[0];
+  const head =
+    payload.members.find((member) => member.isHead && familyIndexOf(member) === 0) ?? payload.members[0];
   return head ? fullName(head.person) : "";
 };
 
@@ -212,11 +220,111 @@ const resolveMerges = (
   });
 };
 
+/* Dos personas de la misma solicitud no pueden compartir DNI ni celular (son únicos en Usuarios). */
+const assertNoRepeatedInPayload = (payload: TPayload) => {
+  const documents = payload.members.flatMap((member) => member.person.details?.documentNumber ?? []);
+  if (new Set(documents).size !== documents.length) {
+    throw badRequest(CENSUS_REPEATED_DOCUMENT_MESSAGE);
+  }
+  const phones = payload.members.flatMap((member) =>
+    member.person.phone ? [`${member.person.phone.countryPrefix}-${member.person.phone.number}`] : [],
+  );
+  if (new Set(phones).size !== phones.length) {
+    throw badRequest(CENSUS_REPEATED_PHONE_MESSAGE);
+  }
+};
+
+const findUserRow = async (db: TDb, userId: string): Promise<TUserRow> => {
+  const user = await db.select().from(users).where(eq(users.id, userId)).get();
+  if (!user) {
+    throw badRequest(CENSUS_MERGE_INVALID_MESSAGE);
+  }
+  return user;
+};
+
+const hasPhone = (user: { countryPrefix: string | null; phone: string | null }): boolean =>
+  Boolean(user.countryPrefix && user.phone);
+
+/** Cómo entra cada persona de la solicitud: su id, sus escrituras y si tendrá celular. */
+interface IPlannedMember {
+  userId: string;
+  statements: TStatement[];
+  hasPhone: boolean;
+}
+
+/*
+  Solo lee y revisa: vinculada por DNI (no se toca), «la misma» (se completa) o nueva (se crea).
+  Las guardias de celular, usuario y DNI corren acá, antes de escribir nada.
+*/
+const planMember = async (
+  db: TDb,
+  person: TPayload["members"][number]["person"],
+  match: ICensusMemberMatch | null,
+  merge: ICensusMemberCandidate | null,
+): Promise<IPlannedMember> => {
+  if (match) {
+    const user = await findUserRow(db, match.userId);
+    return { userId: user.id, statements: [], hasPhone: hasPhone(user) };
+  }
+  if (merge) {
+    const current = await findUserRow(db, merge.userId);
+    const body = mergedPersonBody(current, await loadUserProfile(db, current.id), person);
+    await assertPersonAvailable(db, body, current.id);
+    return {
+      userId: current.id,
+      statements: personUpdateStatements(db, current.id, body),
+      hasPhone: hasPhone(current) || Boolean(body.phone),
+    };
+  }
+  await assertPersonAvailable(db, person);
+  const userId = newId();
+  return { userId, statements: personInsertStatements(db, userId, person), hasPhone: person.phone !== null };
+};
+
+/*
+  Una familia por cada grupo de la solicitud, con sus integrantes. La validación deja exactamente un
+  jefe por familia. El contacto alternativo es de la primera familia (si su jefe no tiene celular).
+*/
+const familyStatements = (
+  db: TDb,
+  dwellingId: string,
+  payload: TPayload,
+  planned: IPlannedMember[],
+): TStatement[] => {
+  const familyIndexes = [...new Set(payload.members.map(familyIndexOf))].sort((first, second) => first - second);
+  return familyIndexes.flatMap((familyIndex, position) => {
+    const familyId = newId();
+    const indexes = payload.members.flatMap((member, index) => (familyIndexOf(member) === familyIndex ? [index] : []));
+    const headIndex = indexes.find((index) => payload.members[index]!.isHead) ?? indexes[0]!;
+    return [
+      db.insert(families).values({
+        id: familyId,
+        dwellingId,
+        ...contactColumns(position === 0 ? payload.contact : null, planned[headIndex]?.hasPhone ?? false),
+      }),
+      db.insert(familyMembers).values(
+        indexes.map((index) => ({
+          id: newId(),
+          familyId,
+          userId: planned[index]!.userId,
+          relationship:
+            index === headIndex
+              ? EFamilyRelationship.HEAD
+              : (payload.members[index]!.relationship ?? DEFAULT_RELATIONSHIP),
+        })),
+      ),
+    ];
+  });
+};
+
 /**
  * Aprueba: recién ahora se asigna el código y se crean la vivienda, las personas nuevas y la
  * familia. Quien ya está registrado con su DNI se vincula (sus datos no se tocan). Quien el admin
- * marcó como «la misma» se vincula y se completa con los datos del censo. Si algo falla a mitad,
- * se deshace lo creado: no quedan personas ni viviendas sueltas.
+ * marcó como «la misma» se vincula y se completa con los datos del censo.
+ *
+ * Primero se lee y se revisa todo; después va **una sola escritura** (`db.batch`), que D1 aplica
+ * entera o nada. D1 no tiene transacciones interactivas (`BEGIN … COMMIT`): el `batch` es su
+ * transacción. Así, si algo falla, no queda nada a medias ni hay que borrar a mano.
  * Devuelve el id de la vivienda creada.
  */
 export const approveSubmission = async (
@@ -228,9 +336,10 @@ export const approveSubmission = async (
   const row = await findSubmissionRow(db, id);
   assertPending(row);
   const { payload } = row;
+  assertNoRepeatedInPayload(payload);
   const matches = await findMatches(db, payload);
 
-  /* Antes de crear nada: nadie puede estar ya en otra vivienda. */
+  /* Nadie puede estar ya en otra vivienda. */
   matches.forEach((match) => {
     if (match?.dwellingCode) {
       throw conflict(censusMemberTakenMessage(match.label, match.dwellingCode));
@@ -238,57 +347,26 @@ export const approveSubmission = async (
   });
   const merges = resolveMerges(mergeUserIds, await candidatesOf(db, payload, matches));
 
-  const createdUserIds: string[] = [];
-  let dwellingId: string | null = null;
-  try {
-    const userIds: string[] = [];
-    for (const [index, member] of payload.members.entries()) {
-      const linkedId = matches[index]?.userId ?? merges[index]?.userId;
-      if (linkedId) {
-        userIds.push(linkedId);
-        continue;
-      }
-      const created = await createPersonRecord(db, member.person);
-      createdUserIds.push(created.id);
-      userIds.push(created.id);
-    }
+  const planned: IPlannedMember[] = [];
+  for (const [index, member] of payload.members.entries()) {
+    planned.push(await planMember(db, member.person, matches[index] ?? null, merges[index] ?? null));
+  }
 
-    const { sequence } = await nextCodeOf(db, payload.dwelling.neighborhoodId);
-    dwellingId = newId();
-    await db.insert(dwellings).values({ id: dwellingId, ...payload.dwelling, localSequence: sequence });
+  const { sequence } = await nextCodeOf(db, payload.dwelling.neighborhoodId);
+  const dwellingId = newId();
 
-    await addMembers(db, await findDwellingRow(db, dwellingId), {
-      members: payload.members.map((member, index) => ({
-        userId: userIds[index]!,
-        isHead: member.isHead,
-        relationship: member.relationship,
-      })),
-      contact: payload.contact,
-    });
-
-    /* Al final, cuando todo lo demás salió: completar no se puede deshacer como un alta. */
-    for (const [index, merge] of merges.entries()) {
-      if (merge) {
-        await completePersonRecord(db, merge.userId, payload.members[index]!.person);
-      }
-    }
-
-    await db
+  const statements: TStatement[] = [
+    ...planned.flatMap((member) => member.statements),
+    db.insert(dwellings).values({ id: dwellingId, ...payload.dwelling, localSequence: sequence }),
+    ...familyStatements(db, dwellingId, payload, planned),
+    db
       .update(censusSubmissions)
       .set({ status: ECensusSubmissionStatus.APPROVED, reviewedBy: reviewerId, reviewedAt: new Date(), dwellingId })
-      .where(eq(censusSubmissions.id, id));
-    return dwellingId;
-  } catch (error) {
-    /* Se deshace en orden inverso: primero la vivienda (sus familias caen en cascada), luego las personas. */
-    if (dwellingId) {
-      await db.delete(families).where(eq(families.dwellingId, dwellingId));
-      await db.delete(dwellings).where(eq(dwellings.id, dwellingId));
-    }
-    for (const userId of createdUserIds) {
-      await db.delete(users).where(eq(users.id, userId));
-    }
-    throw error;
-  }
+      .where(eq(censusSubmissions.id, id)),
+  ];
+  const [first, ...rest] = statements;
+  await db.batch([first!, ...rest]);
+  return dwellingId;
 };
 
 export const rejectSubmission = async (db: TDb, id: string, reviewerId: string, reason: string): Promise<void> => {

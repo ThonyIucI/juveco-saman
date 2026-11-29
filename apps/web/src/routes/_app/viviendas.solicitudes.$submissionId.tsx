@@ -1,25 +1,43 @@
 import { Button, buttonVariants } from "@juveco/ui/components/button";
-import { IconButton } from "@juveco/ui/components/icon-button";
 import { Skeleton } from "@juveco/ui/components/skeleton";
-import { ECensusSubmissionStatus, type ICensusSubmissionDetailResource } from "@juveco/shared/census-submissions";
+import { cn } from "@juveco/ui/lib/utils";
+import {
+  ECensusSubmissionStatus,
+  type ICensusSubmissionDetailResource,
+  familyIndexOf,
+} from "@juveco/shared/census-submissions";
 import { DWELLING_COORDINATE_DECIMALS, mapsUrlOf, wallMaterialText } from "@juveco/shared/dwellings";
-import { formatInternationalPhone } from "@juveco/shared/phones";
+import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { BrickWall, Check, House, Loader2, MapPin, Phone, TriangleAlert, UserRound, X, Zap } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  BrickWall,
+  Check,
+  House,
+  Loader2,
+  Map as MapIcon,
+  MapPin,
+  PhoneCall,
+  Send,
+  ShieldCheck,
+  X,
+  Zap,
+} from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { DetailList, DetailRow, DetailSection } from "@/common/components/detail-section";
 import Loadable from "@/common/components/loadable";
-import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import PageBox from "@/common/components/page-box";
 import PageContainer from "@/common/components/page-container";
 import PageHeader from "@/common/components/page-header";
 import WhatsAppButton from "@/common/components/whatsapp-button";
 import { useBoolean } from "@/common/hooks/use-boolean";
+import { useChromeHidden } from "@/common/hooks/use-chrome-hidden";
 import { formatShortDate } from "@/common/utils/format-date";
 import RejectSubmissionModal from "@/modules/census/components/reject-submission-modal";
-import SubmissionMemberList, { type TMemberDecision } from "@/modules/census/components/submission-member-list";
+import SubmissionMemberList, {
+  SECTION_TITLE_CLASS,
+  type TMemberDecision,
+} from "@/modules/census/components/submission-member-list";
 import SubmissionStatusBadge from "@/modules/census/components/submission-status-badge";
 import {
   useApproveCensusSubmission,
@@ -32,10 +50,9 @@ export const Route = createFileRoute("/_app/viviendas/solicitudes/$submissionId"
   component: SubmissionReviewPage,
 });
 
-/* Igual que el detalle de la vivienda: 1 columna en celular, 2 en escritorio. */
-const DATA_LIST_COLUMNS = "md:grid-cols-[repeat(2,max-content_minmax(0,1fr))] md:gap-x-8";
-
 const UNDECIDED_MESSAGE = "Falta decidir si algunas personas ya estaban registradas.";
+/* Alto de la barra inferior de la app en celular: la barra de acciones va justo encima. */
+const BOTTOM_NAV_OFFSET = "calc(4.5rem + env(safe-area-inset-bottom))";
 
 /* Solo deciden quienes no coinciden por DNI y tienen parecidos; el resto se crea o se vincula solo. */
 const needsDecision = (submission: ICensusSubmissionDetailResource, index: number) =>
@@ -44,69 +61,143 @@ const needsDecision = (submission: ICensusSubmissionDetailResource, index: numbe
 const initialDecisions = (submission: ICensusSubmissionDetailResource): TMemberDecision[] =>
   submission.payload.members.map((_, index) => (needsDecision(submission, index) ? undefined : null));
 
-/** Lo enviado sobre la vivienda: estado, medidor, paredes y ubicación. */
-function DwellingData({ submission }: { submission: ICensusSubmissionDetailResource }) {
-  const { dwelling } = submission.payload;
-  const mapsUrl = mapsUrlOf(dwelling.latitude, dwelling.longitude);
-  const coordinates =
-    dwelling.latitude !== null && dwelling.longitude !== null
-      ? `${dwelling.latitude.toFixed(DWELLING_COORDINATE_DECIMALS)}, ${dwelling.longitude.toFixed(DWELLING_COORDINATE_DECIMALS)}`
-      : null;
+const plural = (count: number, singular: string, pluralText: string) => `${count} ${count === 1 ? singular : pluralText}`;
 
+/* Una fila «ícono · etiqueta … valor a la derecha», separada por línea de la siguiente. */
+function DataRow({ icon: Icon, label, children }: { icon: typeof Zap; label: string; children: ReactNode }) {
   return (
-    <DetailSection
-      title="Vivienda"
-      isBordered
-      action={
-        mapsUrl && (
-          <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
-            <MapPin />
-            Maps
-          </a>
-        )
-      }
-    >
-      <DetailList className={DATA_LIST_COLUMNS}>
-        <DetailRow icon={TriangleAlert} label="Estado">
-          <DwellingStatusBadge status={dwelling.status} />
-        </DetailRow>
-        <DetailRow icon={Zap} label="Medidor">
-          {dwelling.meterNumber}
-        </DetailRow>
-        <DetailRow icon={BrickWall} label="Paredes">
-          {wallMaterialText(dwelling.wallMaterial, dwelling.wallMaterialOther)}
-        </DetailRow>
-        <DetailRow icon={MapPin} label="Ubicación">
-          {coordinates}
-        </DetailRow>
-      </DetailList>
-      {dwelling.note && (
-        <p className="mt-2 border-t border-border pt-3 text-sm whitespace-pre-line text-foreground">{dwelling.note}</p>
-      )}
-    </DetailSection>
+    <div className="flex min-h-12 items-center justify-between gap-3 py-2">
+      <span className="flex items-center gap-2.5 text-sm text-muted-foreground">
+        <Icon aria-hidden className="size-4.5 shrink-0" />
+        {label}
+      </span>
+      <span className="min-w-0 text-right text-sm font-medium text-foreground">{children}</span>
+    </div>
   );
 }
 
-/** Quién la envió (para escribirle si falta algo) y el contacto del jefe sin celular. */
+const Missing = ({ children }: { children: string }) => <span className="font-normal text-muted-foreground italic">{children}</span>;
+
+/** Arriba: barrio, jefe(a) y dos datos clave (cuándo llegó y cuántos son). */
+function SubmissionSummary({ submission }: { submission: ICensusSubmissionDetailResource }) {
+  const familyCount = new Set(submission.payload.members.map(familyIndexOf)).size;
+  return (
+    <section className="space-y-3">
+      <div>
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          <MapPin aria-hidden className="size-4" />
+          Barrio: <span className="font-medium text-foreground">{submission.neighborhood.name}</span>
+        </p>
+        <h2 className="mt-1 font-heading text-xl font-semibold text-foreground">{submission.headName}</h2>
+        <p className="text-sm text-muted-foreground">Jefe(a) de hogar</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 border-t border-border pt-3">
+        <div>
+          <p className="text-xs tracking-wide text-muted-foreground uppercase">Enviada</p>
+          <p className="text-sm text-foreground">{formatShortDate(submission.createdAt)}</p>
+        </div>
+        <div>
+          <p className="text-xs tracking-wide text-muted-foreground uppercase">Integrantes</p>
+          <p className="text-sm text-foreground">
+            {plural(submission.memberCount, "persona", "personas")}
+            {familyCount > 1 && ` · ${familyCount} familias`}
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** La vivienda en filas: estado, medidor, paredes y coordenadas, con «Ver en mapa». */
+function DwellingData({ submission }: { submission: ICensusSubmissionDetailResource }) {
+  const { dwelling } = submission.payload;
+  const mapsUrl = mapsUrlOf(dwelling.latitude, dwelling.longitude);
+  return (
+    <section>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className={SECTION_TITLE_CLASS}>Vivienda</h2>
+        {mapsUrl && (
+          <a
+            href={mapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1.5 text-sm font-medium text-primary dark:text-blue-400"
+          >
+            <MapIcon aria-hidden className="size-4" />
+            Ver en mapa
+          </a>
+        )}
+      </div>
+      <div className="divide-y divide-border">
+        <DataRow icon={ShieldCheck} label="Estado">
+          <DwellingStatusBadge status={dwelling.status} />
+        </DataRow>
+        <DataRow icon={Zap} label="Medidor">
+          {dwelling.meterNumber ?? <Missing>Sin medidor</Missing>}
+        </DataRow>
+        <DataRow icon={BrickWall} label="Paredes">
+          {wallMaterialText(dwelling.wallMaterial, dwelling.wallMaterialOther) ?? <Missing>No indicado</Missing>}
+        </DataRow>
+        <DataRow icon={MapPin} label="Coordenadas">
+          {dwelling.latitude !== null && dwelling.longitude !== null ? (
+            <span className="rounded-md bg-muted px-2 py-1 font-mono text-xs tabular-nums">
+              {dwelling.latitude.toFixed(DWELLING_COORDINATE_DECIMALS)}, {dwelling.longitude.toFixed(DWELLING_COORDINATE_DECIMALS)}
+            </span>
+          ) : (
+            <Missing>Sin marcar</Missing>
+          )}
+        </DataRow>
+      </div>
+      {dwelling.note && <p className="border-t border-border py-3 text-sm whitespace-pre-line text-foreground">{dwelling.note}</p>}
+    </section>
+  );
+}
+
+/** Quién la envió (para escribirle si falta algo) y el contacto del jefe(a) sin celular. */
 function SubmissionContact({ submission }: { submission: ICensusSubmissionDetailResource }) {
   const { contact } = submission.payload;
   return (
-    <DetailSection title="Contacto" isBordered>
-      <DetailList>
-        <DetailRow
-          icon={UserRound}
+    <section>
+      <h2 className={SECTION_TITLE_CLASS}>Contacto</h2>
+      {/* Fondo propio: se distingue del resto de datos, que van sobre blanco. */}
+      <div className="mt-2 divide-y divide-border rounded-lg bg-muted px-3">
+        <ContactRow
+          icon={Send}
           label="Enviada por"
-          actions={<WhatsAppButton phone={submission.submitterPhone} />}
-        >
-          {`${submission.submitterName} · ${formatShortDate(submission.createdAt)}`}
-        </DetailRow>
-        {contact && (
-          <DetailRow icon={Phone} label="Avisar al jefe(a)" actions={<WhatsAppButton phone={contact.phone} />}>
-            {`${contact.name} · ${formatInternationalPhone(contact.phone.countryPrefix, contact.phone.number)}`}
-          </DetailRow>
+          name={submission.submitterName}
+          phone={submission.submitterPhone}
+        />
+        {contact && <ContactRow icon={PhoneCall} label="Para avisar al jefe(a)" name={contact.name} phone={contact.phone} />}
+      </div>
+    </section>
+  );
+}
+
+interface IContactRowProps {
+  icon: typeof Send;
+  label: string;
+  name: string;
+  phone: IPhone | null;
+}
+
+/* Ícono en círculo · etiqueta, nombre y celular · WhatsApp. */
+function ContactRow({ icon: Icon, label, name, phone }: IContactRowProps) {
+  return (
+    <div className="flex items-center gap-3 py-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-background text-muted-foreground">
+        <Icon aria-hidden className="size-4.5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs tracking-wide text-muted-foreground uppercase">{label}</p>
+        <p className="text-sm font-medium wrap-break-word text-foreground">{name}</p>
+        {phone && (
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {formatInternationalPhone(phone.countryPrefix, phone.number)}
+          </p>
         )}
-      </DetailList>
-    </DetailSection>
+      </div>
+      <WhatsAppButton phone={phone} isBordered />
+    </div>
   );
 }
 
@@ -115,14 +206,14 @@ function ReviewOutcome({ submission }: { submission: ICensusSubmissionDetailReso
   const reviewedOn = submission.reviewedAt ? ` el ${formatShortDate(submission.reviewedAt)}` : "";
   if (submission.status === ECensusSubmissionStatus.REJECTED) {
     return (
-      <div className="rounded-sm border border-border bg-muted px-4 py-3 text-sm">
+      <div className="rounded-lg bg-muted px-4 py-3 text-sm">
         <p className="font-semibold text-foreground">Rechazada{reviewedOn}</p>
         {submission.rejectReason && <p className="mt-1 whitespace-pre-line text-muted-foreground">{submission.rejectReason}</p>}
       </div>
     );
   }
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-success/40 bg-success/10 px-4 py-3 text-sm">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-success/10 px-4 py-3 text-sm">
       <p className="font-semibold text-foreground">Aprobada{reviewedOn}: ya está en el censo.</p>
       {submission.dwellingId && (
         <Link
@@ -138,14 +229,39 @@ function ReviewOutcome({ submission }: { submission: ICensusSubmissionDetailReso
   );
 }
 
+interface IReviewActionsProps {
+  isApproving: boolean;
+  onReject: () => void;
+  onApprove: () => void;
+  className?: string;
+}
+
+/* «Rechazar» y «Aprobar». En celular van en la barra de abajo; en escritorio, en la cabecera. */
+function ReviewActions({ isApproving, onReject, onApprove, className }: IReviewActionsProps) {
+  return (
+    <div className={cn("flex gap-2", className)}>
+      <Button type="button" size="lg" variant="outline" className="flex-1 text-destructive md:flex-none" onClick={onReject}>
+        <X />
+        Rechazar
+      </Button>
+      <Button type="button" size="lg" className="flex-2 md:flex-none" onClick={onApprove}>
+        {isApproving ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Check />}
+        Aprobar
+      </Button>
+    </div>
+  );
+}
+
 /**
- * Revisión de una solicitud del formulario público: lo enviado (vivienda, personas, contacto) y,
- * si está pendiente, «Aprobar» (crea la vivienda y lleva a ella) o «Rechazar» con motivo. Las
- * personas parecidas sin DNI se deciden antes de aprobar (ítem 17 del plan).
+ * Revisión de una solicitud del formulario público, como una ficha y sin cajas dentro de cajas:
+ * resumen, vivienda, integrantes (separados por familia solo si hay más de una) y contacto. Si está
+ * pendiente, «Aprobar» crea la vivienda y lleva a ella; «Rechazar» pide el motivo. Los parecidos sin
+ * DNI se deciden antes de aprobar (ítem 17 del plan).
  */
 function SubmissionReviewPage() {
   const { submissionId } = Route.useParams();
   const navigate = useNavigate();
+  const isChromeHidden = useChromeHidden();
   const GetSubmission = useGetCensusSubmission();
   const ApproveSubmission = useApproveCensusSubmission();
   const RejectSubmission = useRejectCensusSubmission();
@@ -205,23 +321,17 @@ function SubmissionReviewPage() {
     <PageContainer>
       <PageBox>
         <PageHeader
-          title={submission?.headName || "Solicitud"}
+          title="Solicitud"
           titleAction={submission && <SubmissionStatusBadge status={submission.status} />}
           back={{ label: "Volver a las solicitudes", onClick: () => navigate({ to: "/viviendas/solicitudes" }) }}
-          isLoadingSubtitle={!submission}
-          subtitle={submission && <NeighborhoodBadge neighborhood={submission.neighborhood} hasIcon={false} />}
           action={
             isPending && (
-              /* Una sola acción primaria: aprobar. Rechazar va como ícono con borde. */
-              <div className="flex items-center gap-2">
-                <IconButton label="Rechazar" size="lg" tone="destructive" isBordered onClick={showReject.on}>
-                  <X />
-                </IconButton>
-                <Button type="button" size="lg" onClick={approve}>
-                  {ApproveSubmission.loading ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Check />}
-                  Aprobar
-                </Button>
-              </div>
+              <ReviewActions
+                className="hidden md:flex"
+                isApproving={ApproveSubmission.loading}
+                onReject={showReject.on}
+                onApprove={approve}
+              />
             )
           }
         />
@@ -232,15 +342,21 @@ function SubmissionReviewPage() {
           isLoading={isLoading}
           skeleton={
             <div className="space-y-4">
-              <Skeleton className="h-32 w-full rounded-sm" />
+              <Skeleton className="h-24 w-full rounded-sm" />
+              <Skeleton className="h-48 w-full rounded-sm" />
               <Skeleton className="h-64 w-full rounded-sm" />
             </div>
           }
         >
           {submission && (
-            <div className="space-y-4">
-              {!isPending && <ReviewOutcome submission={submission} />}
-              <DwellingData submission={submission} />
+            /* En escritorio, dos columnas: la casa a la izquierda y las personas a la derecha. */
+            <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
+              <div className="space-y-6">
+                {!isPending && <ReviewOutcome submission={submission} />}
+                <SubmissionSummary submission={submission} />
+                <DwellingData submission={submission} />
+                <SubmissionContact submission={submission} />
+              </div>
               <SubmissionMemberList
                 members={submission.payload.members}
                 matches={submission.matches}
@@ -249,11 +365,20 @@ function SubmissionReviewPage() {
                 hasTriedApprove={hasTriedApprove}
                 onDecide={decide}
               />
-              <SubmissionContact submission={submission} />
             </div>
           )}
         </Loadable>
       </PageBox>
+
+      {/* Celular: las acciones abajo, siempre a mano, encima de la barra de navegación. */}
+      {isPending && (
+        <div
+          style={{ bottom: isChromeHidden ? 0 : BOTTOM_NAV_OFFSET }}
+          className="sticky z-20 -mx-4 mt-auto border-t border-border bg-card/95 px-4 py-3 backdrop-blur transition-[bottom] duration-200 ease-out md:hidden"
+        >
+          <ReviewActions isApproving={ApproveSubmission.loading} onReject={showReject.on} onApprove={approve} />
+        </div>
+      )}
 
       <RejectSubmissionModal
         open={showReject.active}

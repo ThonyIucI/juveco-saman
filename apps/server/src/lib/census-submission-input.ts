@@ -1,8 +1,10 @@
 import {
+  CENSUS_FAMILIES_MAX,
+  CENSUS_FAMILY_INVALID_MESSAGE,
+  CENSUS_FAMILY_ONE_HEAD_MESSAGE,
   CENSUS_MEMBERS_EMPTY_MESSAGE,
   CENSUS_MEMBERS_MAX,
   CENSUS_MEMBERS_TOO_MANY_MESSAGE,
-  CENSUS_ONE_HEAD_MESSAGE,
   CENSUS_REJECT_REASON_LENGTH_MESSAGE,
   CENSUS_REJECT_REASON_MAX_LENGTH,
   CENSUS_REJECT_REASON_MESSAGE,
@@ -17,17 +19,39 @@ import { contactSchema, relationshipSchema, submittedDwellingSchema } from "./dw
 import { personSchema } from "./person-input";
 import { phoneSchema } from "./phone-input";
 
-/* Una persona de la solicitud: sus datos y su lugar en la familia. */
+/* Una persona de la solicitud: sus datos, su familia dentro de la casa y su lugar en ella. */
 const censusMemberSchema = z.object({
   person: personSchema,
   isHead: z.boolean(),
   relationship: relationshipSchema,
+  family: z
+    .number(CENSUS_FAMILY_INVALID_MESSAGE)
+    .int(CENSUS_FAMILY_INVALID_MESSAGE)
+    .min(0, CENSUS_FAMILY_INVALID_MESSAGE)
+    .max(CENSUS_FAMILIES_MAX - 1, CENSUS_FAMILY_INVALID_MESSAGE)
+    .default(0),
 });
 
+type TMember = z.infer<typeof censusMemberSchema>;
+
+/*
+  Familias numeradas sin huecos y en el orden en que aparecen (0, 1, 2…), y exactamente un jefe
+  por familia: si en una no marcaron a nadie, su primera persona lo es.
+*/
+const normalizeFamilies = (members: TMember[]): TMember[] => {
+  const order = [...new Set(members.map((member) => member.family))];
+  const renumbered = members.map((member) => ({ ...member, family: order.indexOf(member.family) }));
+  return renumbered.map((member, index) => {
+    const familyMembers = renumbered.filter((other) => other.family === member.family);
+    const hasHead = familyMembers.some((other) => other.isHead);
+    const isFirstOfFamily = renumbered.findIndex((other) => other.family === member.family) === index;
+    return { ...member, isHead: hasHead ? member.isHead : isFirstOfFamily };
+  });
+};
+
 /**
- * Lo que manda el formulario público. Una sola familia por solicitud (casi toda casa tiene una);
- * si hubiera otra, el admin la separa después. Exactamente un jefe: si no marcaron a nadie, el
- * primero lo es.
+ * Lo que manda el formulario público. Una casa puede tener varias familias, cada una con su jefe(a)
+ * (decisión del backlog: «en una vivienda pueden vivir varias familias»).
  */
 export const censusSubmissionSchema = z
   .object({
@@ -52,17 +76,16 @@ export const censusSubmissionSchema = z
     captchaToken: z.string().max(4096).optional(),
   })
   .superRefine((body, context) => {
-    if (body.members.filter((member) => member.isHead).length > 1) {
-      context.addIssue({ code: "custom", path: ["members"], message: CENSUS_ONE_HEAD_MESSAGE });
+    const families = new Set(body.members.map((member) => member.family));
+    for (const family of families) {
+      const heads = body.members.filter((member) => member.family === family && member.isHead).length;
+      if (heads > 1) {
+        context.addIssue({ code: "custom", path: ["members"], message: CENSUS_FAMILY_ONE_HEAD_MESSAGE });
+        return;
+      }
     }
   })
-  .transform((body) => {
-    const hasHead = body.members.some((member) => member.isHead);
-    return {
-      ...body,
-      members: body.members.map((member, index) => ({ ...member, isHead: hasHead ? member.isHead : index === 0 })),
-    };
-  });
+  .transform((body) => ({ ...body, members: normalizeFamilies(body.members) }));
 
 export type TCensusSubmissionBody = z.infer<typeof censusSubmissionSchema>;
 
