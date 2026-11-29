@@ -25,6 +25,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import { DataRow, MissingValue } from "@/common/components/flat-section";
 import Loadable from "@/common/components/loadable";
 import PageBox from "@/common/components/page-box";
 import PageContainer from "@/common/components/page-container";
@@ -63,20 +64,7 @@ const initialDecisions = (submission: ICensusSubmissionDetailResource): TMemberD
 
 const plural = (count: number, singular: string, pluralText: string) => `${count} ${count === 1 ? singular : pluralText}`;
 
-/* Una fila «ícono · etiqueta … valor a la derecha», separada por línea de la siguiente. */
-function DataRow({ icon: Icon, label, children }: { icon: typeof Zap; label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-h-12 items-center justify-between gap-3 py-2">
-      <span className="flex items-center gap-2.5 text-sm text-muted-foreground">
-        <Icon aria-hidden className="size-4.5 shrink-0" />
-        {label}
-      </span>
-      <span className="min-w-0 text-right text-sm font-medium text-foreground">{children}</span>
-    </div>
-  );
-}
-
-const Missing = ({ children }: { children: string }) => <span className="font-normal text-muted-foreground italic">{children}</span>;
+const Missing = MissingValue;
 
 /** Arriba: barrio, jefe(a) y dos datos clave (cuándo llegó y cuántos son). */
 function SubmissionSummary({ submission }: { submission: ICensusSubmissionDetailResource }) {

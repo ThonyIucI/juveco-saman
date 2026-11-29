@@ -1,4 +1,3 @@
-import { buttonVariants } from "@juveco/ui/components/button";
 import { IconButton } from "@juveco/ui/components/icon-button";
 import { Skeleton } from "@juveco/ui/components/skeleton";
 import {
@@ -7,14 +6,14 @@ import {
   mapsUrlOf,
   wallMaterialText,
 } from "@juveco/shared/dwellings";
-import { type IFamilyMemberResource, type IFamilyResource, familyNameOf } from "@juveco/shared/families";
+import { type IFamilyMemberResource, type IFamilyResource, NEW_FAMILY, familyNameOf } from "@juveco/shared/families";
 import { fullName } from "@juveco/shared/people";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { BrickWall, MapPin, Pencil, Zap } from "lucide-react";
+import { BrickWall, Map as MapIcon, MapPin, Pencil, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
-import { DetailList, DetailRow, DetailSection } from "@/common/components/detail-section";
+import { DataRow, MissingValue, SectionTitle } from "@/common/components/flat-section";
 import Loadable from "@/common/components/loadable";
 import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import PageBox from "@/common/components/page-box";
@@ -34,14 +33,14 @@ export const Route = createFileRoute("/_app/viviendas/$dwellingId")({
   component: DwellingPage,
 });
 
-/* Los datos en 1 columna en celular, 2 en escritorio y 3 en pantallas anchas (cada par etiqueta · valor). */
-const DATA_LIST_COLUMNS =
-  "md:grid-cols-[repeat(2,max-content_minmax(0,1fr))] md:gap-x-8 xl:grid-cols-[repeat(3,max-content_minmax(0,1fr))]";
+/* Filas con línea en celular; en escritorio, las tres lado a lado (cada una con su línea abajo). */
+const DATA_ROWS_CLASS = "divide-y divide-border md:grid md:grid-cols-3 md:gap-x-8 md:divide-y-0 md:[&>*]:border-b md:[&>*]:border-border";
 
 /**
- * Detalle de una vivienda: sus datos a todo el ancho arriba y, debajo, los integrantes (tabla en
- * escritorio, vista compacta en celular). Cada escritura (integrante o familia) responde la vivienda
- * completa y la pantalla se reemplaza, sin recargar.
+ * Detalle de una vivienda, como la revisión de solicitudes y sin cajas: los datos en filas y, debajo,
+ * los integrantes en cards por familia. «Agregar familia» y el «Agregar integrante» de cada familia
+ * abren la misma modal ya con su destino. Cada escritura responde la vivienda completa y la pantalla
+ * se reemplaza, sin recargar.
  */
 function DwellingPage() {
   const { dwellingId } = Route.useParams();
@@ -53,6 +52,7 @@ function DwellingPage() {
   const showDwellingForm = useBoolean();
   const showMemberForm = useBoolean();
   const [memberTarget, setMemberTarget] = useState<IFamilyMemberResource | null>(null);
+  const [targetFamilyId, setTargetFamilyId] = useState<string>(NEW_FAMILY);
   const [removeMemberTarget, setRemoveMemberTarget] = useState<IFamilyMemberResource | null>(null);
   const [deleteFamilyTarget, setDeleteFamilyTarget] = useState<IFamilyResource | null>(null);
 
@@ -67,8 +67,10 @@ function DwellingPage() {
   const isLoading = GetDwelling.loading && dwelling === null;
   const goBack = () => navigate({ to: "/viviendas" });
 
-  const openAddMember = () => {
+  /* A una familia (su id) o a una nueva (`NEW_FAMILY`): lo decide el botón, no la modal. */
+  const openAddMember = (familyId: string) => {
     setMemberTarget(null);
+    setTargetFamilyId(familyId);
     showMemberForm.on();
   };
 
@@ -120,7 +122,7 @@ function DwellingPage() {
           subtitle={dwelling && <NeighborhoodBadge neighborhood={dwelling.neighborhood} hasIcon={false} />}
           action={
             dwelling && (
-              /* Agregar integrantes va en la fila «⊕» al pie de la tabla; aquí solo editar la vivienda. */
+              /* Agregar familia o integrante va en la lista; aquí solo editar la vivienda. */
               <IconButton label="Editar vivienda" size="md" isBordered onClick={showDwellingForm.on}>
                 <Pencil />
               </IconButton>
@@ -140,42 +142,53 @@ function DwellingPage() {
           }
         >
           {dwelling && (
-            /* Los datos arriba y los integrantes debajo, los dos a todo el ancho. */
-            <div className="space-y-4">
-              <DetailSection
-                title="Datos"
-                isBordered
-                action={
-                  mapsUrl && (
-                    <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
-                      <MapPin />
-                      Maps
-                    </a>
-                  )
-                }
-              >
-                <DetailList className={DATA_LIST_COLUMNS}>
-                  <DetailRow icon={Zap} label="Medidor">
-                    {dwelling.meterNumber}
-                  </DetailRow>
-                  <DetailRow icon={BrickWall} label="Paredes">
-                    {wallMaterialText(dwelling.wallMaterial, dwelling.wallMaterialOther)}
-                  </DetailRow>
-                  <DetailRow icon={MapPin} label="Ubicación">
-                    {coordinates}
-                  </DetailRow>
-                </DetailList>
+            /* Sin cajas: los datos en filas con línea y, debajo, las familias con sus cards. */
+            <div className="space-y-6">
+              <section>
+                <SectionTitle
+                  action={
+                    mapsUrl && (
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-1.5 text-sm font-medium text-primary dark:text-blue-400"
+                      >
+                        <MapIcon aria-hidden className="size-4" />
+                        Ver en mapa
+                      </a>
+                    )
+                  }
+                >
+                  Datos
+                </SectionTitle>
+                <div className={DATA_ROWS_CLASS}>
+                  <DataRow icon={Zap} label="Medidor">
+                    {dwelling.meterNumber ?? <MissingValue>Sin medidor</MissingValue>}
+                  </DataRow>
+                  <DataRow icon={BrickWall} label="Paredes">
+                    {wallMaterialText(dwelling.wallMaterial, dwelling.wallMaterialOther) ?? <MissingValue>No indicado</MissingValue>}
+                  </DataRow>
+                  <DataRow icon={MapPin} label="Ubicación">
+                    {coordinates ? (
+                      <span className="rounded-md bg-muted px-2 py-1 font-mono text-xs tabular-nums">{coordinates}</span>
+                    ) : (
+                      <MissingValue>Sin marcar</MissingValue>
+                    )}
+                  </DataRow>
+                </div>
                 {dwelling.note && (
-                  <p className="mt-2 border-t border-border pt-3 text-sm whitespace-pre-line text-foreground">{dwelling.note}</p>
+                  <p className="border-t border-border py-3 text-sm whitespace-pre-line text-foreground">{dwelling.note}</p>
                 )}
-              </DetailSection>
+              </section>
 
               <MemberList
                 families={dwelling.families}
                 onEditMember={openEditMember}
                 onRemoveMember={setRemoveMemberTarget}
                 onDeleteFamily={setDeleteFamilyTarget}
-                onAddMember={openAddMember}
+                onAddMember={(family) => openAddMember(family.id)}
+                onAddFamily={() => openAddMember(NEW_FAMILY)}
               />
             </div>
           )}
@@ -193,6 +206,7 @@ function DwellingPage() {
         open={showMemberForm.active}
         dwelling={dwelling}
         member={memberTarget}
+        familyId={targetFamilyId}
         onSaved={handleSaved}
         onClose={showMemberForm.off}
       />

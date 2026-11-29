@@ -6,65 +6,19 @@ import {
   type ICensusMemberMatch,
   familyIndexOf,
 } from "@juveco/shared/census-submissions";
-import { ageOn, todayInLima } from "@juveco/shared/dates";
 import { familyRelationshipLabels } from "@juveco/shared/families";
 import { fullName } from "@juveco/shared/people";
-import { formatInternationalPhone } from "@juveco/shared/phones";
-import { EGender, genderLabels, userConditionLabels } from "@juveco/shared/user-profiles";
-import { Mars, Phone, Venus } from "lucide-react";
 
-import WhatsAppButton from "@/common/components/whatsapp-button";
-import { formatShortDate } from "@/common/utils/format-date";
-import { GENDER_SELECTED_CLASS } from "@/modules/users/components/person-fields";
+import { GroupBlock, SectionTitle } from "@/common/components/flat-section";
+import { sortHeadThenAgeDesc } from "@/common/utils/sort-by-age";
+import PersonCard from "@/modules/users/components/person-card";
+
+export { SECTION_TITLE_CLASS } from "@/common/components/flat-section";
 
 /** Lo que eligió el admin para un parecido: el id de la registrada, `null` (otra persona) o nada aún. */
 export type TMemberDecision = string | null | undefined;
 
 const CREATE_NEW = "NEW";
-
-/* Título de sección, igual en toda la revisión: mayúsculas chicas y grises. */
-export const SECTION_TITLE_CLASS = "font-heading text-sm font-semibold tracking-wide text-muted-foreground uppercase";
-
-const ageText = (birthDate: string): string => {
-  const age = ageOn(birthDate, todayInLima());
-  return age === 0 ? "Menos de 1 año" : age === 1 ? "1 año" : `${age} años`;
-};
-
-/* «12 años · 09 may 2014»: primero la edad, luego la fecha de nacimiento. */
-const ageAndBirthOf = ({ person }: ICensusMemberInput): string | null => {
-  const birthDate = person.details?.birthDate;
-  return birthDate ? `${ageText(birthDate)} · ${formatShortDate(birthDate)}` : null;
-};
-
-const GENDER_ICONS: Record<EGender, typeof Venus> = { [EGender.FEMALE]: Venus, [EGender.MALE]: Mars };
-
-/* Al lado del nombre: rosado femenino, azul masculino, como en el formulario. */
-function GenderChip({ gender }: { gender: EGender }) {
-  const Icon = GENDER_ICONS[gender];
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold",
-        GENDER_SELECTED_CLASS[gender],
-      )}
-    >
-      <Icon aria-hidden className="size-3.5" />
-      {genderLabels[gender]}
-    </span>
-  );
-}
-
-/* Un dato con su etiqueta en mayúsculas chicas; el valor baja de línea si no cabe, nunca se corta. */
-function Fact({ label, value }: { label: string; value: string | null }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-xs tracking-wide text-muted-foreground uppercase">{label}</p>
-      <p className={cn("text-sm wrap-break-word", value ? "text-foreground" : "text-muted-foreground italic")}>
-        {value ?? "No indicado"}
-      </p>
-    </div>
-  );
-}
 
 interface ICandidateChoiceProps {
   name: string;
@@ -133,51 +87,32 @@ interface IMemberItemProps {
   onDecide: (index: number, decision: string | null) => void;
 }
 
-/* Una persona: badges (cargo, condiciones, si ya existe), nombre, DNI y nacimiento, y su celular. */
+/* Una persona de la solicitud: la card común, con su badge de «ya existe» y la decisión de parecidos. */
 function MemberItem({ member, index, match, candidates, decision, hasTriedApprove, onDecide }: IMemberItemProps) {
   const { person } = member;
-  const phone = person.phone;
-  const gender = person.details?.gender;
+  const details = person.details;
   return (
-    <li className="rounded-lg border border-border p-4">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <Badge color={member.isHead ? "primary" : "neutral"}>
-          {member.isHead ? "Jefe(a) de hogar" : member.relationship ? familyRelationshipLabels[member.relationship] : "Integrante"}
-        </Badge>
-        {(person.details?.conditions ?? []).map((condition) => (
-          <Badge key={condition} color="orange">
-            {userConditionLabels[condition]}
-          </Badge>
-        ))}
-        {/* Ya registrada por su DNI: se vincula sola; si vive en otra vivienda, frena la aprobación. */}
-        {match &&
-          (match.dwellingCode ? (
-            <Badge color="destructive">Ya está en {match.dwellingCode}</Badge>
-          ) : (
-            <Badge color="success">Ya registrada: se vincula</Badge>
-          ))}
-      </div>
-
-      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <p className="font-heading text-base font-semibold text-foreground">{fullName(person)}</p>
-        {gender && <GenderChip gender={gender} />}
-      </div>
-
-      <div className="mt-3 grid grid-cols-2 gap-3 border-t border-border pt-3">
-        <Fact label="DNI" value={person.details?.documentNumber ?? null} />
-        <Fact label="Edad" value={ageAndBirthOf(member)} />
-      </div>
-
-      {phone && (
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-muted py-1.5 pr-1.5 pl-3 text-sm">
-          <span className="flex items-center gap-2 text-foreground tabular-nums">
-            <Phone aria-hidden className="size-4 text-muted-foreground" />
-            {formatInternationalPhone(phone.countryPrefix, phone.number)}
-          </span>
-          <WhatsAppButton phone={phone} isBordered />
-        </div>
-      )}
-
+    <PersonCard
+      name={fullName(person)}
+      roleLabel={
+        member.isHead ? "Jefe(a) de hogar" : member.relationship ? familyRelationshipLabels[member.relationship] : "Integrante"
+      }
+      isHead={member.isHead}
+      gender={details?.gender ?? null}
+      documentNumber={details?.documentNumber ?? null}
+      birthDate={details?.birthDate ?? null}
+      conditions={details?.conditions ?? []}
+      phone={person.phone ?? null}
+      badges={
+        /* Ya registrada por su DNI: se vincula sola; si vive en otra vivienda, frena la aprobación. */
+        match &&
+        (match.dwellingCode ? (
+          <Badge color="destructive">Ya está en {match.dwellingCode}</Badge>
+        ) : (
+          <Badge color="success">Ya registrada: se vincula</Badge>
+        ))
+      }
+    >
       {!match && candidates.length > 0 && (
         <CandidateChoice
           name={String(index)}
@@ -187,7 +122,7 @@ function MemberItem({ member, index, match, candidates, decision, hasTriedApprov
           onDecide={(next) => onDecide(index, next)}
         />
       )}
-    </li>
+    </PersonCard>
   );
 }
 
@@ -204,16 +139,13 @@ interface ISubmissionMemberListProps {
 /* «Familia Pérez Ruiz» con los apellidos del jefe(a); sin ellos, «Familia 2». */
 const familyLabelOf = (members: ICensusMemberInput[], position: number): string => {
   const head = members.find((member) => member.isHead) ?? members[0];
-  const lastNames = head
-    ? [head.person.paternalLastName, head.person.maternalLastName].filter(Boolean).join(" ")
-    : "";
+  const lastNames = head ? [head.person.paternalLastName, head.person.maternalLastName].filter(Boolean).join(" ") : "";
   return lastNames ? `Familia ${lastNames}` : `Familia ${position + 1}`;
 };
 
 /**
- * Las personas de la solicitud, sin cajas: una lista con líneas finas. Con dos o más familias, cada
- * una empieza con una línea más gruesa y su nombre. Quien ya existe por DNI lleva su badge; los
- * parecidos sin DNI se deciden ahí mismo.
+ * Las personas de la solicitud, una card por persona. Con dos o más familias, cada una empieza con
+ * una línea divisoria y su nombre; con una sola, no se marca nada.
  */
 export default function SubmissionMemberList({
   members,
@@ -228,42 +160,42 @@ export default function SubmissionMemberList({
 
   return (
     <section>
-      <h2 className={cn(SECTION_TITLE_CLASS, "flex items-center gap-2")}>
-        Integrantes
-        <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-xs text-foreground tabular-nums">
-          {members.length}
-        </span>
-      </h2>
-
-      {familyIndexes.map((familyIndex, position) => {
-        const indexes = members.flatMap((member, index) => (familyIndexOf(member) === familyIndex ? [index] : []));
-        return (
-          <div key={familyIndex} className={cn(isGrouped && "mt-3 border-t-2 border-border pt-3")}>
-            {isGrouped && (
-              <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                {familyLabelOf(
-                  indexes.map((index) => members[index]!),
-                  position,
-                )}
-              </p>
-            )}
-            <ul className="mt-3 space-y-3">
-              {indexes.map((index) => (
-                <MemberItem
-                  key={index}
-                  member={members[index]!}
-                  index={index}
-                  match={matches[index] ?? null}
-                  candidates={candidates[index] ?? []}
-                  decision={decisions[index]}
-                  hasTriedApprove={hasTriedApprove}
-                  onDecide={onDecide}
-                />
-              ))}
-            </ul>
-          </div>
-        );
-      })}
+      <SectionTitle count={members.length}>Integrantes</SectionTitle>
+      <div className="mt-2">
+        {familyIndexes.map((familyIndex, position) => {
+          /* Jefe(a) primero y el resto del mayor al menor; se guarda el índice original, que es el de las decisiones. */
+          const indexes = sortHeadThenAgeDesc(
+            members.flatMap((member, index) => (familyIndexOf(member) === familyIndex ? [index] : [])),
+            (index) => members[index]?.isHead ?? false,
+            (index) => members[index]?.person.details?.birthDate,
+          );
+          return (
+            <GroupBlock
+              key={familyIndex}
+              isGrouped={isGrouped}
+              label={familyLabelOf(
+                indexes.map((index) => members[index]!),
+                position,
+              )}
+            >
+              <ul className="space-y-3">
+                {indexes.map((index) => (
+                  <MemberItem
+                    key={index}
+                    member={members[index]!}
+                    index={index}
+                    match={matches[index] ?? null}
+                    candidates={candidates[index] ?? []}
+                    decision={decisions[index]}
+                    hasTriedApprove={hasTriedApprove}
+                    onDecide={onDecide}
+                  />
+                ))}
+              </ul>
+            </GroupBlock>
+          );
+        })}
+      </div>
     </section>
   );
 }

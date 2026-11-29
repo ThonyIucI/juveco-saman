@@ -21,7 +21,6 @@ import FormSubmitButtons from "@/common/components/form-submit-buttons";
 import FormTabs from "@/common/components/form-tabs";
 import Modal from "@/common/components/modal";
 import PhoneInput from "@/common/components/phone-input";
-import Select, { type IOption } from "@/common/components/select";
 import TextField from "@/common/components/text-field";
 import { buildPersonDefaults } from "@/common/utils/person-form";
 import MemberFamilyFields from "@/modules/dwellings/components/member-family-fields";
@@ -73,6 +72,8 @@ interface IMemberFormModalProps {
   dwelling: IDwellingDetailResource | null;
   /** Sin integrante: alta. Con integrante: edición. */
   member: IFamilyMemberResource | null;
+  /** Al crear: a qué familia va (su id) o `NEW_FAMILY` (entra como jefe de una nueva). Lo decide el botón que la abrió. */
+  familyId?: string;
   onSaved: (dwelling: IDwellingDetailResource) => void;
   onClose: () => void;
 }
@@ -86,7 +87,7 @@ interface IMemberFormModalProps {
  * (cuando esté conectada). Al crear, «Guardar y seguir agregando» deja la modal lista para el
  * siguiente de la casa.
  */
-export default function MemberFormModal({ open, dwelling, member, onSaved, onClose }: IMemberFormModalProps) {
+export default function MemberFormModal({ open, dwelling, member, familyId, onSaved, onClose }: IMemberFormModalProps) {
   const isEdit = member !== null;
   const families = dwelling?.families ?? [];
   const SaveMember = useSaveMember();
@@ -98,7 +99,6 @@ export default function MemberFormModal({ open, dwelling, member, onSaved, onClo
   const [isLinking, setIsLinking] = useState(false);
   /* «» = la única familia (o una nueva si no hay); un id; o `NEW_FAMILY`. */
   const [familyChoice, setFamilyChoice] = useState("");
-  const [isFamilyPickerOpen, setIsFamilyPickerOpen] = useState(false);
   const continueRef = useRef(false);
 
   const memberFamily = member
@@ -151,10 +151,9 @@ export default function MemberFormModal({ open, dwelling, member, onSaved, onClo
       return;
     }
     setLinked(null);
-    setFamilyChoice("");
-    setIsFamilyPickerOpen(false);
+    setFamilyChoice(familyId ?? "");
     if (!member) {
-      resetTo(emptyValues(families.length === 0));
+      resetTo(emptyValues(families.length === 0 || familyId === NEW_FAMILY));
       return;
     }
     setIsLoading(true);
@@ -260,6 +259,11 @@ export default function MemberFormModal({ open, dwelling, member, onSaved, onClo
       return false;
     }
     warnFormerHead(value);
+    /* Recién creada la familia: los siguientes van a ella, no a otra nueva. */
+    if (familyChoice === NEW_FAMILY) {
+      const created = saved.families.find((family) => !families.some((previous) => previous.id === family.id));
+      setFamilyChoice(created?.id ?? "");
+    }
     onSaved(saved);
     return true;
   };
@@ -268,9 +272,6 @@ export default function MemberFormModal({ open, dwelling, member, onSaved, onClo
   const startNext = () => {
     continueRef.current = false;
     setLinked(null);
-    if (familyChoice === NEW_FAMILY) {
-      setFamilyChoice("");
-    }
     resetTo({ ...emptyValues(false), relationship: DEFAULT_RELATIONSHIP });
   };
 
@@ -279,23 +280,16 @@ export default function MemberFormModal({ open, dwelling, member, onSaved, onClo
     form.handleSubmit();
   };
 
-  const familyOptions: IOption[] = [
-    ...families.map((family) => ({ value: family.id, label: familyNameOf(headOf(family)) })),
-    { value: NEW_FAMILY, label: "Nueva familia" },
-  ];
-  const isFamilyPickerShown = !isEdit && (families.length >= 2 || isFamilyPickerOpen);
-
-  const changeFamily = (choice: string) => {
-    setFamilyChoice(choice);
-    form.setFieldValue("isHead", choice === NEW_FAMILY);
-  };
+  /* A qué familia va: lo dice el subtítulo, ya no se elige dentro de la modal. */
+  const targetFamily = families.find((family) => family.id === familyChoice);
+  const subtitle = [dwelling?.code, targetFamily && familyNameOf(headOf(targetFamily))].filter(Boolean).join(" · ");
 
   return (
     <Modal
       isDirty={isDirty}
       open={open}
-      title={isEdit ? "Editar integrante" : "Nuevo integrante"}
-      subtitle={dwelling?.code}
+      title={isEdit ? "Editar integrante" : isNewFamily ? "Nueva familia" : "Nuevo integrante"}
+      subtitle={subtitle}
       width="xl"
       onClose={onClose}
       footer={
@@ -440,28 +434,6 @@ export default function MemberFormModal({ open, dwelling, member, onSaved, onClo
               }
             </form.Subscribe>
 
-            {!isEdit && families.length === 1 && !isFamilyPickerOpen && (
-              <button
-                type="button"
-                onClick={() => setIsFamilyPickerOpen(true)}
-                className="cursor-pointer text-sm font-medium text-primary underline-offset-2 hover:underline"
-              >
-                ¿Es de otra familia de esta casa?
-              </button>
-            )}
-            {isFamilyPickerShown && (
-              <div className="space-y-2 border-t border-border pt-4 sm:max-w-[calc(50%-0.5rem)]">
-                <Label htmlFor="member-family">Familia</Label>
-                <Select
-                  inputId="member-family"
-                  options={familyOptions}
-                  placeholder="Elige la familia"
-                  isSearchable={false}
-                  value={familyOptions.find((option) => option.value === (familyChoice || (families.length === 1 ? families[0]?.id : ""))) ?? null}
-                  onChange={(option) => changeFamily(option?.value ?? "")}
-                />
-              </div>
-            )}
           </div>
         </form>
       )}
