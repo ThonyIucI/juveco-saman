@@ -20,6 +20,7 @@ import {
   wallMaterialLabels,
 } from "@juveco/shared/dwellings";
 import { NEIGHBORHOODS } from "@juveco/shared/neighborhoods";
+import { PHOTOS_MAX } from "@juveco/shared/photos";
 import { useForm, useStore } from "@tanstack/react-form";
 import { ChevronLeft, ChevronRight, TriangleAlert, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -30,10 +31,14 @@ import FormSubmitButtons from "@/common/components/form-submit-buttons";
 import InfoTip from "@/common/components/info-tip";
 import Modal from "@/common/components/modal";
 import NeighborhoodBadge from "@/common/components/neighborhood-badge";
+import PhotoGrid from "@/common/components/photo-grid";
 import Select, { type IOption } from "@/common/components/select";
 import Stepper from "@/common/components/stepper";
 import TextField from "@/common/components/text-field";
 import type { ICoordinates } from "@/common/hooks/use-current-position";
+import { useLocalPhotos } from "@/common/hooks/use-local-photos";
+import DwellingPhotoManager from "@/modules/dwellings/components/dwelling-photo-manager";
+import { useDwellingPhotos } from "@/modules/dwellings/hooks/use-dwelling-photos";
 import { useFindMeterMatches } from "@/modules/dwellings/hooks/use-find-meter-matches";
 import { useGetNextDwellingCode } from "@/modules/dwellings/hooks/use-get-next-dwelling-code";
 import { useSaveDwelling } from "@/modules/dwellings/hooks/use-save-dwelling";
@@ -71,9 +76,14 @@ const STEPS: readonly { title: string; fields: readonly TFieldName[] }[] = [
     fields: ["neighborhoodId", "meterNumber", "status", "wallMaterial", "wallMaterialOther"],
   },
   { title: "Ubicación", fields: ["position"] },
+  /* Las fotos no son del formulario: se suben aparte (al crear, apenas se registra la vivienda). */
+  { title: "Fotos", fields: [] },
   { title: "Nota", fields: ["note"] },
 ];
 const FIRST_STEP = 0;
+const LOCATION_STEP = 1;
+const PHOTOS_STEP = 2;
+const NOTE_STEP = 3;
 const LAST_STEP = STEPS.length - 1;
 
 const buildDefaults = (dwelling?: IDwellingResource): IDwellingFormValues => ({
@@ -121,8 +131,8 @@ interface IDwellingFormModalProps {
 }
 
 /**
- * Registrar o editar una vivienda en tres pasos: Vivienda, Ubicación (mapa con pin) y Nota.
- * Los tres pasos quedan montados (los inactivos ocultos), así «Anterior» no pierde lo escrito.
+ * Registrar o editar una vivienda en cuatro pasos: Vivienda, Ubicación (mapa con pin), Fotos y Nota.
+ * Los pasos quedan montados (los inactivos ocultos), así «Anterior» no pierde lo escrito.
  * Al crear, al elegir el barrio se muestra el código que le tocará («SR-0001») y al guardar
  * una confirmación lo repite; si no tiene medidor, la confirmación lo advierte. Un medidor
  * repetido solo avisa: varias casas pueden compartirlo. Al editar se puede saltar a cualquier paso.
@@ -134,6 +144,9 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
   const MeterMatches = useFindMeterMatches();
   const [pending, setPending] = useState<IPendingCreate | null>(null);
   const [step, setStep] = useState(FIRST_STEP);
+  /* Al crear, las fotos esperan en el aparato hasta que exista la vivienda; al editar, van directo. */
+  const NewPhotos = useLocalPhotos();
+  const SavedPhotos = useDwellingPhotos();
 
   const form = useForm({
     defaultValues: buildDefaults(dwelling),
@@ -182,9 +195,21 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
       setStep(FIRST_STEP);
       NextCode.clear();
       MeterMatches.clear();
+      NewPhotos.clear();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, dwelling]);
+
+  /* Al editar, las fotos que ya tiene (de Drive). */
+  useEffect(() => {
+    if (!open || !dwelling) {
+      return;
+    }
+    const controller = new AbortController();
+    SavedPhotos.handler(dwelling.id, controller.signal);
+    return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, dwelling?.id]);
 
   /* El código que le tocará, ya al elegir el barrio. */
   useEffect(() => {
@@ -243,7 +268,7 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
   };
 
   const confirmCreate = async () => {
-    if (!pending || SaveDwelling.loading) {
+    if (!pending || SaveDwelling.loading || SavedPhotos.isSaving) {
       return;
     }
     const saved = await SaveDwelling.create({
@@ -252,6 +277,13 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
       expectedCode: pending.code,
     });
     if (saved) {
+      /* Ya existe la vivienda: ahora sus fotos. Si fallan, la vivienda queda y se agregan desde su detalle. */
+      if (NewPhotos.photos.length > 0) {
+        await SavedPhotos.add(
+          saved.id,
+          NewPhotos.photos.map((photo) => photo.blob),
+        );
+      }
       setPending(null);
       onSaved(saved);
       onClose();
@@ -276,7 +308,8 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
   return (
     <>
       <Modal
-        isDirty={isDirty}
+        /* Fotos elegidas y sin subir también cuentan: cerrar las perdería. */
+        isDirty={isDirty || NewPhotos.photos.length > 0}
         open={open}
         title={isEdit ? `Editar ${dwelling?.code ?? "vivienda"}` : "Nueva vivienda"}
         width="lg"
@@ -471,8 +504,8 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
           </div>
 
           {/* Paso 2 · Ubicación. El mapa se monta solo mientras se ve: Leaflet mide su caja al nacer. */}
-          <div hidden={step !== 1}>
-            {step === 1 && (
+          <div hidden={step !== LOCATION_STEP}>
+            {step === LOCATION_STEP && (
               <form.Field name="position">
                 {(field) => (
                   <DwellingLocationStep position={position} onChange={(next) => field.handleChange(next)} />
@@ -481,8 +514,27 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
             )}
           </div>
 
-          {/* Paso 3 · Nota. Más adelante, acá van las fotos (slice 2c). */}
-          <div hidden={step !== 2} className="space-y-4">
+          {/* Paso 3 · Fotos (opcional). Al editar se guardan al instante, sin esperar «Guardar cambios». */}
+          <div hidden={step !== PHOTOS_STEP} className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              {dwelling
+                ? "Las fotos se guardan al instante en Google Drive."
+                : `Opcional: la fachada y los daños, hasta ${PHOTOS_MAX}. Se suben al registrar la vivienda.`}
+            </p>
+            {dwelling ? (
+              <DwellingPhotoManager dwellingId={dwelling.id} controller={SavedPhotos} />
+            ) : (
+              <PhotoGrid
+                photos={NewPhotos.photos.map((photo) => ({ key: photo.key, src: photo.url }))}
+                onAdd={NewPhotos.add}
+                onRemove={(photo) => NewPhotos.remove(photo.key)}
+                isBusy={NewPhotos.isAdding}
+              />
+            )}
+          </div>
+
+          {/* Paso 4 · Nota. */}
+          <div hidden={step !== NOTE_STEP} className="space-y-4">
             <form.Field name="note">
               {(field) => (
                 <div className="space-y-2">
@@ -512,7 +564,7 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
         title="¿Registrar la vivienda?"
         description={confirmDescription}
         confirmLabel="Registrar"
-        loading={SaveDwelling.loading}
+        loading={SaveDwelling.loading || SavedPhotos.isSaving}
         onConfirm={confirmCreate}
         onCancel={() => setPending(null)}
       />

@@ -7,22 +7,32 @@ import {
   CENSUS_TOO_MANY_MESSAGE,
 } from "@juveco/shared/census-submissions";
 import { fullName } from "@juveco/shared/people";
+import { type ICensusSubmitResult, PAYLOAD_FIELD } from "@juveco/shared/photos";
 import { DOCUMENT_NUMBER_INVALID_MESSAGE, isValidDocumentNumber } from "@juveco/shared/user-profiles";
 import { and, count, eq, gt } from "drizzle-orm";
-import { Hono } from "hono";
+import { Hono, type HonoRequest } from "hono";
 
 import type { TAppEnv } from "../lib/app-env";
 import { hashIp, verifyCaptcha } from "../lib/captcha";
-import { censusApproveSchema, censusRejectSchema, censusSubmissionSchema } from "../lib/census-submission-input";
+import {
+  type TCensusSubmissionBody,
+  censusApproveSchema,
+  censusRejectSchema,
+  censusSubmissionSchema,
+} from "../lib/census-submission-input";
 import {
   type ISubmissionAuthor,
   approveSubmission,
+  attachSubmissionPhotos,
   createSubmission,
   findSubmissionDetail,
   findSubmitterName,
+  listSubmissionPhotos,
   listSubmissions,
   rejectSubmission,
+  submissionPhotoResponse,
 } from "../lib/census-submissions";
+import { assertValidPhotos, photosFromBody } from "../lib/photo-uploads";
 import { lookupDocument } from "../lib/document-lookup";
 import { AppError, badRequest } from "../lib/errors";
 import { phoneSchema, toPhoneResource } from "../lib/phone-input";
@@ -40,12 +50,41 @@ export const CENSUS_ROUTES = {
   SUBMISSION: "/census-submissions/:id",
   APPROVE: "/census-submissions/:id/approve",
   REJECT: "/census-submissions/:id/reject",
+  PHOTOS: "/census-submissions/:id/photos",
+  PHOTO: "/census-submissions/:id/photos/:fileId",
 } as const;
 
 const HOUR_MS = 60 * 60 * 1000;
 const TOO_MANY_REQUESTS = 429;
+const INVALID_INPUT_MESSAGE = "Revisa los datos enviados.";
+const MULTIPART = "multipart/form-data";
 
 const ipOf = (header: string | undefined): string | null => header ?? null;
+
+const parseJson = (raw: string): unknown => {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Lo enviado y sus fotos. Con fotos llega como `multipart/form-data`: el JSON en `payload` y los
+ * archivos en `photos`. Se valida igual que el JSON solo, con el primer mensaje de zod.
+ */
+const parseSubmission = async (request: HonoRequest): Promise<{ body: TCensusSubmissionBody; photos: File[] }> => {
+  const isMultipart = (request.header("content-type") ?? "").startsWith(MULTIPART);
+  const form = isMultipart ? await request.parseBody({ all: true }) : null;
+  const rawPayload = form ? form[PAYLOAD_FIELD] : await request.json().catch(() => null);
+  const parsed = censusSubmissionSchema.safeParse(typeof rawPayload === "string" ? parseJson(rawPayload) : rawPayload);
+  if (!parsed.success) {
+    throw badRequest(parsed.error.issues[0]?.message ?? INVALID_INPUT_MESSAGE);
+  }
+  const photos = form ? photosFromBody(form) : [];
+  assertValidPhotos(photos);
+  return { body: parsed.data, photos };
+};
 
 /**
  * Solicitudes de empadronamiento (decisión 11). Cualquiera envía desde el formulario público; un
@@ -79,8 +118,9 @@ export const censusSubmissionRoutes = new Hono<TAppEnv>()
     return ok(context, await findSubmitterName(createDb(), parsed.data));
   })
 
-  .post(CENSUS_ROUTES.PUBLIC_SUBMIT, validateJson(censusSubmissionSchema), async (context) => {
-    const body = context.req.valid("json");
+  /* JSON, o `multipart/form-data` cuando lleva fotos (el JSON va en el campo `payload`). */
+  .post(CENSUS_ROUTES.PUBLIC_SUBMIT, async (context) => {
+    const { body, photos } = await parseSubmission(context.req);
     const ip = ipOf(context.req.header("cf-connecting-ip"));
 
     /* Con sesión (un admin en campo) no se pide contacto ni captcha: ya se sabe quién es. */
@@ -114,13 +154,23 @@ export const censusSubmissionRoutes = new Hono<TAppEnv>()
     }
 
     const id = await createSubmission(db, body, author, ipHash);
-    return ok(context, { id }, 201);
+    const isPhotosSaved = await attachSubmissionPhotos(db, id, photos);
+    return ok<ICensusSubmitResult>(context, { id, isPhotosFailed: !isPhotosSaved }, 201);
   })
 
   .get(CENSUS_ROUTES.SUBMISSIONS, requireAuth, async (context) => ok(context, await listSubmissions(createDb())))
 
   .get(CENSUS_ROUTES.SUBMISSION, requireAuth, async (context) =>
     ok(context, await findSubmissionDetail(createDb(), context.req.param("id"))),
+  )
+
+  .get(CENSUS_ROUTES.PHOTOS, requireAuth, async (context) =>
+    ok(context, await listSubmissionPhotos(createDb(), context.req.param("id"))),
+  )
+
+  /* La imagen pasa por acá: los archivos de Drive son privados. */
+  .get(CENSUS_ROUTES.PHOTO, requireAuth, async (context) =>
+    submissionPhotoResponse(createDb(), context.req.param("id"), context.req.param("fileId")),
   )
 
   .post(CENSUS_ROUTES.APPROVE, requireAuth, validateJson(censusApproveSchema), async (context) => {

@@ -23,6 +23,7 @@ import { EFamilyRelationship } from "@juveco/shared/families";
 import { neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import type { IPhone } from "@juveco/shared/phones";
+import type { IPhotoResource } from "@juveco/shared/photos";
 import { and, desc, eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 
@@ -32,8 +33,10 @@ import { nextCodeOf } from "./dwelling-codes";
 import { DEFAULT_RELATIONSHIP, contactColumns } from "./dwelling-members";
 import { dwellingCodeOf } from "./dwelling-resources";
 import { badRequest, conflict, notFound } from "./errors";
+import { createPendingFolder, isDriveConfigured, listFiles, moveToRootAndRename, trashFile } from "./google-drive";
 import { newId } from "./ids";
 import { assertPersonAvailable, personInsertStatements, personUpdateStatements } from "./person-records";
+import { dwellingFolderName, photoResponse, uploadPhotos, withDrive } from "./photo-uploads";
 import { findUserByDocument, loadUserProfile } from "./user-profiles";
 
 type TDb = ReturnType<typeof createDb>;
@@ -91,6 +94,57 @@ export const createSubmission = async (
     ipHash,
   });
   return id;
+};
+
+/**
+ * Sube las fotos de una solicitud recién guardada a `Pendientes/<id>`. Si Drive falla, la solicitud
+ * igual queda (las personas importan más que las fotos): devuelve `false` y quien envía se entera.
+ */
+export const attachSubmissionPhotos = async (db: TDb, id: string, files: File[]): Promise<boolean> => {
+  if (files.length === 0) {
+    return true;
+  }
+  if (!isDriveConfigured()) {
+    return false;
+  }
+  try {
+    const folderId = await createPendingFolder(id);
+    /* La carpeta se anota antes de subir: si se cae a mitad, lo que alcanzó a subir se ve igual. */
+    await db.update(censusSubmissions).set({ photosFolderId: folderId }).where(eq(censusSubmissions.id, id));
+    await uploadPhotos(folderId, files);
+    return true;
+  } catch (error) {
+    console.error(error);
+    return false;
+  }
+};
+
+/** Las fotos de la solicitud; sin carpeta, ninguna (ni se pregunta a Drive). */
+export const listSubmissionPhotos = async (db: TDb, id: string): Promise<IPhotoResource[]> => {
+  const row = await findSubmissionRow(db, id);
+  return row.photosFolderId ? withDrive(() => listFiles(row.photosFolderId!)) : [];
+};
+
+export const submissionPhotoResponse = async (db: TDb, id: string, fileId: string): Promise<Response> => {
+  const row = await findSubmissionRow(db, id);
+  return photoResponse(row.photosFolderId, fileId);
+};
+
+/** Los apellidos del jefe(a) de la primera familia, para el nombre de la carpeta. */
+const headLastNamesOf = (payload: Pick<TPayload, "members">): string | null => {
+  const head =
+    payload.members.find((member) => member.isHead && familyIndexOf(member) === 0) ?? payload.members[0];
+  const lastNames = head ? [head.person.paternalLastName, head.person.maternalLastName].filter(Boolean).join(" ") : "";
+  return lastNames || null;
+};
+
+/* Lo de Drive después de aprobar o rechazar: si falla, la revisión ya quedó y solo se anota en el log. */
+const tryDrive = async (run: () => Promise<void>): Promise<void> => {
+  try {
+    await run();
+  } catch (error) {
+    console.error(error);
+  }
 };
 
 /** El nombre con el que ese celular ya envió alguna vez (el más reciente), para no volver a escribirlo. */
@@ -352,12 +406,15 @@ export const approveSubmission = async (
     planned.push(await planMember(db, member.person, matches[index] ?? null, merges[index] ?? null));
   }
 
-  const { sequence } = await nextCodeOf(db, payload.dwelling.neighborhoodId);
+  const { sequence, code } = await nextCodeOf(db, payload.dwelling.neighborhoodId);
   const dwellingId = newId();
 
   const statements: TStatement[] = [
     ...planned.flatMap((member) => member.statements),
-    db.insert(dwellings).values({ id: dwellingId, ...payload.dwelling, localSequence: sequence }),
+    /* La carpeta de fotos pasa a la vivienda: en Drive el id no cambia al moverla. */
+    db
+      .insert(dwellings)
+      .values({ id: dwellingId, ...payload.dwelling, localSequence: sequence, photosFolderId: row.photosFolderId }),
     ...familyStatements(db, dwellingId, payload, planned),
     db
       .update(censusSubmissions)
@@ -366,6 +423,12 @@ export const approveSubmission = async (
   ];
   const [first, ...rest] = statements;
   await db.batch([first!, ...rest]);
+
+  /* De `Pendientes/<id>` a «SR-0001 - Familia Pérez». Si falla, la vivienda ya está y las fotos se ven igual. */
+  const { photosFolderId } = row;
+  if (photosFolderId) {
+    await tryDrive(() => moveToRootAndRename(photosFolderId, dwellingFolderName(code, headLastNamesOf(payload))));
+  }
   return dwellingId;
 };
 
@@ -374,6 +437,17 @@ export const rejectSubmission = async (db: TDb, id: string, reviewerId: string, 
   assertPending(row);
   await db
     .update(censusSubmissions)
-    .set({ status: ECensusSubmissionStatus.REJECTED, reviewedBy: reviewerId, reviewedAt: new Date(), rejectReason: reason })
+    .set({
+      status: ECensusSubmissionStatus.REJECTED,
+      reviewedBy: reviewerId,
+      reviewedAt: new Date(),
+      rejectReason: reason,
+      photosFolderId: null,
+    })
     .where(eq(censusSubmissions.id, id));
+  /* Rechazada, sus fotos no se usan: a la papelera de Drive (se pueden recuperar 30 días). */
+  const { photosFolderId } = row;
+  if (photosFolderId) {
+    await tryDrive(() => trashFile(photosFolderId));
+  }
 };

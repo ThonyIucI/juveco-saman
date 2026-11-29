@@ -8,6 +8,7 @@ import {
 } from "@juveco/shared/census-submissions";
 import { DWELLING_COORDINATE_DECIMALS, mapsUrlOf, wallMaterialText } from "@juveco/shared/dwellings";
 import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
+import type { IPhotoResource } from "@juveco/shared/photos";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   BrickWall,
@@ -25,9 +26,10 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 
-import { DataRow, MissingValue } from "@/common/components/flat-section";
+import { DataRow, MissingValue, SectionTitle } from "@/common/components/flat-section";
 import Loadable from "@/common/components/loadable";
 import PageBox from "@/common/components/page-box";
+import PhotoGrid from "@/common/components/photo-grid";
 import PageContainer from "@/common/components/page-container";
 import PageHeader from "@/common/components/page-header";
 import WhatsAppButton from "@/common/components/whatsapp-button";
@@ -42,9 +44,11 @@ import SubmissionMemberList, {
 import SubmissionStatusBadge from "@/modules/census/components/submission-status-badge";
 import {
   useApproveCensusSubmission,
+  useCensusSubmissionPhotos,
   useGetCensusSubmission,
   useRejectCensusSubmission,
 } from "@/modules/census/hooks/use-census-submissions";
+import { censusSubmissionPhotoUrl } from "@/modules/census/services/census.service";
 import DwellingStatusBadge from "@/modules/dwellings/components/dwelling-status-badge";
 
 export const Route = createFileRoute("/_app/viviendas/solicitudes/$submissionId")({
@@ -137,6 +141,36 @@ function DwellingData({ submission }: { submission: ICensusSubmissionDetailResou
         </DataRow>
       </div>
       {dwelling.note && <p className="border-t border-border py-3 text-sm whitespace-pre-line text-foreground">{dwelling.note}</p>}
+    </section>
+  );
+}
+
+interface ISubmissionPhotosProps {
+  submissionId: string;
+  photos: IPhotoResource[] | null;
+  isLoading: boolean;
+}
+
+/** Las fotos que mandaron, solo para mirar (tocar una la abre en grande). */
+function SubmissionPhotos({ submissionId, photos, isLoading }: ISubmissionPhotosProps) {
+  return (
+    <section>
+      <SectionTitle count={photos?.length}>Fotos</SectionTitle>
+      <div className="mt-2">
+        {isLoading && photos === null ? (
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            <Skeleton className="aspect-square w-full rounded-lg" />
+          </div>
+        ) : (
+          <PhotoGrid
+            photos={(photos ?? []).map((photo) => ({
+              key: photo.id,
+              src: censusSubmissionPhotoUrl(submissionId, photo.id),
+            }))}
+            emptyText="No mandaron fotos"
+          />
+        )}
+      </div>
     </section>
   );
 }
@@ -253,6 +287,8 @@ function SubmissionReviewPage() {
   const GetSubmission = useGetCensusSubmission();
   const ApproveSubmission = useApproveCensusSubmission();
   const RejectSubmission = useRejectCensusSubmission();
+  /* Aparte: vienen de Drive y no deben frenar la revisión. */
+  const SubmissionPhotoList = useCensusSubmissionPhotos();
   const showReject = useBoolean();
   const [decisions, setDecisions] = useState<TMemberDecision[]>([]);
   const [hasTriedApprove, setHasTriedApprove] = useState(false);
@@ -265,6 +301,7 @@ function SubmissionReviewPage() {
         setHasTriedApprove(false);
       }
     });
+    SubmissionPhotoList.handler(submissionId, controller.signal);
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [submissionId]);
@@ -343,6 +380,14 @@ function SubmissionReviewPage() {
                 {!isPending && <ReviewOutcome submission={submission} />}
                 <SubmissionSummary submission={submission} />
                 <DwellingData submission={submission} />
+                {/* Rechazada, sus fotos ya se fueron a la papelera de Drive. */}
+                {submission.status !== ECensusSubmissionStatus.REJECTED && (
+                  <SubmissionPhotos
+                    submissionId={submission.id}
+                    photos={SubmissionPhotoList.photos}
+                    isLoading={SubmissionPhotoList.loading}
+                  />
+                )}
                 <SubmissionContact submission={submission} />
               </div>
               <SubmissionMemberList

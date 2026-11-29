@@ -9,6 +9,8 @@ import type { ICensusDraft } from "@/modules/census/utils/census-draft";
 interface ICensusSendModalProps {
   open: boolean;
   draft: ICensusDraft;
+  /** Las miniaturas de las fotos elegidas (URL locales). */
+  photoUrls: string[];
   submitterLabel: string | null;
   isSending: boolean;
   onSend: () => void;
@@ -19,7 +21,15 @@ interface ICensusSendModalProps {
  * Antes de enviar: «Ver resumen» (todo lo escrito, corto y claro) o «Enviar directamente».
  * Para corregir algo, se cierra con la ✕ y se vuelve al paso.
  */
-export default function CensusSendModal({ open, draft, submitterLabel, isSending, onSend, onClose }: ICensusSendModalProps) {
+export default function CensusSendModal({
+  open,
+  draft,
+  photoUrls,
+  submitterLabel,
+  isSending,
+  onSend,
+  onClose,
+}: ICensusSendModalProps) {
   const [isPreview, setIsPreview] = useState(false);
 
   useEffect(() => {
@@ -56,7 +66,7 @@ export default function CensusSendModal({ open, draft, submitterLabel, isSending
       }
     >
       {isPreview ? (
-        <CensusSummary draft={draft} submitterLabel={submitterLabel} />
+        <CensusSummary draft={draft} photoUrls={photoUrls} submitterLabel={submitterLabel} />
       ) : (
         <p className="text-sm text-muted-foreground">
           Puedes revisar un resumen de todo lo que escribiste antes de enviarlo, o enviarlo de una vez. Si algo está mal,

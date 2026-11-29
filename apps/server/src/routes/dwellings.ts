@@ -22,6 +22,8 @@ import {
 } from "../lib/dwelling-input";
 import { dwellingCodeOf, findDwellingDetail, findDwellingRow, listDwellings } from "../lib/dwelling-resources";
 import type { TAppEnv } from "../lib/app-env";
+import { addDwellingPhotos, dwellingPhotoResponse, listDwellingPhotos, removeDwellingPhoto } from "../lib/dwelling-photos";
+import { photosFromBody } from "../lib/photo-uploads";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
 import { ok } from "../lib/response";
@@ -38,6 +40,8 @@ export const DWELLING_ROUTES = {
   MEMBERS: "/dwellings/:id/members",
   MEMBERS_BATCH: "/dwellings/:id/members/batch",
   MEMBER: "/dwellings/:id/members/:memberId",
+  PHOTOS: "/dwellings/:id/photos",
+  PHOTO: "/dwellings/:id/photos/:fileId",
 } as const;
 
 const FAMILY_NOT_FOUND = "No encontramos esa familia.";
@@ -188,4 +192,23 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     await removeMember(db, dwelling, context.req.param("memberId"));
 
     return ok(context, await findDwellingDetail(db, dwelling.id));
-  });
+  })
+
+  /* Fotos en Drive (decisión 12). Cada escritura responde la lista completa, ya al día. */
+  .get(DWELLING_ROUTES.PHOTOS, requireAuth, async (context) =>
+    ok(context, await listDwellingPhotos(createDb(), context.req.param("id"))),
+  )
+
+  .post(DWELLING_ROUTES.PHOTOS, requireAuth, async (context) => {
+    const files = photosFromBody(await context.req.parseBody({ all: true }));
+    return ok(context, await addDwellingPhotos(createDb(), context.req.param("id"), files), 201);
+  })
+
+  /* La imagen pasa por acá: los archivos de Drive son privados. */
+  .get(DWELLING_ROUTES.PHOTO, requireAuth, async (context) =>
+    dwellingPhotoResponse(createDb(), context.req.param("id"), context.req.param("fileId")),
+  )
+
+  .delete(DWELLING_ROUTES.PHOTO, requireAuth, async (context) =>
+    ok(context, await removeDwellingPhoto(createDb(), context.req.param("id"), context.req.param("fileId"))),
+  );

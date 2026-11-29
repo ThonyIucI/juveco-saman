@@ -20,7 +20,7 @@ const ageText = (birthDate: string): string => {
 
 /* «12 años · 09 may 2014»: primero la edad, luego la fecha de nacimiento. */
 const ageAndBirthOf = (birthDate: string | null): string | null =>
-  birthDate ? `${ageText(birthDate)} · ${formatShortDate(birthDate)}` : null;
+  birthDate ? `${ageText(birthDate)} (${formatShortDate(birthDate)})` : null;
 
 /* Al lado del nombre: rosado femenino, azul masculino, como en el formulario. */
 function GenderChip({ gender }: { gender: EGender }) {

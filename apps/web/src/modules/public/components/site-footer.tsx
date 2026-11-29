@@ -77,7 +77,7 @@ export default function SiteFooter({ hasEvent = true }: { hasEvent?: boolean }) 
 
         <nav aria-label="Secciones del pie">
           <p className="mb-1 text-xs font-semibold tracking-widest text-gold uppercase md:mb-3">Secciones</p>
-          <ul className="grid grid-cols-2 gap-x-4 md:block">
+          <ul className="grid grid-cols-2 gap-x-4">
             {sections.map((section) => (
               <li key={section.id}>
                 <Link to="/" hash={section.id} className="flex min-h-11 items-center text-sm text-white/80 transition-colors hover:text-white">

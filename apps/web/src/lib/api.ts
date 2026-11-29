@@ -47,10 +47,13 @@ export const apiRequest = async <TData>(
       method,
       credentials: "include",
       signal,
-      ...(body !== undefined && {
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      }),
+      /* Con archivos (`FormData`), el navegador arma el `content-type` con su separador. */
+      ...(body instanceof FormData
+        ? { body }
+        : body !== undefined && {
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
@@ -78,3 +81,6 @@ export const apiRequest = async <TData>(
   // exitosa el nulo solo aparece cuando el propio `TData` lo admite (p. ej. curso activo).
   return payload.data as TData;
 };
+
+/** La URL completa de un recurso de la API, para un `<img src>` (lleva la cookie de sesión). */
+export const apiUrl = (path: string): string => `${getServerOrigin()}${API_PREFIX}${path}`;

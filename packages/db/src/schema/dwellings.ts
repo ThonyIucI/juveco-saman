@@ -30,6 +30,8 @@ export const dwellings = sqliteTable(
     wallMaterialOther: text("wall_material_other"),
     /* Máx. 500. */
     note: text("note"),
+    /* Carpeta de Drive con las fotos («SR-0001 - Familia Pérez»). Se crea con la primera foto. */
+    photosFolderId: text("photos_folder_id"),
     ...timestamps(),
   },
   (table) => [

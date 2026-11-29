@@ -21,11 +21,13 @@ import PageContainer from "@/common/components/page-container";
 import PageHeader from "@/common/components/page-header";
 import { useBoolean } from "@/common/hooks/use-boolean";
 import DwellingFormModal from "@/modules/dwellings/components/dwelling-form-modal";
+import DwellingPhotoManager from "@/modules/dwellings/components/dwelling-photo-manager";
 import DwellingStatusBadge from "@/modules/dwellings/components/dwelling-status-badge";
 import MemberFormModal from "@/modules/dwellings/components/member-form-modal";
 import MemberList from "@/modules/dwellings/components/member-list";
 import { useDeleteFamily } from "@/modules/dwellings/hooks/use-delete-family";
 import { useDeleteMember } from "@/modules/dwellings/hooks/use-delete-member";
+import { useDwellingPhotos } from "@/modules/dwellings/hooks/use-dwelling-photos";
 import { useGetDwelling } from "@/modules/dwellings/hooks/use-get-dwelling";
 import { headOf } from "@/modules/dwellings/utils/member-form";
 
@@ -48,6 +50,8 @@ function DwellingPage() {
   const GetDwelling = useGetDwelling();
   const DeleteFamily = useDeleteFamily();
   const DeleteMember = useDeleteMember();
+  /* Aparte de la vivienda: vienen de Drive y no deben frenar el resto de la página. */
+  const DwellingPhotos = useDwellingPhotos();
 
   const showDwellingForm = useBoolean();
   const showMemberForm = useBoolean();
@@ -59,9 +63,16 @@ function DwellingPage() {
   useEffect(() => {
     const controller = new AbortController();
     GetDwelling.handler(dwellingId, controller.signal);
+    DwellingPhotos.handler(dwellingId, controller.signal);
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dwellingId]);
+
+  /* La modal de edición cambia las fotos al instante: al cerrarla, se vuelven a pedir. */
+  const closeDwellingForm = () => {
+    showDwellingForm.off();
+    DwellingPhotos.handler(dwellingId);
+  };
 
   const { dwelling } = GetDwelling;
   const isLoading = GetDwelling.loading && dwelling === null;
@@ -182,6 +193,19 @@ function DwellingPage() {
                 )}
               </section>
 
+              <section>
+                <SectionTitle count={DwellingPhotos.photos?.length}>Fotos</SectionTitle>
+                <div className="mt-2">
+                  {DwellingPhotos.loading && DwellingPhotos.photos === null ? (
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                      <Skeleton className="aspect-square w-full rounded-lg" />
+                    </div>
+                  ) : (
+                    <DwellingPhotoManager dwellingId={dwelling.id} controller={DwellingPhotos} />
+                  )}
+                </div>
+              </section>
+
               <MemberList
                 families={dwelling.families}
                 onEditMember={openEditMember}
@@ -199,7 +223,7 @@ function DwellingPage() {
         open={showDwellingForm.active}
         dwelling={dwelling ?? undefined}
         onSaved={handleSaved}
-        onClose={showDwellingForm.off}
+        onClose={closeDwellingForm}
       />
 
       <MemberFormModal

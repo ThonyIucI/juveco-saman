@@ -39,7 +39,7 @@ function AddMemberRow({ onClick }: { onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border text-sm font-medium text-muted-foreground transition-colors outline-none hover:bg-muted/50 hover:text-foreground focus-visible:bg-muted"
+      className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-primary/30 bg-primary/5 text-sm font-medium text-primary transition-colors outline-none hover:bg-primary/10 focus-visible:bg-primary/10 dark:text-blue-400"
     >
       <CirclePlus aria-hidden className="size-5 text-primary" />
       Agregar integrante

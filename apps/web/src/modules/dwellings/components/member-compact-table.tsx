@@ -38,7 +38,7 @@ const ageCell = (member: IFamilyMemberResource): string => {
     return EMPTY_CELL;
   }
   const age = member.age === 0 ? "Menos de 1 año" : member.age === 1 ? "1 año" : `${member.age} años`;
-  return `${age} · ${formatShortDate(member.birthDate)}`;
+  return `${age} (${formatShortDate(member.birthDate)})`;
 };
 
 /* El celular de la fila; el jefe sin celular muestra el de su contacto, con su nombre. */

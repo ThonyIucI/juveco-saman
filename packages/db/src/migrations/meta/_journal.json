@@ -148,6 +148,13 @@
       "when": 1795946362399,
       "tag": "0020_strange_hobgoblin",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1795962796992,
+      "tag": "0021_confused_wallop",
+      "breakpoints": true
     }
   ]
 }

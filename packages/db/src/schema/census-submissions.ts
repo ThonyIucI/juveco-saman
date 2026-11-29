@@ -38,6 +38,8 @@ export const censusSubmissions = sqliteTable(
     /* Máx. 500 en la validación. */
     rejectReason: text("reject_reason"),
     dwellingId: text("dwelling_id").references(() => dwellings.id, { onDelete: "set null" }),
+    /* Carpeta de Drive con las fotos (`Pendientes/<id>`); al aprobar pasa a la vivienda. */
+    photosFolderId: text("photos_folder_id"),
     ...timestamps(),
   },
   (table) => [

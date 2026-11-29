@@ -5,9 +5,11 @@ import { type EFamilyRelationship, familyRelationshipLabels } from "@juveco/shar
 import { NEIGHBORHOODS } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import { formatInternationalPhone } from "@juveco/shared/phones";
-import { type EUserCondition, userConditionLabels } from "@juveco/shared/user-profiles";
+import { type EGender, type EUserCondition, genderLabels, userConditionLabels } from "@juveco/shared/user-profiles";
+import { Star } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { formatShortDate } from "@/common/utils/format-date";
 import { writtenDateToIso } from "@/common/utils/person-form";
 
 import { type ICensusDraft, type IPersonDraft, familiesOf, familyLabelOf } from "@/modules/census/utils/census-draft";
@@ -22,31 +24,79 @@ export const personNameOf = ({ values }: IPersonDraft): string =>
 export const personRoleOf = ({ values }: IPersonDraft): string =>
   values.isHead ? "Jefe(a) de hogar" : familyRelationshipLabels[values.relationship as EFamilyRelationship];
 
-/* «12 años», «1 año», «Menos de 1 año»; sin fecha válida, nada. */
+/* «12 años (09 may 2014)», «Menos de 1 año (…)»; sin fecha válida, nada. */
 const ageLabelOf = ({ values }: IPersonDraft): string | null => {
   const iso = writtenDateToIso(values.birthDate);
   if (!iso) {
     return null;
   }
   const age = ageOn(iso, todayInLima());
-  return age === 0 ? "Menos de 1 año" : age === 1 ? "1 año" : `${age} años`;
+  const years = age === 0 ? "Menos de 1 año" : age === 1 ? "1 año" : `${age} años`;
+  return `${years} (${formatShortDate(iso)})`;
 };
+
+const MISSING = <span className="font-normal text-muted-foreground">No indicado</span>;
+
+/* Una persona: su nombre y, debajo, cada dato con su etiqueta (nada de datos pegados con puntos). */
+function PersonSummary({ person }: { person: IPersonDraft }) {
+  const { values } = person;
+  const phoneNumber = values.phone.number.trim();
+  const age = ageLabelOf(person);
+  return (
+    <li className="py-3">
+      <p className="flex items-center gap-1.5 font-semibold text-foreground">
+        {personNameOf(person)}
+        {values.isHead && <Star aria-label="Jefe(a) de hogar" className="size-4 shrink-0 fill-primary text-primary" />}
+      </p>
+      <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        <PersonField label="Parentesco">{personRoleOf(person)}</PersonField>
+        <PersonField label="Género">{values.gender ? genderLabels[values.gender as EGender] : MISSING}</PersonField>
+        <PersonField label="Edad">{age ?? MISSING}</PersonField>
+        <PersonField label="DNI">{values.documentNumber || <span className="font-normal text-muted-foreground">Sin DNI</span>}</PersonField>
+        {phoneNumber && (
+          <PersonField label="Celular">{formatInternationalPhone(values.phone.countryPrefix, phoneNumber)}</PersonField>
+        )}
+        {values.conditions.length > 0 && (
+          <PersonField label="Condiciones">
+            <span className="flex flex-wrap justify-end gap-1">
+              {values.conditions.map((condition) => (
+                <Badge key={condition} color="orange">
+                  {userConditionLabels[condition as EUserCondition]}
+                </Badge>
+              ))}
+            </span>
+          </PersonField>
+        )}
+      </dl>
+    </li>
+  );
+}
+
+const PersonField = ({ label, children }: { label: string; children: ReactNode }) => (
+  <>
+    <dt className="text-muted-foreground">{label}</dt>
+    <dd className="text-right font-medium text-foreground">{children}</dd>
+  </>
+);
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex justify-between gap-4 py-2">
     <dt className="shrink-0 text-muted-foreground">{label}</dt>
-    <dd className="text-right font-medium text-foreground">{children}</dd>
+    {/* Nombre y celular en dos líneas, no pegados con un punto. */}
+    <dd className="text-right font-medium whitespace-pre-line text-foreground">{children}</dd>
   </div>
 );
 
 interface ICensusSummaryProps {
   draft: ICensusDraft;
-  /** Quien envía, ya armado («Rosa Díaz · 987 654 321»); `null` con sesión. */
+  /** Las miniaturas de las fotos elegidas (URL locales). */
+  photoUrls: string[];
+  /** Quien envía, ya armado: nombre y celular en dos líneas; `null` con sesión. */
   submitterLabel: string | null;
 }
 
 /** El resumen antes de enviar: lo justo para revisar de un vistazo. */
-export default function CensusSummary({ draft, submitterLabel }: ICensusSummaryProps) {
+export default function CensusSummary({ draft, photoUrls, submitterLabel }: ICensusSummaryProps) {
   const { dwelling, people } = draft;
   const neighborhood = NEIGHBORHOODS.find((item) => item.id === dwelling.neighborhoodId)?.name ?? "—";
   const material =
@@ -84,31 +134,26 @@ export default function CensusSummary({ draft, submitterLabel }: ICensusSummaryP
             )}
             <ul className="divide-y divide-border">
               {familyPeople.map((person) => (
-                <li key={person.key} className="py-2">
-                  <p className="font-medium text-foreground">{personNameOf(person)}</p>
-                  <p className="text-muted-foreground">
-                    {[
-                      personRoleOf(person),
-                      ageLabelOf(person),
-                      person.values.documentNumber ? `DNI ${person.values.documentNumber}` : "Sin DNI",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                  {person.values.conditions.length > 0 && (
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {person.values.conditions.map((condition) => (
-                        <Badge key={condition} color="orange">
-                          {userConditionLabels[condition as EUserCondition]}
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-                </li>
+                <PersonSummary key={person.key} person={person} />
               ))}
             </ul>
           </div>
         ))}
+      </section>
+
+      <section>
+        <h3 className="font-heading text-base font-semibold text-foreground">
+          {photoUrls.length === 0 ? "Sin fotos" : photoUrls.length === 1 ? "1 foto" : `${photoUrls.length} fotos`}
+        </h3>
+        {photoUrls.length > 0 && (
+          <ul className="mt-2 grid grid-cols-5 gap-1.5">
+            {photoUrls.map((url) => (
+              <li key={url} className="aspect-square overflow-hidden rounded-md border border-border bg-muted">
+                <img src={url} alt="" className="size-full object-cover" />
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {(submitterLabel || contactNumber) && (
@@ -118,7 +163,7 @@ export default function CensusSummary({ draft, submitterLabel }: ICensusSummaryP
             {submitterLabel && <Row label="Quien llena">{submitterLabel}</Row>}
             {contactNumber && (
               <Row label="Para avisar al jefe(a)">
-                {draft.contactName.trim()} · {formatInternationalPhone(draft.contactPhone.countryPrefix, contactNumber)}
+                {`${draft.contactName.trim()}\n${formatInternationalPhone(draft.contactPhone.countryPrefix, contactNumber)}`}
               </Row>
             )}
           </dl>

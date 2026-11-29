@@ -3,22 +3,39 @@ import type {
   ICensusSubmissionInput,
   ICensusSubmissionResource,
 } from "@juveco/shared/census-submissions";
+import type { ICensusSubmitResult, IPhotoResource } from "@juveco/shared/photos";
 import { toast } from "sonner";
 
 import { useRequest } from "@/common/hooks/use-request";
 import {
   approveCensusSubmissionRequest,
   getCensusSubmissionRequest,
+  listCensusSubmissionPhotosRequest,
   listCensusSubmissionsRequest,
   rejectCensusSubmissionRequest,
   submitCensusRequest,
 } from "@/modules/census/services/census.service";
 
-/** Envía el formulario público. */
+/** Envía el formulario público, con sus fotos. Si las fotos fallan, la solicitud igual queda y se avisa. */
 export const useSubmitCensus = () => {
-  const { loading, handleRequest } = useRequest<{ id: string }>();
-  const handler = (payload: ICensusSubmissionInput) => handleRequest(() => submitCensusRequest(payload));
+  const { loading, handleRequest } = useRequest<ICensusSubmitResult>();
+  const handler = (payload: ICensusSubmissionInput, photos: Blob[]) =>
+    handleRequest(async () => {
+      const result = await submitCensusRequest(payload, photos);
+      if (result.isPhotosFailed) {
+        toast.warning("El registro se envió, pero las fotos no se pudieron guardar.");
+      }
+      return result;
+    });
   return { loading, handler };
+};
+
+/** Las fotos de una solicitud, para verlas al revisar. */
+export const useCensusSubmissionPhotos = () => {
+  const request = useRequest<IPhotoResource[]>();
+  const handler = (id: string, signal?: AbortSignal) =>
+    request.handleRequest(() => listCensusSubmissionPhotosRequest(id, signal));
+  return { photos: request.data, loading: request.loading, handler };
 };
 
 /** Las solicitudes, pendientes primero. */

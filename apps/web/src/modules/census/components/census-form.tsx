@@ -19,14 +19,17 @@ import {
 import type { EFamilyRelationship } from "@juveco/shared/families";
 import { NEIGHBORHOODS } from "@juveco/shared/neighborhoods";
 import { formatInternationalPhone, phoneError } from "@juveco/shared/phones";
+import { PHOTOS_MAX } from "@juveco/shared/photos";
 import { ChevronLeft, ChevronRight, CirclePlus, MapPin, Pencil, RotateCcw, Star, Trash2, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import FieldError from "@/common/components/field-error";
 import InfoTip from "@/common/components/info-tip";
+import PhotoGrid from "@/common/components/photo-grid";
 import Select, { type IOption } from "@/common/components/select";
 import Stepper from "@/common/components/stepper";
 import TextField from "@/common/components/text-field";
+import { useLocalPhotos } from "@/common/hooks/use-local-photos";
 import { useSessionRole } from "@/common/hooks/use-session-role";
 import { toDetailsPayload, toPersonPayload } from "@/common/utils/person-form";
 import CensusContactStep from "@/modules/census/components/census-contact-step";
@@ -55,11 +58,18 @@ import type { TMemberPersonValues } from "@/modules/dwellings/utils/member-form"
 import { SITE } from "@/modules/public/data/site";
 
 /* El paso 0 (elegir el barrio) es la portada: el stepper aparece recién desde «Vivienda». */
-const STEPS = [{ title: "Vivienda" }, { title: "Ubicación" }, { title: "Personas" }, { title: "Enviar" }] as const;
+const STEPS = [
+  { title: "Vivienda" },
+  { title: "Ubicación" },
+  { title: "Personas" },
+  { title: "Fotos" },
+  { title: "Enviar" },
+] as const;
 const BARRIO_STEP = 0;
 const DWELLING_STEP = 1;
 const LOCATION_STEP = 2;
 const PEOPLE_STEP = 3;
+const PHOTOS_STEP = 4;
 const LAST_STEP = STEPS.length;
 
 const WALL_MATERIAL_HELP = "Elige el material de las paredes. Si hay varios, el que más predomina.";
@@ -115,6 +125,8 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
   const [isSendModalOpen, setIsSendModalOpen] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [errors, setErrors] = useState<TErrors>({});
+  /* Las fotos quedan en el celular (IndexedDB) como el resto del borrador; se borran al enviar. */
+  const Photos = useLocalPhotos({ isPersisted: true });
 
   const { step, dwelling, people, contactName, contactPhone } = draft;
 
@@ -147,7 +159,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
   const submitterNumber = submitter.phone.number.trim();
   const submitterLabel = isSignedIn
     ? null
-    : `${submitter.name.trim()} · ${formatInternationalPhone(submitter.phone.countryPrefix, submitterNumber)}`;
+    : `${submitter.name.trim()}\n${formatInternationalPhone(submitter.phone.countryPrefix, submitterNumber)}`;
 
   /* Lo que falta en cada paso, con un mensaje claro bajo el campo. */
   const stepErrors = (index: number): TErrors => {
@@ -222,6 +234,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
 
   const startOver = () => {
     clearDraft();
+    Photos.clear();
     setDraft(EMPTY_DRAFT);
     setIsRestored(false);
     setErrors({});
@@ -298,10 +311,14 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
         : { name: submitter.name.trim(), phone: { countryPrefix: submitter.phone.countryPrefix, number: submitterNumber } },
       captchaToken: captchaToken ?? undefined,
     };
-    const result = await SubmitCensus.handler(payload);
+    const result = await SubmitCensus.handler(
+      payload,
+      Photos.photos.map((photo) => photo.blob),
+    );
     if (result) {
       setIsSendModalOpen(false);
       clearDraft();
+      Photos.clear();
       onSent();
     }
   };
@@ -507,6 +524,20 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
           </div>
         )}
 
+        {step === PHOTOS_STEP && (
+          <div>
+            <StepHelp>
+              {`Si puedes, toma fotos de la casa: la fachada y los daños que dejaron las lluvias. Hasta ${PHOTOS_MAX}. Es opcional: si no tienes, toca «Siguiente».`}
+            </StepHelp>
+            <PhotoGrid
+              photos={Photos.photos.map((photo) => ({ key: photo.key, src: photo.url }))}
+              onAdd={Photos.add}
+              onRemove={(photo) => Photos.remove(photo.key)}
+              isBusy={Photos.isAdding}
+            />
+          </div>
+        )}
+
         {step === LAST_STEP && (
           <CensusContactStep
             isSignedIn={isSignedIn}
@@ -554,6 +585,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
       <CensusSendModal
         open={isSendModalOpen}
         draft={draft}
+        photoUrls={Photos.photos.map((photo) => photo.url)}
         submitterLabel={submitterLabel}
         isSending={SubmitCensus.loading}
         onSend={submit}

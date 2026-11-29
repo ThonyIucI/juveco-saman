@@ -7,18 +7,36 @@ import type {
   ICensusSubmitterLookup,
 } from "@juveco/shared/census-submissions";
 import type { IPhone } from "@juveco/shared/phones";
+import { type ICensusSubmitResult, type IPhotoResource, PAYLOAD_FIELD, PHOTOS_FIELD } from "@juveco/shared/photos";
 import type { IDocumentLookupResource } from "@juveco/shared/user-profiles";
 
-import { apiRequest } from "@/lib/api";
+import { apiRequest, apiUrl } from "@/lib/api";
 
 const SUBMISSIONS_PATH = "/census-submissions";
 const submissionPath = (id: string) => `${SUBMISSIONS_PATH}/${id}`;
 
 const PUBLIC_PATH = "/public/census-submissions";
 
-/** Formulario público: sin sesión (si la hay, el servidor la usa como autor). */
-export const submitCensusRequest = (payload: ICensusSubmissionInput) =>
-  apiRequest<{ id: string }>(PUBLIC_PATH, { method: "POST", body: payload });
+/**
+ * Formulario público: sin sesión (si la hay, el servidor la usa como autor). Con fotos va como
+ * `multipart/form-data`: el JSON en `payload` y las fotos (ya comprimidas) en `photos`.
+ */
+export const submitCensusRequest = (payload: ICensusSubmissionInput, photos: Blob[]) => {
+  if (photos.length === 0) {
+    return apiRequest<ICensusSubmitResult>(PUBLIC_PATH, { method: "POST", body: payload });
+  }
+  const body = new FormData();
+  body.append(PAYLOAD_FIELD, JSON.stringify(payload));
+  photos.forEach((photo, index) => body.append(PHOTOS_FIELD, photo, `foto-${index + 1}.jpg`));
+  return apiRequest<ICensusSubmitResult>(PUBLIC_PATH, { method: "POST", body });
+};
+
+/** Las fotos de una solicitud (vacío si no mandaron). */
+export const listCensusSubmissionPhotosRequest = (id: string, signal?: AbortSignal) =>
+  apiRequest<IPhotoResource[]>(`${submissionPath(id)}/photos`, { signal });
+
+/** La imagen, servida por la API. */
+export const censusSubmissionPhotoUrl = (id: string, photoId: string) => apiUrl(`${submissionPath(id)}/photos/${photoId}`);
 
 /** Autocompletar por DNI en el formulario público (con límite por conexión). */
 export const publicLookupDocumentRequest = (documentNumber: string, signal?: AbortSignal) =>

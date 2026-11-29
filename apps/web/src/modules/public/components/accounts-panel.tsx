@@ -10,6 +10,12 @@ import { Reveal, RevealGroup, RevealItem } from "./reveal";
 
 const EXPENSE_SWATCH_CLASS = "bg-white/50";
 
+/*
+  Las cifras del bingo aún no están cargadas (Thony, 2026-11-29): mientras tanto, «Muy pronto» en
+  vez de un balance a medias. Pasar a `true` cuando estén subidos todos los movimientos.
+*/
+const IS_ACCOUNTS_PUBLISHED = false;
+
 interface IFigureProps {
   label: string;
   value: number;
@@ -97,11 +103,20 @@ export default function AccountsPanel({ event }: { event: IPublicProject }) {
         <p className="text-sm text-white/80">De dónde vinieron los fondos y en qué se usaron.</p>
       </Reveal>
 
-      {isEmpty ? (
+      {!IS_ACCOUNTS_PUBLISHED || isEmpty ? (
         <>
           <Reveal className="mt-6 flex items-center gap-3 rounded-lg border border-dashed border-white/25 p-5">
             <Wallet aria-hidden className="size-6 shrink-0 text-gold" />
-            <p className="text-base text-white/90">Todavía no hay movimientos. Aquí verás cuánto entra y en qué se usa.</p>
+            <p className="text-base text-white/90">
+              {IS_ACCOUNTS_PUBLISHED ? (
+                "Todavía no hay movimientos. Aquí verás cuánto entra y en qué se usa."
+              ) : (
+                <>
+                  <span className="font-semibold text-gold">Muy pronto.</span> Estamos ordenando las cuentas del bingo: aquí
+                  verás cuánto entró y en qué se usó.
+                </>
+              )}
+            </p>
           </Reveal>
           {/* Un estado vacío no se esconde: si ya hay quien apoyó, se agradece a la vista. */}
           <div className="mt-6">

@@ -29,6 +29,15 @@ export interface CloudflareEnv {
   TURNSTILE_SECRET_KEY?: string;
   /** Límite de consultas públicas (DNI, celular) por conexión: `ratelimits` en wrangler.jsonc. */
   PUBLIC_LOOKUP_LIMITER?: RateLimit;
+  /**
+   * Fotos de las viviendas en Google Drive (decisión 12): OAuth de la cuenta Gmail, permiso
+   * `drive.file`. Secrets. Sin ellos, las fotos se apagan y lo demás sigue funcionando.
+   */
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GOOGLE_REFRESH_TOKEN?: string;
+  /** Carpeta raíz en Drive. Por defecto «Viviendas»; en local, «Viviendas (pruebas)». */
+  DRIVE_ROOT_FOLDER?: string;
 }
 
 declare global {
