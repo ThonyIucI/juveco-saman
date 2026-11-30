@@ -54,7 +54,7 @@ export function PersonNameFields({ form, isFlat = false }: IPersonFieldsProps & 
           <TextField
             id={field.name}
             label="Nombres"
-            autoCapitalize="words"
+            autoCapitalize="characters"
             maxLength={PERSON_NAME_MAX_LENGTH}
             placeholder="Ingresa los nombres"
             value={field.state.value}
@@ -72,7 +72,7 @@ export function PersonNameFields({ form, isFlat = false }: IPersonFieldsProps & 
               id={field.name}
               label="Apellido paterno"
               isOptional
-              autoCapitalize="words"
+              autoCapitalize="characters"
               maxLength={PERSON_NAME_MAX_LENGTH}
               placeholder="Ingresa el apellido paterno"
               value={field.state.value}
@@ -89,7 +89,7 @@ export function PersonNameFields({ form, isFlat = false }: IPersonFieldsProps & 
               id={field.name}
               label="Apellido materno"
               isOptional
-              autoCapitalize="words"
+              autoCapitalize="characters"
               maxLength={PERSON_NAME_MAX_LENGTH}
               placeholder="Ingresa el apellido materno"
               value={field.state.value}

@@ -1,10 +1,10 @@
 import { Input } from "@juveco/ui/components/input";
-import { Label, OptionalBadge } from "@juveco/ui/components/label";
 import { cn } from "@juveco/ui/lib/utils";
 import type { LucideIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import FieldError from "./field-error";
+import FieldLabel from "./field-label";
 
 interface ITextFieldProps extends Omit<ComponentProps<"input">, "value" | "onChange"> {
   id: string;
@@ -36,18 +36,9 @@ export default function TextField({
 }: ITextFieldProps) {
   return (
     <div className="space-y-2">
-      {labelAction ? (
-        /* Del alto de la etiqueta sola (14 px): el ícono no corre el campo hacia abajo. */
-        <div className="flex h-3.5 items-center gap-1.5">
-          <Label htmlFor={id}>{label}</Label>
-          {labelAction}
-          {isOptional && <OptionalBadge className="ml-auto" />}
-        </div>
-      ) : (
-        <Label htmlFor={id} isOptional={isOptional}>
-          {label}
-        </Label>
-      )}
+      <FieldLabel htmlFor={id} action={labelAction} isOptional={isOptional}>
+        {label}
+      </FieldLabel>
       <div className="relative">
         {Icon && (
           <Icon aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-4.5 -translate-y-1/2 text-muted-foreground" />

@@ -1,6 +1,7 @@
 import { Button } from "@juveco/ui/components/button";
 import { Label } from "@juveco/ui/components/label";
 import { Textarea } from "@juveco/ui/components/textarea";
+import { cn } from "@juveco/ui/lib/utils";
 import {
   DEFAULT_DWELLING_STATUS,
   DWELLING_METER_MAX_LENGTH,
@@ -27,6 +28,7 @@ import { useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
 import FieldError from "@/common/components/field-error";
+import FieldLabel from "@/common/components/field-label";
 import FormSubmitButtons from "@/common/components/form-submit-buttons";
 import InfoTip from "@/common/components/info-tip";
 import Modal from "@/common/components/modal";
@@ -49,6 +51,10 @@ const FORM_ID = "dwelling-form";
 /* Se espera a que deje de escribir antes de preguntarle al servidor por el medidor. */
 const METER_MATCH_DEBOUNCE_MS = 400;
 const WALL_MATERIAL_HELP = "Elige el material de las paredes. Si hay varios, el que más predomina.";
+const METER_HELP = "Número que se encuentra escrito en el medidor de luz.";
+/* Botón de solo chevron en celular; el nombre queda en `aria-label` para el lector de pantalla. */
+const COMPACT_NAV_CLASS = "max-sm:flex-none! max-sm:px-3";
+const COMPACT_NAV_TEXT_CLASS = "hidden sm:inline";
 
 const NEIGHBORHOOD_OPTIONS: IOption[] = NEIGHBORHOODS.map((neighborhood) => ({
   value: neighborhood.id,
@@ -304,6 +310,13 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
   const isOtherMaterial = wallMaterial === EWallMaterial.OTHER;
   /* Al editar, guardar está siempre a mano; al crear, «Siguiente» hasta el último paso. */
   const showSubmit = isEdit || isLastStep;
+  /*
+    En celular, Anterior y Siguiente van solo con su chevron cuando son tres botones (al editar,
+    junto a «Guardar cambios»): con texto no entran. Con dos, hay espacio y llevan su texto
+    (Thony, 2026-11-30).
+  */
+  const footerButtonCount = 1 + Number(!isLastStep) + Number(showSubmit);
+  const isCompactNav = footerButtonCount >= 3;
 
   return (
     <>
@@ -319,30 +332,26 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
             {(isSubmitting) => (
               <>
                 {/* Anterior y Siguiente siempre a la vista; guardar, en el último paso (o siempre, al editar). */}
-                {/*
-                  En celular, Anterior y Siguiente solo con su chevron: con el texto no entraban junto a
-                  «Guardar cambios» (Thony, 2026-11-29). El nombre queda para el lector de pantalla.
-                */}
                 <Button
                   type="button"
                   variant="outline"
                   aria-label="Anterior"
-                  className="max-sm:flex-none! max-sm:px-3"
+                  className={cn(isCompactNav && COMPACT_NAV_CLASS)}
                   disabled={step === FIRST_STEP}
                   onClick={goBack}
                 >
                   <ChevronLeft />
-                  <span className="hidden sm:inline">Anterior</span>
+                  <span className={cn(isCompactNav && COMPACT_NAV_TEXT_CLASS)}>Anterior</span>
                 </Button>
                 {!isLastStep && (
                   <Button
                     type="button"
                     variant={isEdit ? "outline" : "default"}
                     aria-label="Siguiente"
-                    className="max-sm:flex-none! max-sm:px-3"
+                    className={cn(isCompactNav && COMPACT_NAV_CLASS)}
                     onClick={goNext}
                   >
-                    <span className="hidden sm:inline">Siguiente</span>
+                    <span className={cn(isCompactNav && COMPACT_NAV_TEXT_CLASS)}>Siguiente</span>
                     <ChevronRight />
                   </Button>
                 )}
@@ -431,6 +440,7 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
                     id={field.name}
                     label="Número de medidor"
                     isOptional
+                    labelAction={<InfoTip label="Ayuda sobre el número de medidor">{METER_HELP}</InfoTip>}
                     icon={Zap}
                     inputMode="numeric"
                     autoComplete="off"
@@ -473,11 +483,13 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
             <form.Field name="wallMaterial">
               {(field) => (
                 <div className="space-y-2">
-                  {/* El (i) va fuera del label: tocarlo no debe enfocar el select. */}
-                  <div className="flex items-center gap-1.5">
-                    <Label htmlFor={field.name} isOptional>Material de las paredes</Label>
-                    <InfoTip label="Ayuda sobre el material de las paredes">{WALL_MATERIAL_HELP}</InfoTip>
-                  </div>
+                  <FieldLabel
+                    htmlFor={field.name}
+                    isOptional
+                    action={<InfoTip label="Ayuda sobre el material de las paredes">{WALL_MATERIAL_HELP}</InfoTip>}
+                  >
+                    Material de las paredes
+                  </FieldLabel>
                   <Select
                     inputId={field.name}
                     options={MATERIAL_OPTIONS}

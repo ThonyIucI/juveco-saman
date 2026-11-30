@@ -7,7 +7,7 @@ import { userProfiles } from "@juveco/db/schema/user-profiles";
 import { users } from "@juveco/db/schema/users";
 import { isIsoDate } from "@juveco/shared/dates";
 import { neighborhoodOf } from "@juveco/shared/neighborhoods";
-import { fullName } from "@juveco/shared/people";
+import { fullName, upperCaseName } from "@juveco/shared/people";
 import {
   DOCUMENT_NUMBER_INVALID_MESSAGE,
   type IPersonMatchResource,
@@ -144,8 +144,9 @@ const matchesByNameAndBirthDate = async (
     .where(
       and(
         eq(userProfiles.birthDate, person.birthDate),
-        sql`lower(${users.firstName}) = ${person.firstName.toLowerCase()}`,
-        sql`lower(${users.paternalLastName}) = ${person.paternalLastName.toLowerCase()}`,
+        /* Se guardan en mayúscula: se compara igual. `lower()` de SQLite no toca tildes ni «ñ». */
+        eq(users.firstName, upperCaseName(person.firstName)),
+        eq(users.paternalLastName, upperCaseName(person.paternalLastName)),
       ),
     )
     .limit(MAX_MATCHES + 1);

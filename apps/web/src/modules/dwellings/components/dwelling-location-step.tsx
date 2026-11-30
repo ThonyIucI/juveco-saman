@@ -33,48 +33,41 @@ const geolocationPermissionOf = async (): Promise<PermissionState | null> => {
   }
 };
 
+/*
+  La explicación sale una sola vez por visita a la página: si eligió «Ahora no», volver al paso no
+  la repite. El botón sigue a mano para cuando quiera.
+*/
+let hasExplainedPermission = false;
+
 interface IDwellingLocationStepProps {
   position: ICoordinates | null;
   onChange: (position: ICoordinates | null) => void;
-  /**
-   * Al entrar al paso sin pin, pide la ubicación del celular de una vez (formulario público:
-   * la gente espera que el mapa ya muestre dónde está y solo mover el pin).
-   */
-  shouldLocateOnMount?: boolean;
+  /** El texto del botón del GPS: en el formulario público, «Ubicarme». */
+  locateLabel?: string;
 }
 
 /**
  * Paso «Ubicación»: mapa satelital (o de calles) con un pin que se mueve tocando o arrastrando.
  * Las coordenadas salen del pin; «Usar mi ubicación» lo lleva al GPS del celular.
+ *
+ * Al entrar sin pin ya se resuelve la ubicación (Thony, 2026-11-30: no tres clics para una
+ * función): con permiso dado, busca de una vez; sin decidir, abre la explicación y su botón
+ * dispara el aviso del navegador. El botón del paso busca directo, sin explicación de por medio.
  */
-export default function DwellingLocationStep({ position, onChange, shouldLocateOnMount = false }: IDwellingLocationStepProps) {
+export default function DwellingLocationStep({
+  position,
+  onChange,
+  locateLabel = "Usar mi ubicación",
+}: IDwellingLocationStepProps) {
   const CurrentPosition = useCurrentPosition();
   const [layer, setLayer] = useState<TMapLayer>("streets");
   const [flyTarget, setFlyTarget] = useState<IFlyTarget | null>(null);
   const [isAskOpen, setIsAskOpen] = useState(false);
 
-  /*
-    Si el permiso aún no se decidió, primero la explicación propia y recién al aceptarla el aviso
-    del navegador. Ya permitido (o bloqueado, que trae sus pasos para desbloquearlo), va directo.
-  */
-  const locateMe = async () => {
+  const locate = async () => {
     if (CurrentPosition.loading) {
       return;
     }
-    const state = await geolocationPermissionOf();
-    if (state === "granted" || state === "denied") {
-      await locate();
-      return;
-    }
-    setIsAskOpen(true);
-  };
-
-  const allowLocation = () => {
-    setIsAskOpen(false);
-    void locate();
-  };
-
-  const locate = async () => {
     const found = await CurrentPosition.handler();
     if (found) {
       onChange(found);
@@ -82,9 +75,27 @@ export default function DwellingLocationStep({ position, onChange, shouldLocateO
     }
   };
 
+  const allowLocation = () => {
+    setIsAskOpen(false);
+    void locate();
+  };
+
+  /* Bloqueado no se abre nada solo: el botón muestra los pasos para desbloquearlo. */
+  const resolveOnEnter = async () => {
+    const state = await geolocationPermissionOf();
+    if (state === "granted") {
+      await locate();
+      return;
+    }
+    if (state !== "denied" && !hasExplainedPermission) {
+      hasExplainedPermission = true;
+      setIsAskOpen(true);
+    }
+  };
+
   useEffect(() => {
-    if (shouldLocateOnMount && !position) {
-      void locateMe();
+    if (!position) {
+      void resolveOnEnter();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -92,9 +103,9 @@ export default function DwellingLocationStep({ position, onChange, shouldLocateO
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button type="button" variant="outline" onClick={locateMe}>
+        <Button type="button" variant="outline" onClick={locate}>
           <LocateFixed className={cn(CurrentPosition.loading && "animate-pulse motion-reduce:animate-none")} />
-          {CurrentPosition.loading ? "Buscando tu ubicación…" : shouldLocateOnMount ? "Ubicarme" : "Usar mi ubicación"}
+          {CurrentPosition.loading ? "Buscando tu ubicación…" : locateLabel}
         </Button>
 
         <MapLayerToggle value={layer} onChange={setLayer} />

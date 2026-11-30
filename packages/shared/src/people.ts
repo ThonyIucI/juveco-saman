@@ -14,14 +14,10 @@ export const MATERNAL_LAST_NAME_LENGTH_MESSAGE = "El apellido materno va hasta 6
 export const PERSON_NOTE_LENGTH_MESSAGE = "La nota va hasta 200 letras.";
 
 /**
- * Nombres y apellidos con la primera letra de cada palabra en mayúscula y el resto en minúscula
- * (Thony, 2026-11-29): «MARCOS garrido» → «Marcos Garrido». También tras un guion
- * («Pérez-Albela»).
+ * Nombres y apellidos todo en mayúscula, como en el DNI (Thony, 2026-11-30; antes iban con
+ * mayúscula inicial): «Marcos garrido» → «MARCOS GARRIDO», «Peña» → «PEÑA».
  */
-export const capitalizeName = (value: string): string =>
-  value
-    .toLocaleLowerCase("es")
-    .replace(/(^|[\s-])(\p{L})/gu, (_match, separator: string, letter: string) => separator + letter.toLocaleUpperCase("es"));
+export const upperCaseName = (value: string): string => value.toLocaleUpperCase("es");
 
 /** Cómo se llama una persona: nombres y los dos apellidos por separado. */
 export interface IPersonName {
@@ -46,4 +42,11 @@ export interface IPersonInput extends IPersonName {
 /** «Ana» + «Pérez» + «Ruiz» → «Ana Pérez Ruiz». Sin apellidos, solo los nombres. */
 export const fullName = (person: IPersonName): string =>
   [person.firstName, person.paternalLastName, person.maternalLastName].filter(Boolean).join(" ");
+
+/**
+ * Primer nombre y primer apellido: «Carlos Daniel» + «Escobar» + «Risco» → «Carlos Escobar». Sin
+ * apellido paterno, el materno. Para listas donde no entra el nombre completo.
+ */
+export const shortName = (person: IPersonName): string =>
+  [person.firstName.split(" ")[0], person.paternalLastName ?? person.maternalLastName].filter(Boolean).join(" ");
 

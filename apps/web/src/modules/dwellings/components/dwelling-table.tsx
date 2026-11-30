@@ -80,7 +80,8 @@ export default function DwellingTable({ dwellings, isLoading, buildActions, onOp
               ))}
         </TableBody>
       </Table>
-      {footer}
+      {/* El pie con el mismo aire que la tabla de usuarios: línea arriba y su padding. */}
+      {footer && <div className="border-t border-border/60 px-5 py-3">{footer}</div>}
     </div>
   );
 }

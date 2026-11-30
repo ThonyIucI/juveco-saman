@@ -442,7 +442,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
             <DwellingLocationStep
               position={dwelling.position}
               onChange={(position) => patchDwelling({ position })}
-              shouldLocateOnMount
+              locateLabel="Ubicarme"
             />
           </div>
         )}

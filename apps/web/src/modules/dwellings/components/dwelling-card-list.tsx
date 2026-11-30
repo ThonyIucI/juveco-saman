@@ -1,10 +1,11 @@
+import { Badge } from "@juveco/ui/components/badge";
 import { Skeleton } from "@juveco/ui/components/skeleton";
 import type { IDwellingResource } from "@juveco/shared/dwellings";
 
 import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import RowActions, { type IRowAction } from "@/common/components/row-actions";
 import { FADE_IN_CLASS } from "@/common/constants/motion";
-import { dwellingCountsLabel, headNamesLabel } from "@/modules/dwellings/utils/dwellings";
+import { familyCountLabel, headNamesLabel, memberCountLabel } from "@/modules/dwellings/utils/dwellings";
 
 import DwellingStatusBadge from "./dwelling-status-badge";
 
@@ -18,8 +19,9 @@ interface IDwellingCardListProps {
 }
 
 /**
- * Cards de las viviendas en celular: header gris con el código, los jefes y las acciones; en
- * el cuerpo, el barrio a la izquierda y el estado a la derecha. En escritorio va la tabla.
+ * Cards de las viviendas en celular (Thony, 2026-11-30): header gris con el código y su barrio
+ * al lado, debajo los jefes, y las acciones; en el cuerpo, las personas (y las familias en un
+ * badge si son más de una) a la izquierda y el estado a la derecha. En escritorio va la tabla.
  */
 export default function DwellingCardList({ dwellings, isLoading, buildActions, onOpen }: IDwellingCardListProps) {
   if (isLoading) {
@@ -28,11 +30,14 @@ export default function DwellingCardList({ dwellings, isLoading, buildActions, o
         {Array.from({ length: SKELETON_COUNT }, (_, index) => (
           <div key={index} className="overflow-hidden rounded-sm border border-border bg-card">
             <div className="space-y-2 border-b border-border bg-muted p-3">
-              <Skeleton className="h-6 w-48 rounded-md" />
-              <Skeleton className="h-4 w-28 rounded-md" />
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-6 w-20 rounded-md" />
+                <Skeleton className="h-5 w-24 rounded-full" />
+              </div>
+              <Skeleton className="h-5 w-48 rounded-md" />
             </div>
             <div className="flex justify-between gap-2 p-3">
-              <Skeleton className="h-6 w-28 rounded-md" />
+              <Skeleton className="h-5 w-24 rounded-md" />
               <Skeleton className="h-6 w-20 rounded-md" />
             </div>
           </div>
@@ -59,18 +64,24 @@ export default function DwellingCardList({ dwellings, isLoading, buildActions, o
           className="cursor-pointer overflow-hidden rounded-sm border border-border bg-card transition-colors outline-none hover:border-primary/40 focus-visible:ring-4 focus-visible:ring-ring/30"
         >
           <div className="flex items-start gap-2 border-b border-border bg-muted p-3">
-            <div className="min-w-0 flex-1">
-              <p className="line-clamp-2 font-heading text-lg font-semibold wrap-anywhere text-foreground">
-                <span className="font-mono text-primary tabular-nums">{dwelling.code}</span>{" "}
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-lg font-semibold text-primary tabular-nums">{dwelling.code}</span>
+                <NeighborhoodBadge neighborhood={dwelling.neighborhood} hasIcon={false} />
+              </div>
+              <p className="line-clamp-2 font-heading text-base font-semibold wrap-anywhere text-foreground">
                 {headNamesLabel(dwelling)}
               </p>
-              {dwelling.familyCount > 0 && <p className="text-sm text-muted-foreground">{dwellingCountsLabel(dwelling)}</p>}
             </div>
             <RowActions actions={buildActions(dwelling)} isBordered />
           </div>
 
           <div className="flex items-center justify-between gap-2 p-3">
-            <NeighborhoodBadge neighborhood={dwelling.neighborhood} hasIcon={false} />
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-muted-foreground">{memberCountLabel(dwelling.memberCount)}</span>
+              {/* Las familias solo se dicen cuando hay más de una. */}
+              {dwelling.familyCount > 1 && <Badge color="primary">{familyCountLabel(dwelling.familyCount)}</Badge>}
+            </div>
             <DwellingStatusBadge status={dwelling.status} />
           </div>
         </article>

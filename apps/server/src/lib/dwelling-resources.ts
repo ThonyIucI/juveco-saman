@@ -20,7 +20,7 @@ import {
   type IFamilyResource,
 } from "@juveco/shared/families";
 import { type INeighborhood, neighborhoodOf } from "@juveco/shared/neighborhoods";
-import { fullName } from "@juveco/shared/people";
+import { fullName, shortName } from "@juveco/shared/people";
 import { type EGender, EUserCondition } from "@juveco/shared/user-profiles";
 import { eq } from "drizzle-orm";
 
@@ -142,6 +142,7 @@ type TDwellingSummary = Pick<
   | "familyCount"
   | "memberCount"
   | "headNames"
+  | "headShortNames"
   | "memberNames"
   | "conditions"
   | "ageGroups"
@@ -177,16 +178,20 @@ const countAges = (rows: IMemberRow[], today: string): IDwellingAgeCounts =>
     return { ...counts, [key]: counts[key] + 1 };
   }, EMPTY_AGE_COUNTS);
 
+/* Los jefes de hogar por nombre completo: el mismo orden para el nombre largo y el corto. */
+const headsOf = (rows: IMemberRow[]): IMemberRow[] =>
+  rows
+    .filter((row) => row.relationship === EFamilyRelationship.HEAD)
+    .sort((first, second) => fullName(first.user).localeCompare(fullName(second.user), "es"));
+
 const summarize = (rows: IMemberRow[], conditions: Map<string, EUserCondition[]>, today: string): TDwellingSummary => ({
   familyName: familyNameOf(rows),
   pregnantCount: rows.filter((row) => conditions.get(row.user.id)?.includes(EUserCondition.PREGNANT)).length,
   ageCounts: countAges(rows, today),
   familyCount: new Set(rows.map((row) => row.family.id)).size,
   memberCount: rows.length,
-  headNames: rows
-    .filter((row) => row.relationship === EFamilyRelationship.HEAD)
-    .map((row) => fullName(row.user))
-    .sort((first, second) => first.localeCompare(second, "es")),
+  headNames: headsOf(rows).map((row) => fullName(row.user)),
+  headShortNames: headsOf(rows).map((row) => shortName(row.user)),
   memberNames: rows.map((row) => fullName(row.user)),
   conditions: unique(rows.flatMap((row) => conditions.get(row.user.id) ?? [])).sort(),
   ageGroups: unique(

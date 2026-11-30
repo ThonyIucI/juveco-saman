@@ -198,6 +198,8 @@ export interface IDwellingResource extends IDwellingInput {
   memberCount: number;
   /** Los nombres de los jefes de hogar, para reconocerla en la lista. */
   headNames: string[];
+  /** Los mismos jefes, en el mismo orden, con primer nombre y primer apellido («Carlos Escobar»). */
+  headShortNames: string[];
   /** Los nombres de todos sus integrantes: el buscador los encuentra. */
   memberNames: string[];
   /** Las condiciones que tiene alguno de sus integrantes (gestante, discapacidad…), sin repetir. */
