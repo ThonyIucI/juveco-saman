@@ -33,7 +33,7 @@ import { noteSchema } from "../lib/person-input";
 import { assertActivityOpen } from "../lib/project-guards";
 import { ok } from "../lib/response";
 import { validateJson } from "../lib/validator";
-import { requireAuth } from "../middleware/require-role";
+import { requireAdmin } from "../middleware/require-role";
 
 import {
   COLLECTOR_NOT_FOUND,
@@ -262,7 +262,7 @@ const findPayment = async (db: TDb, teamId: string, paymentId: string) => {
  * partes, nunca más de lo que falta, y un pago mal puesto se elimina y se registra de nuevo.
  */
 export const activityTeamRoutes = new Hono<TAppEnv>()
-  .get(ACTIVITY_TEAM_ROUTES.TEAMS, requireAuth, async (context) => {
+  .get(ACTIVITY_TEAM_ROUTES.TEAMS, requireAdmin, async (context) => {
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
     const rows = await selectTeams(db)
@@ -278,7 +278,7 @@ export const activityTeamRoutes = new Hono<TAppEnv>()
     );
   })
 
-  .post(ACTIVITY_TEAM_ROUTES.TEAMS, requireAuth, validateJson(teamSchema), async (context) => {
+  .post(ACTIVITY_TEAM_ROUTES.TEAMS, requireAdmin, validateJson(teamSchema), async (context) => {
     const body = context.req.valid("json");
     const db = createDb();
 
@@ -307,7 +307,7 @@ export const activityTeamRoutes = new Hono<TAppEnv>()
   })
 
   /* Se manda el equipo completo: los jugadores se reemplazan por la lista nueva. */
-  .patch(ACTIVITY_TEAM_ROUTES.TEAM, requireAuth, validateJson(teamSchema), async (context) => {
+  .patch(ACTIVITY_TEAM_ROUTES.TEAM, requireAdmin, validateJson(teamSchema), async (context) => {
     const body = context.req.valid("json");
     const activityId = context.req.param("id");
     const teamId = context.req.param("teamId");
@@ -335,7 +335,7 @@ export const activityTeamRoutes = new Hono<TAppEnv>()
     return ok(context, await findTeam(db, activityId, teamId));
   })
 
-  .delete(ACTIVITY_TEAM_ROUTES.TEAM, requireAuth, async (context) => {
+  .delete(ACTIVITY_TEAM_ROUTES.TEAM, requireAdmin, async (context) => {
     const activityId = context.req.param("id");
     const teamId = context.req.param("teamId");
     const db = createDb();
@@ -354,7 +354,7 @@ export const activityTeamRoutes = new Hono<TAppEnv>()
     return ok(context, { id: teamId });
   })
 
-  .get(ACTIVITY_TEAM_ROUTES.PAYMENTS, requireAuth, async (context) => {
+  .get(ACTIVITY_TEAM_ROUTES.PAYMENTS, requireAdmin, async (context) => {
     const db = createDb();
     const { team } = await findTeamRow(db, context.req.param("id"), context.req.param("teamId"));
     const rows = await selectPayments(db)
@@ -363,7 +363,7 @@ export const activityTeamRoutes = new Hono<TAppEnv>()
     return ok(context, rows.map(toPaymentResource));
   })
 
-  .post(ACTIVITY_TEAM_ROUTES.PAYMENTS, requireAuth, validateJson(createPaymentSchema), async (context) => {
+  .post(ACTIVITY_TEAM_ROUTES.PAYMENTS, requireAdmin, validateJson(createPaymentSchema), async (context) => {
     const body = context.req.valid("json");
     const activityId = context.req.param("id");
     const teamId = context.req.param("teamId");
@@ -395,7 +395,7 @@ export const activityTeamRoutes = new Hono<TAppEnv>()
     return ok(context, { payment: toPaymentResource(payment), item: team }, 201);
   })
 
-  .delete(ACTIVITY_TEAM_ROUTES.PAYMENT, requireAuth, async (context) => {
+  .delete(ACTIVITY_TEAM_ROUTES.PAYMENT, requireAdmin, async (context) => {
     const activityId = context.req.param("id");
     const teamId = context.req.param("teamId");
     const db = createDb();

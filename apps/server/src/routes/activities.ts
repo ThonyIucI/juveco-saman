@@ -39,7 +39,7 @@ import { noteSchema } from "../lib/person-input";
 import { assertActivityOpen } from "../lib/project-guards";
 import { ok } from "../lib/response";
 import { validateJson } from "../lib/validator";
-import { requireAuth } from "../middleware/require-role";
+import { requireAdmin } from "../middleware/require-role";
 
 export const ACTIVITY_ROUTES = {
   ACTIVITIES: "/activities",
@@ -292,24 +292,24 @@ export const assertIsAdmin = async (db: TDb, userId: string, message: string) =>
  * se frena: el front avisa.
  */
 export const activityRoutes = new Hono<TAppEnv>()
-  .get(ACTIVITY_ROUTES.ACTIVITIES, requireAuth, async (context) => {
+  .get(ACTIVITY_ROUTES.ACTIVITIES, requireAdmin, async (context) => {
     const rows = await createDb().select().from(activities).orderBy(desc(activities.eventDate));
     return ok(context, rows.map(toActivityResource));
   })
 
-  .get(ACTIVITY_ROUTES.ACTIVITY, requireAuth, async (context) => {
+  .get(ACTIVITY_ROUTES.ACTIVITY, requireAdmin, async (context) => {
     const row = await findActivity(createDb(), context.req.param("id"));
     return ok(context, toActivityResource(row));
   })
 
-  .get(ACTIVITY_ROUTES.ITEMS, requireAuth, async (context) => {
+  .get(ACTIVITY_ROUTES.ITEMS, requireAdmin, async (context) => {
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
     const rows = await selectItems(db).where(eq(activityItems.activityId, activity.id));
     return ok(context, rows.map(toItemResource));
   })
 
-  .post(ACTIVITY_ROUTES.ITEMS, requireAuth, validateJson(createItemSchema), async (context) => {
+  .post(ACTIVITY_ROUTES.ITEMS, requireAdmin, validateJson(createItemSchema), async (context) => {
     const body = context.req.valid("json");
     const db = createDb();
 
@@ -335,7 +335,7 @@ export const activityRoutes = new Hono<TAppEnv>()
     return ok(context, toItemResource(created), 201);
   })
 
-  .patch(ACTIVITY_ROUTES.ITEM, requireAuth, validateJson(updateItemSchema), async (context) => {
+  .patch(ACTIVITY_ROUTES.ITEM, requireAdmin, validateJson(updateItemSchema), async (context) => {
     const body = context.req.valid("json");
     const activityId = context.req.param("id");
     const itemId = context.req.param("itemId");
@@ -371,7 +371,7 @@ export const activityRoutes = new Hono<TAppEnv>()
     return ok(context, toItemResource(updated));
   })
 
-  .delete(ACTIVITY_ROUTES.ITEM, requireAuth, async (context) => {
+  .delete(ACTIVITY_ROUTES.ITEM, requireAdmin, async (context) => {
     const activityId = context.req.param("id");
     const itemId = context.req.param("itemId");
     const db = createDb();
@@ -394,7 +394,7 @@ export const activityRoutes = new Hono<TAppEnv>()
     otra con la serie nueva, mismo comprador, vendedor y precio, que se lleva sus pagos. Es
     gratis. Todo en un `batch`: D1 lo aplica entero o nada.
   */
-  .post(ACTIVITY_ROUTES.ITEM_CHANGE, requireAuth, validateJson(changeItemSchema), async (context) => {
+  .post(ACTIVITY_ROUTES.ITEM_CHANGE, requireAdmin, validateJson(changeItemSchema), async (context) => {
     const { serial } = context.req.valid("json");
     const activityId = context.req.param("id");
     const itemId = context.req.param("itemId");
@@ -430,7 +430,7 @@ export const activityRoutes = new Hono<TAppEnv>()
     return ok(context, { voided: toItemResource(voided), replacement: toItemResource(replacement) }, 201);
   })
 
-  .get(ACTIVITY_ROUTES.PAYMENTS, requireAuth, async (context) => {
+  .get(ACTIVITY_ROUTES.PAYMENTS, requireAdmin, async (context) => {
     const db = createDb();
     const { item } = await findItem(db, context.req.param("id"), context.req.param("itemId"));
     const rows = await selectPayments(db)
@@ -443,7 +443,7 @@ export const activityRoutes = new Hono<TAppEnv>()
     Cobra el administrador de la sesión, salvo que se elija otro (gestión de fondos, documento 1).
     Nunca más de lo que falta cobrar. Un pago mal puesto se elimina y se registra de nuevo.
   */
-  .post(ACTIVITY_ROUTES.PAYMENTS, requireAuth, validateJson(createPaymentSchema), async (context) => {
+  .post(ACTIVITY_ROUTES.PAYMENTS, requireAdmin, validateJson(createPaymentSchema), async (context) => {
     const body = context.req.valid("json");
     const activityId = context.req.param("id");
     const itemId = context.req.param("itemId");
@@ -476,7 +476,7 @@ export const activityRoutes = new Hono<TAppEnv>()
     return ok(context, { payment: toPaymentResource(payment), item: toItemResource(item) }, 201);
   })
 
-  .delete(ACTIVITY_ROUTES.PAYMENT, requireAuth, async (context) => {
+  .delete(ACTIVITY_ROUTES.PAYMENT, requireAdmin, async (context) => {
     const activityId = context.req.param("id");
     const itemId = context.req.param("itemId");
     const db = createDb();
@@ -490,7 +490,7 @@ export const activityRoutes = new Hono<TAppEnv>()
     return ok(context, { payment: toPaymentResource(payment), item: toItemResource(item) });
   })
 
-  .get(ACTIVITY_ROUTES.SUMMARY, requireAuth, async (context) => {
+  .get(ACTIVITY_ROUTES.SUMMARY, requireAdmin, async (context) => {
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
 

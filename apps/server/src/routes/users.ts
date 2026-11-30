@@ -156,8 +156,8 @@ const matchesByNameAndBirthDate = async (
 };
 
 /**
- * Usuarios: todas las personas de Juveco. Los administradores los registran y los editan;
- * solo el superadmin da acceso a la app (y así alguien pasa a ser administrador).
+ * Usuarios: todas las personas de Juveco. Administradores y brigadistas los registran, editan
+ * y eliminan; solo el superadmin da acceso a la app y elige el rol.
  */
 export const userRoutes = new Hono<TAppEnv>()
   .get(USER_ROUTES.USERS, requireAuth, async (context) => {
@@ -273,12 +273,13 @@ export const userRoutes = new Hono<TAppEnv>()
         db,
         auth: context.var.auth,
         person,
-        access: { role: EUserRole.ADMIN, email: access.email, password: access.password! },
+        access: { role: access.role ?? EUserRole.ADMIN, email: access.email, password: access.password! },
       });
       return ok(context, toUserResource(withAccess, access.email));
     }
-    await updateLogin({ db, auth: context.var.auth, personId: id, email: access.email, password: access.password });
-    return ok(context, toUserResource(person, access.email));
+    const { role } = access;
+    await updateLogin({ db, auth: context.var.auth, personId: id, email: access.email, password: access.password, role });
+    return ok(context, toUserResource(role ? { ...person, role } : person, access.email));
   })
 
   /* Quien entra a la app no se borra desde acá: primero habría que quitarle el acceso. */
@@ -288,7 +289,7 @@ export const userRoutes = new Hono<TAppEnv>()
 
     const current = await findUser(db, id);
     if (current.user.role !== EUserRole.USER) {
-      throw forbidden("No se puede eliminar a un administrador.");
+      throw forbidden("No se puede eliminar a quien entra a la app: primero quítale el acceso.");
     }
     /* Sin esto, la llave foránea de lo vendido responde un 500 sin explicación. */
     const boughtItem = await db
@@ -321,8 +322,8 @@ export const userRoutes = new Hono<TAppEnv>()
   })
 
   /**
-   * Da acceso a la app: crea su login (correo + contraseña) y lo pasa a ADMIN. Solo el
-   * superadmin, y solo a quien todavía no tiene acceso.
+   * Da acceso a la app: crea su login (correo + contraseña) con el rol elegido (administrador o
+   * brigadista). Solo el superadmin, y solo a quien todavía no tiene acceso.
    */
   .post(
     USER_ROUTES.USER_ACCESS,
@@ -330,7 +331,7 @@ export const userRoutes = new Hono<TAppEnv>()
     validateJson(grantAccessSchema),
     async (context) => {
       const id = context.req.param("id");
-      const { email, password } = context.req.valid("json");
+      const { role, email, password } = context.req.valid("json");
       const db = createDb();
 
       const current = await findUser(db, id);
@@ -343,7 +344,7 @@ export const userRoutes = new Hono<TAppEnv>()
         db,
         auth: context.var.auth,
         person: current.user,
-        access: { role: EUserRole.ADMIN, email, password },
+        access: { role, email, password },
       });
 
       return ok(context, toUserResource(updated, email));

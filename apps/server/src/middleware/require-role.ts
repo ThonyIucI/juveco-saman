@@ -1,4 +1,4 @@
-import { EUserRole, type TUserRole, canSignIn } from "@juveco/shared/roles";
+import { EUserRole, type TUserRole, canSignIn, isAdminRole } from "@juveco/shared/roles";
 import { createMiddleware } from "hono/factory";
 
 import type { TAppEnv } from "../lib/app-env";
@@ -29,5 +29,8 @@ const requireRoles = (isAllowed: (role: TUserRole) => boolean) =>
 /** Solo SUPERADMIN (Thony). */
 export const requireSuperadmin = requireRoles((role) => role === EUserRole.SUPERADMIN);
 
-/** Cualquiera que pueda entrar (ADMIN o SUPERADMIN). */
+/** Administrador o superadmin: proyectos, actividades y su plata. El brigadista no. */
+export const requireAdmin = requireRoles(isAdminRole);
+
+/** Cualquiera que pueda entrar (brigadista, administrador o superadmin): viviendas y usuarios. */
 export const requireAuth = requireRoles(() => true);

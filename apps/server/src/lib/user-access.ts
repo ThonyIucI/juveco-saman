@@ -3,7 +3,7 @@ import type { createDb } from "@juveco/db";
 import { authAccounts, authSessions, authUsers } from "@juveco/db/schema/auth";
 import { users } from "@juveco/db/schema/users";
 import { fullName } from "@juveco/shared/people";
-import { EUserRole } from "@juveco/shared/roles";
+import { ASSIGNABLE_ROLES, EUserRole, type TAssignableRole } from "@juveco/shared/roles";
 import { USER_MIN_PASSWORD_LENGTH } from "@juveco/shared/users";
 import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
@@ -21,9 +21,11 @@ const EMAIL_TAKEN_MESSAGE = "Ya hay alguien que entra con ese correo.";
 const emailSchema = z.email("Correo inválido.").transform((email) => email.toLowerCase());
 const passwordSchema = z.string().min(USER_MIN_PASSWORD_LENGTH, PASSWORD_LENGTH_MESSAGE);
 
+/* Administrador o brigadista: el superadmin no se asigna desde la app. */
+const assignableRoleSchema = z.enum(ASSIGNABLE_ROLES);
+
 export const grantAccessSchema = z.object({
-  /* Solo se puede dar ADMIN: el superadmin no se asigna desde la app. */
-  role: z.literal(EUserRole.ADMIN).default(EUserRole.ADMIN),
+  role: assignableRoleSchema.default(EUserRole.ADMIN),
   email: emailSchema,
   password: passwordSchema,
 });
@@ -32,10 +34,11 @@ export type TGrantAccess = z.infer<typeof grantAccessSchema>;
 
 /**
  * Acceso al editar: `null` lo quita; con correo lo da o lo cambia. La contraseña es
- * obligatoria solo al darlo; si ya tenía acceso y llega vacía, no se cambia.
+ * obligatoria solo al darlo; si ya tenía acceso y llega vacía, no se cambia. Sin rol, al darlo
+ * entra como administrador y al cambiarlo se queda con el que tenía.
  */
 export const editAccessSchema = z
-  .object({ email: emailSchema, password: passwordSchema.optional() })
+  .object({ email: emailSchema, password: passwordSchema.optional(), role: assignableRoleSchema.optional() })
   .nullable()
   .optional();
 
@@ -60,7 +63,7 @@ interface IGrantLoginParams {
   access: TGrantAccess;
 }
 
-/* Crea el login de la persona y la pasa a ADMIN; devuelve la persona ya actualizada. */
+/* Crea el login de la persona y le pone el rol elegido; devuelve la persona ya actualizada. */
 export const grantLogin = async ({ db, auth, person, access }: IGrantLoginParams): Promise<TUserRow> => {
   const { user: login } = await auth.api.signUpEmail({
     body: { name: fullName(person), email: access.email, password: access.password },
@@ -78,18 +81,23 @@ interface IUpdateLoginParams {
   personId: string;
   email: string;
   password?: string;
+  role?: TAssignableRole;
 }
 
 /**
- * Cambia el correo y/o la contraseña del login de la persona. Con contraseña nueva se
- * cierran sus sesiones abiertas: tiene que volver a entrar con la nueva.
+ * Cambia el correo, la contraseña y/o el rol del login de la persona. Con contraseña nueva se
+ * cierran sus sesiones abiertas: tiene que volver a entrar con la nueva. El rol nuevo vale
+ * desde su siguiente pedido: la sesión lee el rol de la persona cada vez.
  */
-export const updateLogin = async ({ db, auth, personId, email, password }: IUpdateLoginParams) => {
+export const updateLogin = async ({ db, auth, personId, email, password, role }: IUpdateLoginParams) => {
   const login = await db.select({ id: authUsers.id }).from(authUsers).where(eq(authUsers.userId, personId)).get();
   if (!login) {
     throw badRequest("Esa persona no tiene acceso.");
   }
   await db.update(authUsers).set({ email }).where(eq(authUsers.id, login.id));
+  if (role) {
+    await db.update(users).set({ role }).where(eq(users.id, personId));
+  }
   if (!password) {
     return;
   }

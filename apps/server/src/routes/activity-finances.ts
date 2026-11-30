@@ -37,7 +37,7 @@ import { noteSchema } from "../lib/person-input";
 import { assertActivityOpen } from "../lib/project-guards";
 import { ok } from "../lib/response";
 import { validateJson } from "../lib/validator";
-import { requireAuth } from "../middleware/require-role";
+import { requireAdmin } from "../middleware/require-role";
 
 import { type TDb, findActivity, priceSchema } from "./activities";
 
@@ -261,7 +261,7 @@ export const buildBalance = async (db: TDb, activityId: string): Promise<IActivi
  * agrega, edita y elimina, igual que las cartillas.
  */
 export const activityFinanceRoutes = new Hono<TAppEnv>()
-  .get(ACTIVITY_FINANCE_ROUTES.PRIZES, requireAuth, async (context) => {
+  .get(ACTIVITY_FINANCE_ROUTES.PRIZES, requireAdmin, async (context) => {
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
     const rows = await selectPrizes(db)
@@ -270,7 +270,7 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
     return ok(context, rows.map(toPrizeResource));
   })
 
-  .post(ACTIVITY_FINANCE_ROUTES.PRIZES, requireAuth, validateJson(prizeSchema), async (context) => {
+  .post(ACTIVITY_FINANCE_ROUTES.PRIZES, requireAdmin, validateJson(prizeSchema), async (context) => {
     const body = context.req.valid("json");
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
@@ -284,7 +284,7 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
   })
 
   /* Se manda el premio completo: así donado/comprado se valida siempre junto con lo suyo. */
-  .patch(ACTIVITY_FINANCE_ROUTES.PRIZE, requireAuth, validateJson(prizeSchema), async (context) => {
+  .patch(ACTIVITY_FINANCE_ROUTES.PRIZE, requireAdmin, validateJson(prizeSchema), async (context) => {
     const body = context.req.valid("json");
     const activityId = context.req.param("id");
     const prizeId = context.req.param("prizeId");
@@ -298,7 +298,7 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
     return ok(context, toPrizeResource(await findPrize(db, activityId, prizeId)));
   })
 
-  .delete(ACTIVITY_FINANCE_ROUTES.PRIZE, requireAuth, async (context) => {
+  .delete(ACTIVITY_FINANCE_ROUTES.PRIZE, requireAdmin, async (context) => {
     const activityId = context.req.param("id");
     const prizeId = context.req.param("prizeId");
     const db = createDb();
@@ -315,7 +315,7 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
     resto de sus datos. Cualquier cartilla de la actividad, aun anulada: ese día alguien
     podría cantar con la que perdió.
   */
-  .put(ACTIVITY_FINANCE_ROUTES.PRIZE_WINNER, requireAuth, validateJson(winnerSchema), async (context) => {
+  .put(ACTIVITY_FINANCE_ROUTES.PRIZE_WINNER, requireAdmin, validateJson(winnerSchema), async (context) => {
     const { itemId } = context.req.valid("json");
     const activityId = context.req.param("id");
     const prizeId = context.req.param("prizeId");
@@ -338,7 +338,7 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
     return ok(context, toPrizeResource(await findPrize(db, activityId, prizeId)));
   })
 
-  .get(ACTIVITY_FINANCE_ROUTES.EXPENSES, requireAuth, async (context) => {
+  .get(ACTIVITY_FINANCE_ROUTES.EXPENSES, requireAdmin, async (context) => {
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
     const rows = await db
@@ -349,7 +349,7 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
     return ok(context, rows.map(toMovementResource));
   })
 
-  .post(ACTIVITY_FINANCE_ROUTES.EXPENSES, requireAuth, validateJson(expenseSchema), async (context) => {
+  .post(ACTIVITY_FINANCE_ROUTES.EXPENSES, requireAdmin, validateJson(expenseSchema), async (context) => {
     const body = context.req.valid("json");
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
@@ -367,7 +367,7 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
     return ok(context, toMovementResource(await findExpense(db, activity.id, id)), 201);
   })
 
-  .patch(ACTIVITY_FINANCE_ROUTES.EXPENSE, requireAuth, validateJson(expenseSchema), async (context) => {
+  .patch(ACTIVITY_FINANCE_ROUTES.EXPENSE, requireAdmin, validateJson(expenseSchema), async (context) => {
     const body = context.req.valid("json");
     const activityId = context.req.param("id");
     const expenseId = context.req.param("expenseId");
@@ -383,7 +383,7 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
     return ok(context, toMovementResource(await findExpense(db, activityId, expenseId)));
   })
 
-  .delete(ACTIVITY_FINANCE_ROUTES.EXPENSE, requireAuth, async (context) => {
+  .delete(ACTIVITY_FINANCE_ROUTES.EXPENSE, requireAdmin, async (context) => {
     const activityId = context.req.param("id");
     const expenseId = context.req.param("expenseId");
     const db = createDb();
@@ -395,7 +395,7 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
     return ok(context, { id: expenseId });
   })
 
-  .get(ACTIVITY_FINANCE_ROUTES.BALANCE, requireAuth, async (context) => {
+  .get(ACTIVITY_FINANCE_ROUTES.BALANCE, requireAdmin, async (context) => {
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
     return ok(context, await buildBalance(db, activity.id));

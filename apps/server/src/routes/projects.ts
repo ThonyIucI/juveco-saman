@@ -29,7 +29,7 @@ import { conflict, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
 import { ok } from "../lib/response";
 import { validateJson } from "../lib/validator";
-import { requireAuth, requireSuperadmin } from "../middleware/require-role";
+import { requireAdmin, requireSuperadmin } from "../middleware/require-role";
 
 import { type TDb, priceSchema, toActivityResource } from "./activities";
 import { buildBalance } from "./activity-finances";
@@ -148,7 +148,7 @@ const sumBalances = (balances: IActivityBalance[]): IProjectProgress => {
  * solo el superadmin reabre uno cerrado. Un proyecto cerrado no se edita.
  */
 export const projectRoutes = new Hono<TAppEnv>()
-  .get(PROJECT_ROUTES.PROJECTS, requireAuth, async (context) => {
+  .get(PROJECT_ROUTES.PROJECTS, requireAdmin, async (context) => {
     const db = createDb();
     const [rows, counts] = await Promise.all([
       db.select().from(projects).orderBy(desc(projects.startDate)),
@@ -160,7 +160,7 @@ export const projectRoutes = new Hono<TAppEnv>()
     );
   })
 
-  .get(PROJECT_ROUTES.PROJECT, requireAuth, async (context) => {
+  .get(PROJECT_ROUTES.PROJECT, requireAdmin, async (context) => {
     const db = createDb();
     const { project, activityCount } = await findProject(db, context.req.param("id"));
     const projectActivities = await db
@@ -181,7 +181,7 @@ export const projectRoutes = new Hono<TAppEnv>()
     return ok(context, detail);
   })
 
-  .post(PROJECT_ROUTES.PROJECTS, requireAuth, validateJson(projectSchema), async (context) => {
+  .post(PROJECT_ROUTES.PROJECTS, requireAdmin, validateJson(projectSchema), async (context) => {
     const body = context.req.valid("json");
     const db = createDb();
 
@@ -192,7 +192,7 @@ export const projectRoutes = new Hono<TAppEnv>()
     return ok(context, toProjectResource(project, activityCount), 201);
   })
 
-  .patch(PROJECT_ROUTES.PROJECT, requireAuth, validateJson(projectSchema), async (context) => {
+  .patch(PROJECT_ROUTES.PROJECT, requireAdmin, validateJson(projectSchema), async (context) => {
     const body = context.req.valid("json");
     const db = createDb();
 
@@ -206,7 +206,7 @@ export const projectRoutes = new Hono<TAppEnv>()
     return ok(context, toProjectResource(project, activityCount));
   })
 
-  .post(PROJECT_ROUTES.CLOSE, requireAuth, async (context) => {
+  .post(PROJECT_ROUTES.CLOSE, requireAdmin, async (context) => {
     const db = createDb();
     const current = await findProject(db, context.req.param("id"));
     if (current.project.closedAt) {

@@ -51,8 +51,12 @@ export const Route = createFileRoute("/_app/usuarios")({
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
 /* Los que tienen rol van arriba para no buscarlos con scroll (Thony, 2026-11-09); luego por nombre. */
-const ROLE_ORDER: Record<string, number> = { [EUserRole.SUPERADMIN]: 0, [EUserRole.ADMIN]: 1 };
-const LAST_ROLE_RANK = 2;
+const ROLE_ORDER: Record<string, number> = {
+  [EUserRole.SUPERADMIN]: 0,
+  [EUserRole.ADMIN]: 1,
+  [EUserRole.BRIGADIST]: 2,
+};
+const LAST_ROLE_RANK = 3;
 
 const compareByRoleThenName = (first: IUserResource, second: IUserResource): number =>
   (ROLE_ORDER[first.role] ?? LAST_ROLE_RANK) - (ROLE_ORDER[second.role] ?? LAST_ROLE_RANK) ||
@@ -62,8 +66,8 @@ const pluralize = (count: number, singular: string, plural: string) =>
   `${count} ${count === 1 ? singular : plural}`;
 
 /**
- * Usuarios: todas las personas de Juveco. Los administradores las registran y editan; solo el
- * superadmin da acceso a la app. A quien entra a la app no se le elimina desde acá.
+ * Usuarios: todas las personas de Juveco. Administradores y brigadistas las registran y editan;
+ * solo el superadmin da acceso a la app. A quien entra a la app no se le elimina desde acá.
  */
 function UsersPage() {
   const { user: me } = Route.useRouteContext();

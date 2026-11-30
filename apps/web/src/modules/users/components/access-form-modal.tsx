@@ -1,18 +1,26 @@
+import { Label } from "@juveco/ui/components/label";
 import { fullName } from "@juveco/shared/people";
+import { ASSIGNABLE_ROLES, EUserRole, isAssignableRole, userRoleLabels } from "@juveco/shared/roles";
 import { USER_MIN_PASSWORD_LENGTH, type IUserResource } from "@juveco/shared/users";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useEffect } from "react";
 import z from "zod";
 
+import FieldError from "@/common/components/field-error";
 import FormSubmitButtons from "@/common/components/form-submit-buttons";
 import Modal from "@/common/components/modal";
+import Select, { type IOption } from "@/common/components/select";
 import TextField from "@/common/components/text-field";
 import { useGrantAccess } from "@/modules/users/hooks/use-grant-access";
 
 const FORM_ID = "access-form";
-const DEFAULTS = { email: "", password: "" };
+const DEFAULTS = { role: EUserRole.ADMIN as string, email: "", password: "" };
+
+/* Administrador o brigadista; el superadmin es solo Thony. */
+const ROLE_OPTIONS: IOption[] = ASSIGNABLE_ROLES.map((role) => ({ value: role, label: userRoleLabels[role] }));
 
 const formSchema = z.object({
+  role: z.string().refine(isAssignableRole, "Elige el rol"),
   email: z.email("Correo inválido"),
   password: z.string().min(USER_MIN_PASSWORD_LENGTH, "La contraseña debe tener al menos 8 caracteres"),
 });
@@ -25,8 +33,8 @@ interface IAccessFormModalProps {
 }
 
 /**
- * Dar acceso a la app (solo el superadmin): el correo y la contraseña con los que entrará.
- * La contraseña se ve en claro a propósito: la elige el superadmin y se la pasa.
+ * Dar acceso a la app (solo el superadmin): el rol, y el correo y la contraseña con los que
+ * entrará. La contraseña se ve en claro a propósito: la elige el superadmin y se la pasa.
  */
 export default function AccessFormModal({ user, onSaved, onClose }: IAccessFormModalProps) {
   const GrantAccess = useGrantAccess();
@@ -35,10 +43,11 @@ export default function AccessFormModal({ user, onSaved, onClose }: IAccessFormM
     defaultValues: DEFAULTS,
     validators: { onSubmit: formSchema },
     onSubmit: async ({ value }) => {
-      if (!user) {
+      if (!user || !isAssignableRole(value.role)) {
         return;
       }
       const saved = await GrantAccess.handler(user.id, {
+        role: value.role,
         email: value.email.trim().toLowerCase(),
         password: value.password,
       });
@@ -63,7 +72,7 @@ export default function AccessFormModal({ user, onSaved, onClose }: IAccessFormM
       isDirty={isDirty}
       open={user !== null}
       title="Dar acceso"
-      description={user ? `${fullName(user)} entrará como administrador. Pásale estos datos.` : undefined}
+      description={user ? `${fullName(user)} entrará con estos datos. Pásaselos.` : undefined}
       onClose={onClose}
       footer={
         <form.Subscribe selector={(state) => state.isSubmitting}>
@@ -85,6 +94,24 @@ export default function AccessFormModal({ user, onSaved, onClose }: IAccessFormM
         }}
         className="space-y-4"
       >
+        <form.Field name="role">
+          {(field) => (
+            <div className="space-y-2">
+              <Label htmlFor={field.name}>Rol</Label>
+              <Select
+                inputId={field.name}
+                options={ROLE_OPTIONS}
+                placeholder="Elige el rol"
+                isSearchable={false}
+                isInvalid={field.state.meta.errors.length > 0}
+                value={ROLE_OPTIONS.find((option) => option.value === field.state.value) ?? null}
+                onBlur={field.handleBlur}
+                onChange={(option) => field.handleChange(option?.value ?? "")}
+              />
+              <FieldError errors={field.state.meta.errors} />
+            </div>
+          )}
+        </form.Field>
         <form.Field name="email">
           {(field) => (
             <TextField

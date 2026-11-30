@@ -1,14 +1,15 @@
 import type { IPersonInput } from "@juveco/shared/people";
 import type { IDocumentLookupResource, IPersonMatchResource, IUserProfileInput } from "@juveco/shared/user-profiles";
-import type { EUserRole } from "@juveco/shared/roles";
+import type { TAssignableRole } from "@juveco/shared/roles";
 import type { IUserDetailResource, IUserResource } from "@juveco/shared/users";
 
 import { apiRequest } from "@/lib/api";
 
-/** Acceso al editar: con contraseña vacía (si ya tenía acceso) no se cambia. */
+/** Acceso al editar: con contraseña vacía (si ya tenía acceso) no se cambia; sin rol, tampoco. */
 export interface IEditAccessPayload {
   email: string;
   password?: string;
+  role?: TAssignableRole;
 }
 
 /** `access` solo el superadmin: `null` quita el acceso; sin `access`, no se toca. */
@@ -19,8 +20,8 @@ export type TUpdateUserPayload = Partial<IPersonInput> & {
 };
 
 export interface IGrantAccessPayload {
-  /** Hoy solo ADMIN; si no se manda, el server usa ADMIN. */
-  role?: EUserRole.ADMIN;
+  /** Administrador o brigadista; si no se manda, el server usa administrador. */
+  role?: TAssignableRole;
   email: string;
   password: string;
 }
@@ -65,6 +66,6 @@ export const updateUserRequest = (id: string, payload: TUpdateUserPayload) =>
 export const deleteUserRequest = (id: string) =>
   apiRequest<{ id: string }>(`/users/${id}`, { method: "DELETE" });
 
-/** Solo SUPERADMIN: le crea su login y lo pasa a administrador. */
+/** Solo SUPERADMIN: le crea su login con el rol elegido. */
 export const grantAccessRequest = (id: string, payload: IGrantAccessPayload) =>
   apiRequest<IUserResource>(`/users/${id}/access`, { method: "POST", body: payload });

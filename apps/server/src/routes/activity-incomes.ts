@@ -16,7 +16,7 @@ import { noteSchema } from "../lib/person-input";
 import { assertActivityOpen } from "../lib/project-guards";
 import { ok } from "../lib/response";
 import { validateJson } from "../lib/validator";
-import { requireAuth } from "../middleware/require-role";
+import { requireAdmin } from "../middleware/require-role";
 
 import { type TDb, findActivity, priceSchema } from "./activities";
 import { requiredText, toMovementResource } from "./activity-finances";
@@ -52,7 +52,7 @@ const findIncome = async (db: TDb, activityId: string, incomeId: string) => {
  * administrador los agrega, edita y elimina mientras el proyecto esté abierto.
  */
 export const activityIncomeRoutes = new Hono<TAppEnv>()
-  .get(ACTIVITY_INCOME_ROUTES.INCOMES, requireAuth, async (context) => {
+  .get(ACTIVITY_INCOME_ROUTES.INCOMES, requireAdmin, async (context) => {
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
     const rows = await db
@@ -63,7 +63,7 @@ export const activityIncomeRoutes = new Hono<TAppEnv>()
     return ok(context, rows.map(toMovementResource));
   })
 
-  .post(ACTIVITY_INCOME_ROUTES.INCOMES, requireAuth, validateJson(incomeSchema), async (context) => {
+  .post(ACTIVITY_INCOME_ROUTES.INCOMES, requireAdmin, validateJson(incomeSchema), async (context) => {
     const body = context.req.valid("json");
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
@@ -81,7 +81,7 @@ export const activityIncomeRoutes = new Hono<TAppEnv>()
     return ok(context, toMovementResource(await findIncome(db, activity.id, id)), 201);
   })
 
-  .patch(ACTIVITY_INCOME_ROUTES.INCOME, requireAuth, validateJson(incomeSchema), async (context) => {
+  .patch(ACTIVITY_INCOME_ROUTES.INCOME, requireAdmin, validateJson(incomeSchema), async (context) => {
     const body = context.req.valid("json");
     const activityId = context.req.param("id");
     const incomeId = context.req.param("incomeId");
@@ -97,7 +97,7 @@ export const activityIncomeRoutes = new Hono<TAppEnv>()
     return ok(context, toMovementResource(await findIncome(db, activityId, incomeId)));
   })
 
-  .delete(ACTIVITY_INCOME_ROUTES.INCOME, requireAuth, async (context) => {
+  .delete(ACTIVITY_INCOME_ROUTES.INCOME, requireAdmin, async (context) => {
     const activityId = context.req.param("id");
     const incomeId = context.req.param("incomeId");
     const db = createDb();

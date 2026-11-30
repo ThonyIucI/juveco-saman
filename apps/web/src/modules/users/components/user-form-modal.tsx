@@ -3,7 +3,7 @@ import { Label } from "@juveco/ui/components/label";
 import { Switch } from "@juveco/ui/components/switch";
 import { Textarea } from "@juveco/ui/components/textarea";
 import { USER_MIN_PASSWORD_LENGTH, type IUserResource } from "@juveco/shared/users";
-import { EUserRole, userRoleLabels } from "@juveco/shared/roles";
+import { ASSIGNABLE_ROLES, EUserRole, isAssignableRole, userRoleLabels } from "@juveco/shared/roles";
 import { NEIGHBORHOODS } from "@juveco/shared/neighborhoods";
 import { PERSON_NOTE_MAX_LENGTH, fullName } from "@juveco/shared/people";
 import { useForm, useStore } from "@tanstack/react-form";
@@ -56,8 +56,7 @@ const FORM_ID = "user-form";
 /* Subtítulo pequeño de cada sección del formulario (Principal, Contacto, Prioridad). */
 const SECTION_TITLE_CLASS = "text-sm font-semibold text-foreground";
 
-/* Hoy el único rol que se puede dar al crear es administrador; el superadmin es solo Thony. */
-const ASSIGNABLE_ROLES = [EUserRole.ADMIN] as const;
+/* Administrador o brigadista; el superadmin es solo Thony. */
 const ROLE_OPTIONS: IOption[] = ASSIGNABLE_ROLES.map((role) => ({ value: role, label: userRoleLabels[role] }));
 
 const ACCESS_DEFAULTS = { hasAccess: false, role: EUserRole.ADMIN as string, email: "", password: "" };
@@ -73,7 +72,7 @@ const buildFormSchema = (hasLogin: boolean) =>
       if (!value.hasAccess) {
         return;
       }
-      if (!ROLE_OPTIONS.some((option) => option.value === value.role)) {
+      if (!isAssignableRole(value.role)) {
         context.addIssue({ code: "custom", path: ["role"], message: "Elige el rol" });
       }
       if (!z.email().safeParse(value.email.trim()).success) {
@@ -91,13 +90,13 @@ const buildFormSchema = (hasLogin: boolean) =>
 
 type TAccessValues = typeof ACCESS_DEFAULTS;
 
-/* Al editar, el switch arranca como está: encendido si ya entra, con su correo. */
+/* Al editar, el switch arranca como está: encendido si ya entra, con su correo y su rol. */
 const buildAccessDefaults = (user?: IUserResource): TAccessValues =>
-  user?.email ? { ...ACCESS_DEFAULTS, hasAccess: true, email: user.email } : ACCESS_DEFAULTS;
+  user?.email ? { ...ACCESS_DEFAULTS, hasAccess: true, email: user.email, role: user.role } : ACCESS_DEFAULTS;
 
 /*
   Qué mandar de acceso al editar: nada si no cambió, `null` si se apagó el switch de alguien
-  que entraba, o el correo (y la contraseña si se escribió).
+  que entraba, o el correo con el rol (y la contraseña si se escribió).
 */
 const toEditAccess = (value: TAccessValues, user: IUserResource): IEditAccessPayload | null | undefined => {
   const hasLogin = Boolean(user.email);
@@ -106,10 +105,11 @@ const toEditAccess = (value: TAccessValues, user: IUserResource): IEditAccessPay
   }
   const email = value.email.trim().toLowerCase();
   const password = value.password || undefined;
-  if (hasLogin && email === user.email && !password) {
+  const role = isAssignableRole(value.role) ? value.role : undefined;
+  if (hasLogin && email === user.email && !password && role === user.role) {
     return undefined;
   }
-  return { email, password };
+  return { email, password, role };
 };
 
 const WHATSAPP_LABELS: Record<TWhatsAppMode, string> = {
@@ -206,8 +206,8 @@ export default function UserFormModal({
       const shouldSendDetails = isEdit ? areDetailsLoaded : hasDetailsData(value);
       const details = shouldSendDetails ? toDetailsPayload(value) : undefined;
       const access: IGrantAccessPayload | undefined =
-        canShowAccess && value.hasAccess
-          ? { role: EUserRole.ADMIN, email: value.email.trim().toLowerCase(), password: value.password }
+        canShowAccess && value.hasAccess && isAssignableRole(value.role)
+          ? { role: value.role, email: value.email.trim().toLowerCase(), password: value.password }
           : undefined;
       const saved = user
         ? await UpdateUser.handler(user.id, {
