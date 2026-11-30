@@ -18,6 +18,9 @@ const membersPath = (dwellingId: string) => `${dwellingPath(dwellingId)}/members
 export const listDwellingsRequest = (signal?: AbortSignal) =>
   apiRequest<IDwellingResource[]>(DWELLINGS_PATH, { signal });
 
+/** El padrón completo para el Excel: todas las viviendas con sus familias e integrantes. */
+export const exportDwellingsRequest = () => apiRequest<IDwellingDetailResource[]>(`${DWELLINGS_PATH}/export`);
+
 /** Una vivienda con sus familias e integrantes. */
 export const getDwellingRequest = (dwellingId: string, signal?: AbortSignal) =>
   apiRequest<IDwellingDetailResource>(dwellingPath(dwellingId), { signal });

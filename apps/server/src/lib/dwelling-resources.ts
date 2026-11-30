@@ -236,17 +236,15 @@ export const listDwellings = async (db: TDb): Promise<IDwellingResource[]> => {
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt));
 };
 
-/** Una vivienda con sus familias; cada familia con el jefe primero. */
-export const findDwellingDetail = async (db: TDb, id: string): Promise<IDwellingDetailResource> => {
-  const row = await findDwellingRow(db, id);
-  const [familyRows, memberRows, conditions] = await Promise.all([
-    db.select().from(families).where(eq(families.dwellingId, id)).orderBy(families.createdAt),
-    selectMemberRows(db, id),
-    loadConditions(db, id),
-  ]);
-  const today = todayInLima();
+/* Arma el detalle con lo ya leído: `familyRows` en orden de creación y los integrantes de esta vivienda. */
+const toDwellingDetail = (
+  row: TDwellingRow,
+  familyRows: TFamilyRow[],
+  memberRows: IMemberRow[],
+  conditions: Map<string, EUserCondition[]>,
+  today: string,
+): IDwellingDetailResource => {
   const membersByFamily = groupBy(memberRows, (member) => member.family.id);
-
   const familyResources: IFamilyResource[] = familyRows.map((family) => ({
     id: family.id,
     dwellingId: family.dwellingId,
@@ -255,6 +253,37 @@ export const findDwellingDetail = async (db: TDb, id: string): Promise<IDwelling
       .sort(compareMembers)
       .map((member) => toMemberResource(member, conditions, today)),
   }));
-
   return { ...toDwellingResource(row, summarize(memberRows, conditions, today)), families: familyResources };
+};
+
+/** Una vivienda con sus familias; cada familia con el jefe primero. */
+export const findDwellingDetail = async (db: TDb, id: string): Promise<IDwellingDetailResource> => {
+  const row = await findDwellingRow(db, id);
+  const [familyRows, memberRows, conditions] = await Promise.all([
+    db.select().from(families).where(eq(families.dwellingId, id)).orderBy(families.createdAt),
+    selectMemberRows(db, id),
+    loadConditions(db, id),
+  ]);
+  return toDwellingDetail(row, familyRows, memberRows, conditions, todayInLima());
+};
+
+/**
+ * El padrón completo para el Excel: todas las viviendas con sus familias e integrantes, por
+ * código. Cuatro lecturas en total, no una por vivienda.
+ */
+export const listDwellingsForExport = async (db: TDb): Promise<IDwellingDetailResource[]> => {
+  const [rows, familyRows, memberRows, conditions] = await Promise.all([
+    db.select().from(dwellings),
+    db.select().from(families).orderBy(families.createdAt),
+    selectMemberRows(db),
+    loadConditions(db),
+  ]);
+  const today = todayInLima();
+  const familiesByDwelling = groupBy(familyRows, (family) => family.dwellingId);
+  const membersByDwelling = groupBy(memberRows, (member) => member.dwellingId);
+  return rows
+    .map((row) =>
+      toDwellingDetail(row, familiesByDwelling.get(row.id) ?? [], membersByDwelling.get(row.id) ?? [], conditions, today),
+    )
+    .sort((first, second) => first.code.localeCompare(second.code, "es"));
 };

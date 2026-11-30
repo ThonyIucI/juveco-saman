@@ -308,6 +308,7 @@ El registro va **por pasos que guardan**, como proponía Claude: vivienda, luego
   - después nombres, apellidos, DNI como texto, nacimiento, edad, género, parentesco y condiciones;
   - al final, estado de la vivienda, observación y motivos de prioridad.
 - Para poder filtrar en el mismo Excel, cada fila repite el código de vivienda y el jefe de la familia en columnas auxiliares sin combinar (tomado de Codex).
+- **Al construirlo (Thony, 2026-11-29):** formato de los reportes de id-backend (`IdReportStyles`: márgenes, título, tablita, cabeceras de grupo y de columna, Calibri, bordes finos, sin cuadrícula). Los datos de la vivienda y de la familia van combinados y centrados en vertical, sin columnas auxiliares. Archivo «Padrón de viviendas Gdo. dd.mm.aaaa.xlsx». Cada dato en su propia columna: edad aparte de la fecha de nacimiento, latitud aparte de la longitud, una columna por condición («Sí»). Sin dato: «-». Sin fotos ni enlace al mapa: en el Excel no sirven. Las viviendas se separan con una línea y el jefe(a) va en negrita con fondo. El resumen suma menores de 5, adultos mayores, gestantes y viviendas sin ubicación.
 
 **Cómo lo prueba Thony.**
 1. Exporta con un filtro activo.

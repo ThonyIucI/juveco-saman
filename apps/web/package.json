@@ -24,6 +24,7 @@
     "country-flag-icons": "^1.6.20",
     "dayjs": "catalog:",
     "dotenv": "catalog:",
+    "exceljs": "^4.4.0",
     "leaflet": "^1.9.4",
     "libphonenumber-js": "^1.13.15",
     "lucide-react": "catalog:",

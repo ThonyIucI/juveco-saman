@@ -5,13 +5,25 @@ import { cn } from "@juveco/ui/lib/utils";
 import { ECensusSubmissionStatus } from "@juveco/shared/census-submissions";
 import type { IDwellingDetailResource, IDwellingResource } from "@juveco/shared/dwellings";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { House, Inbox, List, Map as MapIcon, Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import {
+  House,
+  Inbox,
+  List,
+  Loader2,
+  Map as MapIcon,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { type ChangeEvent, useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
 import EmptyState from "@/common/components/empty-state";
 import FilterButton from "@/common/components/filter-button";
 import FloatingActionButton from "@/common/components/floating-action-button";
+import DownloadIcon from "@/common/components/icons/download-icon";
 import ListPagination, { ResultsCounter } from "@/common/components/list-pagination";
 import Loadable from "@/common/components/loadable";
 import PageBox from "@/common/components/page-box";
@@ -35,6 +47,7 @@ import DwellingMapView, { DWELLING_MAP_HEIGHT_CLASS } from "@/modules/dwellings/
 import DwellingTable from "@/modules/dwellings/components/dwelling-table";
 import { useListCensusSubmissions } from "@/modules/census/hooks/use-census-submissions";
 import { useDeleteDwelling } from "@/modules/dwellings/hooks/use-delete-dwelling";
+import { useExportDwellings } from "@/modules/dwellings/hooks/use-export-dwellings";
 import { useListDwellings } from "@/modules/dwellings/hooks/use-list-dwellings";
 import {
   EMPTY_DWELLING_FILTERS,
@@ -71,6 +84,7 @@ function DwellingsPage() {
   const ListDwellings = useListDwellings();
   const DeleteDwelling = useDeleteDwelling();
   const ListSubmissions = useListCensusSubmissions();
+  const ExportDwellings = useExportDwellings();
   const showForm = useBoolean();
   const [editTarget, setEditTarget] = useState<IDwellingResource | undefined>();
   const [deleteTarget, setDeleteTarget] = useState<IDwellingResource | null>(null);
@@ -137,6 +151,23 @@ function DwellingsPage() {
       onChange={(next) => setViewState({ view: next })}
       isLabelShown
     />
+  );
+
+  /* Todo el padrón, con o sin filtros: se filtra dentro del Excel (Thony, 2026-11-29). */
+  const renderExportButton = (size: "md" | "lg") => (
+    <IconButton
+      label={ExportDwellings.loading ? "Preparando el Excel…" : "Descargar padrón en Excel"}
+      size={size}
+      isBordered
+      disabled={ExportDwellings.loading}
+      onClick={() => void ExportDwellings.handler()}
+    >
+      {ExportDwellings.loading ? (
+        <Loader2 className="animate-spin motion-reduce:animate-none" />
+      ) : (
+        <DownloadIcon />
+      )}
+    </IconButton>
   );
 
   const reloadButton = (
@@ -215,6 +246,8 @@ function DwellingsPage() {
           isLoadingSubtitle={isLoading}
           action={
             <div className="flex items-center gap-2">
+              {/* En celular no entra en el encabezado: va en la barra del buscador. */}
+              {dwellings.length > 0 && <div className="hidden md:block">{renderExportButton("lg")}</div>}
               {/* Las solicitudes del formulario público, con cuántas faltan revisar. */}
               <Link
                 to="/viviendas/solicitudes"
@@ -280,6 +313,7 @@ function DwellingsPage() {
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">{searchInput}</div>
                 <FilterButton isCompact activeCount={activeFilterCount} onClick={showFilters.on} />
+                {renderExportButton("md")}
               </div>
             </StickyToolbar>
           )}

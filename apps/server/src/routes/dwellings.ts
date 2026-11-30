@@ -20,7 +20,13 @@ import {
   updateDwellingSchema,
   updateMemberSchema,
 } from "../lib/dwelling-input";
-import { dwellingCodeOf, findDwellingDetail, findDwellingRow, listDwellings } from "../lib/dwelling-resources";
+import {
+  dwellingCodeOf,
+  findDwellingDetail,
+  findDwellingRow,
+  listDwellings,
+  listDwellingsForExport,
+} from "../lib/dwelling-resources";
 import type { TAppEnv } from "../lib/app-env";
 import {
   addDwellingPhotos,
@@ -38,9 +44,10 @@ import { requireAuth } from "../middleware/require-role";
 
 export const DWELLING_ROUTES = {
   DWELLINGS: "/dwellings",
-  /* Antes de `DWELLING`: «next-code» y «meter-matches» no son ids. */
+  /* Antes de `DWELLING`: «next-code», «meter-matches» y «export» no son ids. */
   NEXT_CODE: "/dwellings/next-code",
   METER_MATCHES: "/dwellings/meter-matches",
+  EXPORT: "/dwellings/export",
   DWELLING: "/dwellings/:id",
   FAMILY: "/dwellings/:id/families/:familyId",
   MEMBERS: "/dwellings/:id/members",
@@ -119,6 +126,9 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     const matches: IMeterMatchResource[] = rows.map((row) => ({ id: row.id, code: dwellingCodeOf(row) }));
     return ok(context, matches);
   })
+
+  /* El padrón completo para el Excel (se arma en el navegador). */
+  .get(DWELLING_ROUTES.EXPORT, requireAuth, async (context) => ok(context, await listDwellingsForExport(createDb())))
 
   .get(DWELLING_ROUTES.DWELLING, requireAuth, async (context) =>
     ok(context, await findDwellingDetail(createDb(), context.req.param("id"))),
