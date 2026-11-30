@@ -155,6 +155,20 @@
       "when": 1795962796992,
       "tag": "0021_confused_wallop",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1796055557546,
+      "tag": "0022_familiar_sabretooth",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1796055558115,
+      "tag": "0023_upper_case_person_names",
+      "breakpoints": true
     }
   ]
 }
