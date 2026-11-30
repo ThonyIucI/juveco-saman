@@ -1,7 +1,7 @@
 import { type ICensusSubmissionResource, ECensusSubmissionStatus } from "@juveco/shared/census-submissions";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Inbox } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import EmptyState from "@/common/components/empty-state";
 import ListPagination, { ResultsCounter } from "@/common/components/list-pagination";
@@ -9,6 +9,7 @@ import Loadable from "@/common/components/loadable";
 import PageBox from "@/common/components/page-box";
 import PageContainer from "@/common/components/page-container";
 import PageHeader from "@/common/components/page-header";
+import PlaceFilterSelects from "@/common/components/place-filter-selects";
 import { isInPopulatedCenter, useActivePopulatedCenter } from "@/common/hooks/use-active-populated-center";
 import { usePagination } from "@/common/hooks/use-pagination";
 import { SubmissionCardList, SubmissionTable } from "@/modules/census/components/submission-list";
@@ -38,14 +39,28 @@ function SubmissionsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* Solo las del pueblo elegido en el menú (2026-11-30). */
+  /*
+    Solo las del pueblo elegido (el del menú, que también se cambia aquí) y, en Samán, del barrio
+    filtrado (2026-11-30). Un barrio de otro pueblo no cuenta.
+  */
   const populatedCenterId = useActivePopulatedCenter();
-  const submissions = (ListSubmissions.submissions ?? []).filter((submission) =>
-    isInPopulatedCenter(submission.neighborhood.id, populatedCenterId),
+  const [neighborhoodId, setNeighborhoodId] = useState("");
+  const barrioFilter = isInPopulatedCenter(neighborhoodId || null, populatedCenterId) ? neighborhoodId : "";
+  const allSubmissions = ListSubmissions.submissions ?? [];
+  const submissions = allSubmissions.filter(
+    (submission) =>
+      isInPopulatedCenter(submission.neighborhood.id, populatedCenterId) &&
+      (!barrioFilter || submission.neighborhood.id === barrioFilter),
   );
   const isLoading = ListSubmissions.loading && ListSubmissions.submissions === null;
   const pendingCount = submissions.filter((submission) => submission.status === ECensusSubmissionStatus.PENDING).length;
   const pager = usePagination(submissions, { initialPageSize: PAGE_SIZE_OPTIONS[0] });
+
+  /* Con otro filtro, la página actual puede no existir: se vuelve a la primera. */
+  const changeNeighborhood = (next: string) => {
+    setNeighborhoodId(next);
+    pager.resetPage();
+  };
 
   const openReview = (submission: ICensusSubmissionResource) =>
     navigate({ to: "/viviendas/solicitudes/$submissionId", params: { submissionId: submission.id } });
@@ -69,6 +84,17 @@ function SubmissionsPage() {
           back={{ label: "Volver a las viviendas", onClick: () => navigate({ to: "/viviendas" }) }}
           subtitle={submissions.length > 0 ? pendingLabel(pendingCount) : undefined}
           isLoadingSubtitle={isLoading}
+          /* En escritorio, los filtros de lugar en el encabezado, a la derecha (Thony, 2026-11-30). */
+          action={
+            allSubmissions.length > 0 && (
+              <PlaceFilterSelects
+                isInline
+                neighborhoodId={barrioFilter}
+                onNeighborhoodChange={changeNeighborhood}
+                className="hidden md:flex"
+              />
+            )
+          }
         />
       </PageBox>
 
@@ -83,7 +109,20 @@ function SubmissionsPage() {
             </div>
           }
         >
-          {!isLoading && submissions.length === 0 && (
+          {/* Celular: a la vista, no dentro de un botón de filtros (Thony, 2026-11-30). */}
+          {!isLoading && allSubmissions.length > 0 && (
+            <PlaceFilterSelects
+              neighborhoodId={barrioFilter}
+              onNeighborhoodChange={changeNeighborhood}
+              className="mb-4 md:hidden"
+            />
+          )}
+
+          {!isLoading && allSubmissions.length > 0 && submissions.length === 0 && (
+            <EmptyState icon={Inbox} title="Ninguna solicitud de este lugar" />
+          )}
+
+          {!isLoading && allSubmissions.length === 0 && (
             <EmptyState
               icon={Inbox}
               title="Todavía no llegan solicitudes"
