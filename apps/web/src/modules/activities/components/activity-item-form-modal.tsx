@@ -129,8 +129,14 @@ export default function ActivityItemFormModal({
       }
       onSaved(saved);
       if (keepOpenRef.current) {
-        /* La siguiente conserva vendedor y precio: es lo que se repite en una tanda. */
-        form.reset({ ...buildDefaults(activity, currentUserId), sellerId: value.sellerId, price: value.price });
+        /*
+          La siguiente conserva vendedor y precio: es lo que se repite en una tanda. Con
+          `keepDefaultValues`, `useForm` no los pisa en el siguiente render.
+        */
+        form.reset(
+          { ...buildDefaults(activity, currentUserId), sellerId: value.sellerId, price: value.price },
+          { keepDefaultValues: true },
+        );
         return;
       }
       onClose();

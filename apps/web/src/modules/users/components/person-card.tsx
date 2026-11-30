@@ -13,17 +13,18 @@ import { GENDER_SELECTED_CLASS } from "./person-fields";
 
 const GENDER_ICONS: Record<EGender, typeof Venus> = { [EGender.FEMALE]: Venus, [EGender.MALE]: Mars };
 
-const ageText = (birthDate: string): string => {
+/** «12 años», «1 año», «Menos de 1 año». */
+export const ageText = (birthDate: string): string => {
   const age = ageOn(birthDate, todayInLima());
   return age === 0 ? "Menos de 1 año" : age === 1 ? "1 año" : `${age} años`;
 };
 
-/* «12 años · 09 may 2014»: primero la edad, luego la fecha de nacimiento. */
+/* «12 años (09 may 2014)»: primero la edad, luego la fecha de nacimiento. */
 const ageAndBirthOf = (birthDate: string | null): string | null =>
   birthDate ? `${ageText(birthDate)} (${formatShortDate(birthDate)})` : null;
 
-/* Al lado del nombre: rosado femenino, azul masculino, como en el formulario. */
-function GenderChip({ gender }: { gender: EGender }) {
+/** Rosado femenino, azul masculino, como en el formulario. */
+export function GenderChip({ gender }: { gender: EGender }) {
   const Icon = GENDER_ICONS[gender];
   return (
     <span

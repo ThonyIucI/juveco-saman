@@ -177,9 +177,14 @@ export default function UserFormModal({
     ...initialValues,
   });
 
+  /*
+    `keepDefaultValues` en cada `reset`: sin él, TanStack Form toma lo puesto como sus nuevos
+    valores por defecto y, en el siguiente render, `useForm` los compara con los de las props (sin
+    los datos del censo) y los vuelve a pisar. Así se perdían el DNI, la fecha y el género al editar.
+  */
   const resetForm = (values?: IPersonInitialValues) => {
     const defaults = buildPersonDefaults(user, values);
-    form.reset({ ...defaults, ...buildAccessDefaults(user) });
+    form.reset({ ...defaults, ...buildAccessDefaults(user) }, { keepDefaultValues: true });
     setWhatsappMode(initialWhatsAppMode(defaults));
   };
 
@@ -189,7 +194,7 @@ export default function UserFormModal({
     if (signal.aborted || !detailed) {
       return;
     }
-    form.reset({ ...form.state.values, ...buildDetailsDefaults(detailed.details) });
+    form.reset({ ...form.state.values, ...buildDetailsDefaults(detailed.details) }, { keepDefaultValues: true });
     setAreDetailsLoaded(true);
   };
 
