@@ -2,6 +2,7 @@ import { Button } from "@juveco/ui/components/button";
 import type { IActivityItemPaymentResource, IPaymentChange } from "@juveco/shared/activity-item-payments";
 import type { IActivityItemResource } from "@juveco/shared/activity-items";
 import { formatSoles } from "@juveco/shared/money";
+import { placeLabelOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import { CalendarDays, HandCoins, MapPin, MessageSquareText, Tag, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -145,7 +146,7 @@ export default function ActivityItemDetailPanel({
 
           <DetailSection title="Datos" isBordered>
             <DetailList>
-              <DetailRow icon={MapPin} label="Barrio">
+              <DetailRow icon={MapPin} label={placeLabelOf(current.buyer.neighborhood?.id ?? null)}>
                 {current.buyer.neighborhood && <NeighborhoodBadge neighborhood={current.buyer.neighborhood} />}
               </DetailRow>
               <DetailRow icon={Tag} label="Precio">

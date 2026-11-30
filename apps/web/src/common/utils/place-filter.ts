@@ -12,12 +12,15 @@ export interface IPlaceFilter {
  * Con «Todos» van los barrios de Samán y los otros pueblos. En un pueblo sin barrios no hay nada
  * que elegir: `null`, y el filtro no se muestra.
  */
+/** «Todos»: los barrios de Samán y los otros pueblos (también para las ventas, que no van por pueblo). */
+export const ALL_PLACES_FILTER: IPlaceFilter = {
+  label: "Centro poblado o barrio",
+  options: NEIGHBORHOODS.map(({ id, name }) => ({ value: id, label: name })),
+};
+
 export const placeFilterOf = (populatedCenterId: TPopulatedCenterId | null): IPlaceFilter | null => {
   if (populatedCenterId === null) {
-    return {
-      label: "Centro poblado o barrio",
-      options: NEIGHBORHOODS.map(({ id, name }) => ({ value: id, label: name })),
-    };
+    return ALL_PLACES_FILTER;
   }
   if (!hasNeighborhoods(populatedCenterId)) {
     return null;

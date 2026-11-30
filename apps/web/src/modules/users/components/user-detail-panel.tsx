@@ -1,6 +1,7 @@
 import { Badge } from "@juveco/ui/components/badge";
 import { Skeleton } from "@juveco/ui/components/skeleton";
 import type { IUserDetailResource, IUserResource } from "@juveco/shared/users";
+import { placeLabelOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import { countryOfPhone, formatNationalPhone, toFullPhone } from "@juveco/shared/phones";
 import { formatWhatsAppUsername } from "@juveco/shared/whatsapp";
@@ -182,7 +183,7 @@ export default function UserDetailPanel({ user, buildActions, onClose }: IUserDe
               >
                 {username}
               </DetailRow>
-              <DetailRow icon={MapPin} label="Barrio">
+              <DetailRow icon={MapPin} label={placeLabelOf(current.neighborhood?.id ?? null)}>
                 {current.neighborhood?.name}
               </DetailRow>
             </DetailList>

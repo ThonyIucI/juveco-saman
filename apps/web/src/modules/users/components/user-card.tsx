@@ -1,6 +1,7 @@
 import { Skeleton } from "@juveco/ui/components/skeleton";
 import type { IUserResource } from "@juveco/shared/users";
 import { fullName } from "@juveco/shared/people";
+import { placeLabelOf } from "@juveco/shared/neighborhoods";
 import { EUserRole } from "@juveco/shared/roles";
 import { MessageCircle } from "lucide-react";
 
@@ -87,7 +88,7 @@ export default function UserCard({ user, actions, onOpen }: IUserCardProps) {
           <UserWhatsAppValue user={user} />
         </div>
         <div className="min-w-0 space-y-1">
-          <p className="text-muted-foreground">Barrio</p>
+          <p className="text-muted-foreground">{placeLabelOf(user.neighborhood?.id ?? null)}</p>
           {/* En su color, como en las cartillas (Thony, 2026-11-07); sin barrio, vacío. */}
           {user.neighborhood && <NeighborhoodBadge neighborhood={user.neighborhood} />}
         </div>

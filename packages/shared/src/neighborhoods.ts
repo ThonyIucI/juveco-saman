@@ -35,20 +35,28 @@ export interface IPopulatedCenter {
   mapCenter: IMapCenter;
 }
 
+/* Con el punto de un pueblo o barrio se abre cerca, como al marcar una casa. */
+const PLACE_ZOOM = 16;
+
+const pointAt = (latitude: number, longitude: number, zoom = PLACE_ZOOM): IMapCenter => ({ latitude, longitude, zoom });
+
 /*
-  Plaza de Marcavelica, la capital del distrito: los seis pueblos quedan a pocos kilómetros. Cuando
-  se tenga el punto de cada pueblo, va en su `mapCenter` con zoom 16.
+  Los puntos de cada pueblo y de cada barrio de Samán los pasó Thony (2026-11-30). Samán abre en
+  el medio de sus cinco barrios, un poco más lejos para que entren todos.
 */
-const DISTRICT_MAP_CENTER: IMapCenter = { latitude: -4.8778, longitude: -80.7053, zoom: 13 };
+const SAMAN_MAP_CENTER = pointAt(-4.835438, -80.762058, 15);
+
+/** Con «Todos» o sin pueblo: el medio de los seis pueblos (de La Noria a Monterón), de lejos. */
+export const ALL_CENTERS_MAP_CENTER = pointAt(-4.833, -80.772, 12);
 
 /** En el orden en que se muestran: Samán primero, que es donde empezó el padrón. */
 export const POPULATED_CENTERS: readonly IPopulatedCenter[] = [
-  { id: POPULATED_CENTER_IDS.SAMAN, name: "Samán", mapCenter: DISTRICT_MAP_CENTER },
-  { id: POPULATED_CENTER_IDS.SAMAN_CHICO, name: "Samán Chico", mapCenter: DISTRICT_MAP_CENTER },
-  { id: POPULATED_CENTER_IDS.LA_NORIA, name: "La Noria", mapCenter: DISTRICT_MAP_CENTER },
-  { id: POPULATED_CENTER_IDS.MONTERON, name: "Monterón", mapCenter: DISTRICT_MAP_CENTER },
-  { id: POPULATED_CENTER_IDS.GOLONDRINAS, name: "Golondrinas", mapCenter: DISTRICT_MAP_CENTER },
-  { id: POPULATED_CENTER_IDS.MALLARES, name: "Mallares", mapCenter: DISTRICT_MAP_CENTER },
+  { id: POPULATED_CENTER_IDS.SAMAN, name: "Samán", mapCenter: SAMAN_MAP_CENTER },
+  { id: POPULATED_CENTER_IDS.SAMAN_CHICO, name: "Samán Chico", mapCenter: pointAt(-4.815229, -80.753165) },
+  { id: POPULATED_CENTER_IDS.LA_NORIA, name: "La Noria", mapCenter: pointAt(-4.790299, -80.745111) },
+  { id: POPULATED_CENTER_IDS.MONTERON, name: "Monterón", mapCenter: pointAt(-4.875568, -80.799407) },
+  { id: POPULATED_CENTER_IDS.GOLONDRINAS, name: "Golondrinas", mapCenter: pointAt(-4.849997, -80.784215) },
+  { id: POPULATED_CENTER_IDS.MALLARES, name: "Mallares", mapCenter: pointAt(-4.861244, -80.771733) },
 ];
 
 export interface INeighborhood {
@@ -59,6 +67,8 @@ export interface INeighborhood {
   populatedCenterId: TPopulatedCenterId;
   /** Zona única de un pueblo sin barrios conocidos: se llama como el pueblo. */
   isWholeCenter: boolean;
+  /** Donde abre el mapa en ese barrio; la zona de un pueblo usa el punto del pueblo. */
+  mapCenter?: IMapCenter;
 }
 
 export const NEIGHBORHOOD_IDS = {
@@ -74,12 +84,13 @@ export const NEIGHBORHOOD_IDS = {
   MALLARES: "01a2f0c1-3ae4-7065-8e85-916cbfd05f05",
 } as const;
 
-const samanBarrio = (id: string, name: string, prefix: string): INeighborhood => ({
+const samanBarrio = (id: string, name: string, prefix: string, mapCenter: IMapCenter): INeighborhood => ({
   id,
   name,
   prefix,
   populatedCenterId: POPULATED_CENTER_IDS.SAMAN,
   isWholeCenter: false,
+  mapCenter,
 });
 
 const wholeCenter = (id: string, populatedCenterId: TPopulatedCenterId, prefix: string): INeighborhood => ({
@@ -92,11 +103,11 @@ const wholeCenter = (id: string, populatedCenterId: TPopulatedCenterId, prefix: 
 
 /** En el orden en que se muestran en los selects: los barrios de Samán y después los otros pueblos. */
 export const NEIGHBORHOODS: readonly INeighborhood[] = [
-  samanBarrio(NEIGHBORHOOD_IDS.SANTA_ROSA, "Santa Rosa", "SR"),
-  samanBarrio(NEIGHBORHOOD_IDS.RAMON_CASTILLA, "Ramón Castilla", "RC"),
-  samanBarrio(NEIGHBORHOOD_IDS.MARIA_AUXILIADORA, "María Auxiliadora", "MA"),
-  samanBarrio(NEIGHBORHOOD_IDS.EL_PATIO, "El Patio", "EP"),
-  samanBarrio(NEIGHBORHOOD_IDS.NUEVA_ESPERANZA, "Nueva Esperanza", "NE"),
+  samanBarrio(NEIGHBORHOOD_IDS.SANTA_ROSA, "Santa Rosa", "SR", pointAt(-4.834275, -80.762847)),
+  samanBarrio(NEIGHBORHOOD_IDS.RAMON_CASTILLA, "Ramón Castilla", "RC", pointAt(-4.83659, -80.763904)),
+  samanBarrio(NEIGHBORHOOD_IDS.MARIA_AUXILIADORA, "María Auxiliadora", "MA", pointAt(-4.840593, -80.767739)),
+  samanBarrio(NEIGHBORHOOD_IDS.EL_PATIO, "El Patio", "EP", pointAt(-4.834403, -80.754629)),
+  samanBarrio(NEIGHBORHOOD_IDS.NUEVA_ESPERANZA, "Nueva Esperanza", "NE", pointAt(-4.83133, -80.761169)),
   wholeCenter(NEIGHBORHOOD_IDS.SAMAN_CHICO, POPULATED_CENTER_IDS.SAMAN_CHICO, "SCH"),
   wholeCenter(NEIGHBORHOOD_IDS.LA_NORIA, POPULATED_CENTER_IDS.LA_NORIA, "LN"),
   wholeCenter(NEIGHBORHOOD_IDS.MONTERON, POPULATED_CENTER_IDS.MONTERON, "MO"),
@@ -138,6 +149,10 @@ export const hasNeighborhoods = (populatedCenterId: string): boolean =>
 export const wholeCenterZoneOf = (populatedCenterId: string): INeighborhood | null =>
   neighborhoodsOf(populatedCenterId).find((neighborhood) => neighborhood.isWholeCenter) ?? null;
 
-/** Donde abre el mapa para marcar una casa de ese barrio; sin barrio, el de Samán. */
+/** Cómo se llama el dato en una fila de detalle: «Centro poblado» para la zona de un pueblo, si no «Barrio». */
+export const placeLabelOf = (neighborhoodId: string | null): "Centro poblado" | "Barrio" =>
+  neighborhoodOf(neighborhoodId)?.isWholeCenter ? "Centro poblado" : "Barrio";
+
+/** Donde abre el mapa para marcar una casa: el punto del barrio, si no el del pueblo; sin nada, todos. */
 export const mapCenterOf = (neighborhoodId: string | null): IMapCenter =>
-  (populatedCenterOf(neighborhoodId) ?? POPULATED_CENTERS[0]!).mapCenter;
+  neighborhoodOf(neighborhoodId)?.mapCenter ?? populatedCenterOf(neighborhoodId)?.mapCenter ?? ALL_CENTERS_MAP_CENTER;

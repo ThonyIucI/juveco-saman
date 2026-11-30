@@ -7,6 +7,7 @@ import {
   familyIndexOf,
 } from "@juveco/shared/census-submissions";
 import { DWELLING_COORDINATE_DECIMALS, mapsUrlOf, wallMaterialText } from "@juveco/shared/dwellings";
+import { neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
 import type { IPhotoResource } from "@juveco/shared/photos";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -78,7 +79,8 @@ function SubmissionSummary({ submission }: { submission: ICensusSubmissionDetail
       <div>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
           <MapPin aria-hidden className="size-4" />
-          Barrio: <span className="font-medium text-foreground">{submission.neighborhood.name}</span>
+          {neighborhoodOf(submission.neighborhood.id)?.isWholeCenter ? "Centro poblado" : "Barrio"}:{" "}
+          <span className="font-medium text-foreground">{submission.neighborhood.name}</span>
         </p>
         <h2 className="mt-1 font-heading text-xl font-semibold text-foreground">{submission.headName}</h2>
         <p className="text-sm text-muted-foreground">Jefe(a) de hogar</p>

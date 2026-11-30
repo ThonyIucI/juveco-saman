@@ -1,6 +1,7 @@
 import { Skeleton } from "@juveco/ui/components/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@juveco/ui/components/table";
 import type { ICensusSubmissionResource } from "@juveco/shared/census-submissions";
+import { placeLabelOf } from "@juveco/shared/neighborhoods";
 
 import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import { FADE_IN_CLASS } from "@/common/constants/motion";
@@ -116,7 +117,7 @@ export function SubmissionCardList({ submissions, isLoading, onOpen }: ISubmissi
           </div>
           {/* Cada dato con su etiqueta, no pegados con un punto. */}
           <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5 p-3 text-sm">
-            <dt className="text-muted-foreground">Barrio</dt>
+            <dt className="text-muted-foreground">{placeLabelOf(submission.neighborhood.id)}</dt>
             <dd className="justify-self-end">
               <NeighborhoodBadge neighborhood={submission.neighborhood} hasIcon={false} />
             </dd>

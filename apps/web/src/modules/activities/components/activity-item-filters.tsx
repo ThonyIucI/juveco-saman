@@ -1,13 +1,13 @@
 import { Label } from "@juveco/ui/components/label";
 import { cn } from "@juveco/ui/lib/utils";
 import type { IActivityItemResource } from "@juveco/shared/activity-items";
-import { NEIGHBORHOODS } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import { useId } from "react";
 
 import FiltersModal from "@/common/components/filters-modal";
 import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import Select, { type IOption } from "@/common/components/select";
+import { ALL_PLACES_FILTER } from "@/common/utils/place-filter";
 import {
   EMPTY_ITEM_FILTERS,
   type IActivityItemFilters,
@@ -17,7 +17,9 @@ import {
 /* Sin filtro elegido: solo «Todos», sin repetir el label. */
 const ALL_PLACEHOLDER = "Todos";
 
-const NEIGHBORHOOD_OPTIONS: IOption[] = NEIGHBORHOODS.map(({ id, name }) => ({ value: id, label: name }));
+/* Las ventas no se limitan al pueblo del menú: van todos los barrios de Samán y los otros pueblos. */
+const PLACE_FILTER = ALL_PLACES_FILTER;
+const NEIGHBORHOOD_OPTIONS: IOption[] = PLACE_FILTER.options;
 
 interface IFilterFieldsProps {
   filters: IActivityItemFilters;
@@ -62,9 +64,7 @@ export function ActivityItemFilterFields({ filters, sellers, onChange, isRow = f
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor={ids.neighborhood}>
-          Barrio
-        </Label>
+        <Label htmlFor={ids.neighborhood}>{PLACE_FILTER.label}</Label>
         <Select
           inputId={ids.neighborhood}
           size={selectSize}

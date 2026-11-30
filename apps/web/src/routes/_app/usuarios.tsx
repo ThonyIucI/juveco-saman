@@ -1,5 +1,6 @@
 import { Button } from "@juveco/ui/components/button";
 import type { IUserResource } from "@juveco/shared/users";
+import { populatedCenterById } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import { EUserRole } from "@juveco/shared/roles";
 import { createFileRoute } from "@tanstack/react-router";
@@ -255,7 +256,11 @@ function UsersPage() {
         {!isLoading && users.length === 0 && (
           <EmptyState
             icon={Users}
-            title="Todavía no hay usuarios"
+            title={
+              populatedCenterId
+                ? `Todavía no hay usuarios en ${populatedCenterById(populatedCenterId)?.name ?? ""}`
+                : "Todavía no hay usuarios"
+            }
             description="Registra a las personas de Juveco con su barrio y su WhatsApp."
             action={
               <Button type="button" variant="link" onClick={openCreate}>
