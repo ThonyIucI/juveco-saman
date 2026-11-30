@@ -15,17 +15,13 @@ export const DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH = 120;
 export const DWELLING_TEXT_MAX_LENGTH = 500;
 export const DWELLING_COORDINATE_DECIMALS = 6;
 
-/**
- * Donde abre el mapa si la vivienda no tiene ubicación y no hay GPS.
- * TODO (Thony): reemplazar por las coordenadas exactas de la plaza de Samán; estas son aproximadas.
- */
-export const SAMAN_MAP_CENTER = { latitude: -15.3833, longitude: -70.1333 } as const;
 export const DWELLING_CODE_DIGITS = 4;
 
 export const DWELLING_LATITUDE_RANGE = { min: -90, max: 90 } as const;
 export const DWELLING_LONGITUDE_RANGE = { min: -180, max: 180 } as const;
 
-export const DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE = "Elige el barrio de la vivienda.";
+/* Sirve para los dos selects: sin pueblo, o en Samán sin barrio. */
+export const DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE = "Elige el centro poblado y, si tiene, el barrio.";
 export const DWELLING_METER_LENGTH_MESSAGE = "El medidor va hasta 20 caracteres.";
 export const DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE = "Especifica el material de las paredes.";
 export const DWELLING_WALL_MATERIAL_OTHER_LENGTH_MESSAGE = "El material va hasta 120 caracteres.";

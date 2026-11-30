@@ -9,6 +9,7 @@ import Loadable from "@/common/components/loadable";
 import PageBox from "@/common/components/page-box";
 import PageContainer from "@/common/components/page-container";
 import PageHeader from "@/common/components/page-header";
+import { isInPopulatedCenter, useActivePopulatedCenter } from "@/common/hooks/use-active-populated-center";
 import { usePagination } from "@/common/hooks/use-pagination";
 import { SubmissionCardList, SubmissionTable } from "@/modules/census/components/submission-list";
 import { useListCensusSubmissions } from "@/modules/census/hooks/use-census-submissions";
@@ -37,7 +38,11 @@ function SubmissionsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const submissions = ListSubmissions.submissions ?? [];
+  /* Solo las del pueblo elegido en el menú (2026-11-30). */
+  const populatedCenterId = useActivePopulatedCenter();
+  const submissions = (ListSubmissions.submissions ?? []).filter((submission) =>
+    isInPopulatedCenter(submission.neighborhood.id, populatedCenterId),
+  );
   const isLoading = ListSubmissions.loading && ListSubmissions.submissions === null;
   const pendingCount = submissions.filter((submission) => submission.status === ECensusSubmissionStatus.PENDING).length;
   const pager = usePagination(submissions, { initialPageSize: PAGE_SIZE_OPTIONS[0] });

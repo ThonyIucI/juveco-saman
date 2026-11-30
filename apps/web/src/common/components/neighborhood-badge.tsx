@@ -18,6 +18,16 @@ const NEIGHBORHOOD_COLOR_CLASS: Record<string, string> = {
   [NEIGHBORHOOD_IDS.MARIA_AUXILIADORA]: "bg-[#DCEFFB] text-[#1D5E85] dark:bg-[#1D5E85]/35 dark:text-[#9BD3F5]",
   /* Rosado. */
   [NEIGHBORHOOD_IDS.SANTA_ROSA]: "bg-[#FFE6EF] text-[#994E69] dark:bg-[#994E69]/35 dark:text-[#F5B3CB]",
+  /* Los otros centros poblados (2026-11-30), con tonos que no se confunden con los de Samán. Lila. */
+  [NEIGHBORHOOD_IDS.SAMAN_CHICO]: "bg-[#EBE3FA] text-[#5B3A99] dark:bg-[#5B3A99]/35 dark:text-[#C9B5F2]",
+  /* Turquesa. */
+  [NEIGHBORHOOD_IDS.LA_NORIA]: "bg-[#D3F2EF] text-[#16665F] dark:bg-[#16665F]/35 dark:text-[#8EDDD4]",
+  /* Naranja. */
+  [NEIGHBORHOOD_IDS.MONTERON]: "bg-[#FFE3CC] text-[#8A4500] dark:bg-[#8A4500]/35 dark:text-[#F7BE8A]",
+  /* Azul pizarra. */
+  [NEIGHBORHOOD_IDS.GOLONDRINAS]: "bg-[#DFE5F2] text-[#34497A] dark:bg-[#34497A]/40 dark:text-[#B3C2E6]",
+  /* Oliva. */
+  [NEIGHBORHOOD_IDS.MALLARES]: "bg-[#E8EDCF] text-[#4F5A16] dark:bg-[#4F5A16]/40 dark:text-[#CDD98F]",
 };
 
 interface INeighborhoodBadgeProps {

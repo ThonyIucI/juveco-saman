@@ -1,4 +1,5 @@
-import { EDwellingStatus, SAMAN_MAP_CENTER } from "@juveco/shared/dwellings";
+import { EDwellingStatus } from "@juveco/shared/dwellings";
+import { mapCenterOf } from "@juveco/shared/neighborhoods";
 import { type DivIcon, divIcon, latLngBounds } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useState } from "react";
@@ -8,7 +9,7 @@ import { type ILocatedDwelling, dwellingMapName } from "@/modules/dwellings/util
 import { STATUS_PIN_CLASS } from "@/modules/dwellings/utils/dwelling-status-styles";
 import { MAP_MAX_ZOOM, TILE_LAYERS, type TMapLayer } from "@/modules/dwellings/utils/map-layers";
 
-const INITIAL_ZOOM = 16;
+const DEFAULT_MAP_CENTER = mapCenterOf(null);
 /* Desde lejos solo los pines; los nombres aparecen al acercarse, para que no se tapen. */
 const LABEL_MIN_ZOOM = 17;
 /* Al encuadrar, no tan cerca aunque haya una sola vivienda. */
@@ -79,7 +80,7 @@ interface IDwellingMapProps {
  * nombre de la familia. Tocar un pin abre su resumen. Se carga con import dinámico (trae Leaflet).
  */
 export default function DwellingMap({ dwellings, layer, onSelect }: IDwellingMapProps) {
-  const [zoom, setZoom] = useState(INITIAL_ZOOM);
+  const [zoom, setZoom] = useState(DEFAULT_MAP_CENTER.zoom);
   const tileLayer = TILE_LAYERS[layer];
   const isLabelShown = zoom >= LABEL_MIN_ZOOM;
 
@@ -90,8 +91,9 @@ export default function DwellingMap({ dwellings, layer, onSelect }: IDwellingMap
 
   return (
     <MapContainer
-      center={[SAMAN_MAP_CENTER.latitude, SAMAN_MAP_CENTER.longitude]}
-      zoom={INITIAL_ZOOM}
+      /* Mientras no hay pines, el distrito; con pines, `FitToDwellings` los encuadra. */
+      center={[DEFAULT_MAP_CENTER.latitude, DEFAULT_MAP_CENTER.longitude]}
+      zoom={DEFAULT_MAP_CENTER.zoom}
       maxZoom={MAP_MAX_ZOOM}
       scrollWheelZoom
       /* `isolate`: los paneles de Leaflet (z-index hasta 1000) no pasan por encima del menú ni de las modales. */

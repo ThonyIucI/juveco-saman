@@ -17,6 +17,7 @@ import PageHeader from "@/common/components/page-header";
 import type { IRowAction } from "@/common/components/row-actions";
 import SearchInput from "@/common/components/search-input";
 import StickyToolbar from "@/common/components/sticky-toolbar";
+import { isInPopulatedCenter, useActivePopulatedCenter } from "@/common/hooks/use-active-populated-center";
 import { useBoolean } from "@/common/hooks/use-boolean";
 import { usePagination } from "@/common/hooks/use-pagination";
 import AccessFormModal from "@/modules/users/components/access-form-modal";
@@ -92,11 +93,20 @@ function UsersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const { users } = ListUsers;
-  const isLoading = ListUsers.loading && users.length === 0;
+  const isLoading = ListUsers.loading && ListUsers.users.length === 0;
+  /*
+    Solo las personas del pueblo elegido en el menú (2026-11-30); las que no tienen barrio, solo en
+    «Todos». Un barrio filtrado de otro pueblo no cuenta.
+  */
+  const populatedCenterId = useActivePopulatedCenter();
+  const users = ListUsers.users.filter((user) => isInPopulatedCenter(user.neighborhood?.id ?? null, populatedCenterId));
+  const effectiveFilters: IUserFilters = {
+    ...filters,
+    neighborhoodId: isInPopulatedCenter(filters.neighborhoodId || null, populatedCenterId) ? filters.neighborhoodId : "",
+  };
 
-  /* Se busca en la lista ya cargada: abrir un link con `?usuario=` no pide nada más. */
-  const openUser = users.find((item) => item.id === search.usuario) ?? null;
+  /* Se busca en la lista ya cargada (toda, aunque sea de otro pueblo): abrir un link con `?usuario=` no pide nada más. */
+  const openUser = ListUsers.users.find((item) => item.id === search.usuario) ?? null;
 
   const normalizedTerm = term.trim().toLowerCase();
   /* La lista no trae el DNI: uno completo se busca en el servidor. */
@@ -106,9 +116,9 @@ function UsersPage() {
       (user) =>
         !normalizedTerm || documentUserIds.includes(user.id) || matchesUserSearch(user, normalizedTerm),
     )
-    .filter((user) => matchesUserFilters(user, filters))
+    .filter((user) => matchesUserFilters(user, effectiveFilters))
     .sort(compareByRoleThenName);
-  const activeFilterCount = countActiveUserFilters(filters);
+  const activeFilterCount = countActiveUserFilters(effectiveFilters);
   const pager = usePagination(visible, { initialPageSize: PAGE_SIZE_OPTIONS[0] });
   const hasContent = !isLoading && visible.length > 0;
 
@@ -222,7 +232,12 @@ function UsersPage() {
           <div className="hidden items-end justify-between gap-4 md:flex">
             <div className="w-full max-w-sm">{searchInput}</div>
             <div className="w-full max-w-md">
-              <UserFilterFields filters={filters} onChange={handleFiltersChange} isRow />
+              <UserFilterFields
+                filters={effectiveFilters}
+                populatedCenterId={populatedCenterId}
+                onChange={handleFiltersChange}
+                isRow
+              />
             </div>
           </div>
         )}
@@ -294,7 +309,8 @@ function UsersPage() {
 
       <UserFiltersModal
         open={showFilters.active}
-        filters={filters}
+        filters={effectiveFilters}
+        populatedCenterId={populatedCenterId}
         resultCount={visible.length}
         onChange={handleFiltersChange}
         onClose={showFilters.off}

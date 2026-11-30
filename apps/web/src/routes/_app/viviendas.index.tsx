@@ -4,6 +4,7 @@ import { Skeleton } from "@juveco/ui/components/skeleton";
 import { cn } from "@juveco/ui/lib/utils";
 import { ECensusSubmissionStatus } from "@juveco/shared/census-submissions";
 import type { IDwellingDetailResource, IDwellingResource } from "@juveco/shared/dwellings";
+import { populatedCenterById } from "@juveco/shared/neighborhoods";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   House,
@@ -33,6 +34,7 @@ import type { IRowAction } from "@/common/components/row-actions";
 import SearchInput from "@/common/components/search-input";
 import SegmentedTabs, { type ISegmentedTabOption } from "@/common/components/segmented-tabs";
 import StickyToolbar from "@/common/components/sticky-toolbar";
+import { isInPopulatedCenter, useActivePopulatedCenter } from "@/common/hooks/use-active-populated-center";
 import { useBoolean } from "@/common/hooks/use-boolean";
 import { usePagination } from "@/common/hooks/use-pagination";
 import { useSessionState } from "@/common/hooks/use-session-state";
@@ -94,6 +96,9 @@ function DwellingsPage() {
   /* «Listado | Mapa» (Thony, 2026-11-29): también se recuerda hasta cerrar la pestaña. */
   const [{ view }, setViewState] = useSessionState<{ view: TDwellingView }>(VIEW_STORAGE_KEY, { view: "list" });
   const isMapView = view === "map";
+  /* El pueblo elegido en el menú, como la tienda en id-pos: la página muestra solo lo suyo. */
+  const populatedCenterId = useActivePopulatedCenter();
+  const populatedCenter = populatedCenterById(populatedCenterId);
 
   /* Al entrar y con «Recargar» (Thony, 2026-11-29): las viviendas y las solicitudes por revisar. */
   const loadAll = (signal?: AbortSignal) => {
@@ -109,13 +114,22 @@ function DwellingsPage() {
   }, []);
 
   const pendingCount = (ListSubmissions.submissions ?? []).filter(
-    (submission) => submission.status === ECensusSubmissionStatus.PENDING,
+    (submission) =>
+      submission.status === ECensusSubmissionStatus.PENDING &&
+      isInPopulatedCenter(submission.neighborhood.id, populatedCenterId),
   ).length;
 
-  const { dwellings } = ListDwellings;
-  const isLoading = ListDwellings.loading && dwellings.length === 0;
-  const visible = dwellings.filter((dwelling) => matchesDwellingFilters(dwelling, filters));
-  const activeFilterCount = countActiveDwellingFilters(filters);
+  const isLoading = ListDwellings.loading && ListDwellings.dwellings.length === 0;
+  const dwellings = ListDwellings.dwellings.filter((dwelling) =>
+    isInPopulatedCenter(dwelling.neighborhood.id, populatedCenterId),
+  );
+  /* Un barrio guardado de otro pueblo no cuenta: si no, al cambiar de pueblo no se vería ninguna. */
+  const effectiveFilters: IDwellingFilters = {
+    ...filters,
+    neighborhoodIds: filters.neighborhoodIds.filter((id) => isInPopulatedCenter(id, populatedCenterId)),
+  };
+  const visible = dwellings.filter((dwelling) => matchesDwellingFilters(dwelling, effectiveFilters));
+  const activeFilterCount = countActiveDwellingFilters(effectiveFilters);
   const pager = usePagination(visible, { initialPageSize: PAGE_SIZE_OPTIONS[0] });
   const hasContent = !isLoading && visible.length > 0;
   /* El mapa se queda aunque los filtros no dejen ninguna: su leyenda sirve para quitarlos. */
@@ -153,14 +167,14 @@ function DwellingsPage() {
     />
   );
 
-  /* Todo el padrón, con o sin filtros: se filtra dentro del Excel (Thony, 2026-11-29). */
+  /* Todo el padrón del pueblo elegido, con o sin filtros: se filtra dentro del Excel (Thony, 2026-11-29). */
   const renderExportButton = (size: "md" | "lg") => (
     <IconButton
       label={ExportDwellings.loading ? "Preparando el Excel…" : "Descargar padrón en Excel"}
       size={size}
       isBordered
       disabled={ExportDwellings.loading}
-      onClick={() => void ExportDwellings.handler()}
+      onClick={() => void ExportDwellings.handler(populatedCenterId)}
     >
       {ExportDwellings.loading ? (
         <Loader2 className="animate-spin motion-reduce:animate-none" />
@@ -303,7 +317,12 @@ function DwellingsPage() {
                   {viewToggle}
                 </div>
               </div>
-              <DwellingFilterFields filters={filters} onChange={handleFiltersChange} isRow />
+              <DwellingFilterFields
+                filters={effectiveFilters}
+                populatedCenterId={populatedCenterId}
+                onChange={handleFiltersChange}
+                isRow
+              />
             </div>
           )}
 
@@ -333,7 +352,7 @@ function DwellingsPage() {
           {!isLoading && dwellings.length === 0 && (
             <EmptyState
               icon={House}
-              title="Todavía no hay viviendas"
+              title={populatedCenter ? `Todavía no hay viviendas en ${populatedCenter.name}` : "Todavía no hay viviendas"}
               description="Registra cada vivienda donde viva alguien, con sus familias y personas."
               action={
                 <Button type="button" variant="link" onClick={openCreate}>
@@ -346,7 +365,7 @@ function DwellingsPage() {
           {isMapShown && (
             <DwellingMapView
               dwellings={dwellings}
-              filters={filters}
+              filters={effectiveFilters}
               onFiltersChange={handleFiltersChange}
               onShowMissingLocation={showMissingLocation}
             />
@@ -390,7 +409,8 @@ function DwellingsPage() {
 
       <DwellingFiltersModal
         open={showFilters.active}
-        filters={filters}
+        filters={effectiveFilters}
+        populatedCenterId={populatedCenterId}
         resultCount={visible.length}
         onChange={handleFiltersChange}
         onClose={showFilters.off}
@@ -399,6 +419,7 @@ function DwellingsPage() {
       <DwellingFormModal
         open={showForm.active}
         dwelling={editTarget}
+        populatedCenterId={populatedCenterId}
         onSaved={handleSaved}
         onClose={showForm.off}
       />

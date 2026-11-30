@@ -1,13 +1,14 @@
 import { Label } from "@juveco/ui/components/label";
 import { cn } from "@juveco/ui/lib/utils";
 import { EDwellingStatus, ageGroupLabels, dwellingStatusLabels, wallMaterialLabels } from "@juveco/shared/dwellings";
-import { NEIGHBORHOODS } from "@juveco/shared/neighborhoods";
+import type { TPopulatedCenterId } from "@juveco/shared/neighborhoods";
 import { userConditionLabels } from "@juveco/shared/user-profiles";
 import { Check, MapPin } from "lucide-react";
 import { useId } from "react";
 
 import FiltersModal from "@/common/components/filters-modal";
 import { type IOption, MultiSelect } from "@/common/components/select";
+import { placeFilterOf } from "@/common/utils/place-filter";
 import {
   EMPTY_DWELLING_FILTERS,
   type IDwellingFilters,
@@ -91,33 +92,41 @@ export function DwellingStatusFilter({ filters, onChange }: IStatusFilterProps) 
   );
 }
 
-/* Los filtros de listas: la clave en `IDwellingFilters`, su etiqueta y sus opciones. */
+/* El barrio según el pueblo elegido en el menú; en un pueblo sin barrios no se muestra. */
+const placeFieldOf = (populatedCenterId: TPopulatedCenterId | null) => {
+  const placeFilter = placeFilterOf(populatedCenterId);
+  return placeFilter ? ({ key: "neighborhoodIds", ...placeFilter } as const) : null;
+};
+
+/* Los demás filtros de listas: la clave en `IDwellingFilters`, su etiqueta y sus opciones. */
 const FIELDS = [
-  {
-    key: "neighborhoodIds",
-    label: "Barrio",
-    options: NEIGHBORHOODS.map(({ id, name }) => ({ value: id, label: name })),
-  },
   { key: "conditions", label: "Condiciones", options: optionsOf(userConditionLabels) },
   { key: "ageGroups", label: "Edades", options: optionsOf(ageGroupLabels) },
   { key: "wallMaterials", label: "Paredes", options: optionsOf(wallMaterialLabels) },
   { key: "missing", label: "Le falta", options: optionsOf(missingDataLabels) },
 ] as const satisfies readonly { key: Exclude<keyof IDwellingFilters, "term">; label: string; options: IOption[] }[];
 
-type TListKey = (typeof FIELDS)[number]["key"];
+type TListKey = (typeof FIELDS)[number]["key"] | "neighborhoodIds";
 
 interface IDwellingFilterFieldsProps {
   filters: IDwellingFilters;
   onChange: (filters: IDwellingFilters) => void;
+  /** El pueblo elegido en el menú; `null` es «Todos». */
+  populatedCenterId: TPopulatedCenterId | null;
   /** En escritorio, en una fila bajo el buscador; en la modal, uno debajo del otro. */
   isRow?: boolean;
 }
 
 /**
- * Barrio, condiciones, edades, paredes y datos que faltan (Thony, 2026-11-29), cada uno de varias
+ * Barrio (según el pueblo elegido), condiciones, edades, paredes y datos que faltan (Thony, 2026-11-29), cada uno de varias
  * opciones. En la modal, además, el estado en badges.
  */
-export function DwellingFilterFields({ filters, onChange, isRow = false }: IDwellingFilterFieldsProps) {
+export function DwellingFilterFields({
+  filters,
+  populatedCenterId,
+  onChange,
+  isRow = false,
+}: IDwellingFilterFieldsProps) {
   /* La fila de escritorio y la modal pueden estar montadas a la vez: ids distintos. */
   const idPrefix = useId();
 
@@ -134,7 +143,10 @@ export function DwellingFilterFields({ filters, onChange, isRow = false }: IDwel
           <DwellingStatusFilter filters={filters} onChange={onChange} />
         </div>
       )}
-      {FIELDS.map((field) => {
+      {[placeFieldOf(populatedCenterId), ...FIELDS].map((field) => {
+        if (!field) {
+          return null;
+        }
         const chosen: readonly string[] = filters[field.key];
         const inputId = `${idPrefix}-${field.key}`;
         return (
@@ -167,7 +179,14 @@ interface IDwellingFiltersModalProps extends Omit<IDwellingFilterFieldsProps, "i
 }
 
 /** Los filtros de viviendas en celular. «Limpiar» deja lo que se escribió en el buscador. */
-export function DwellingFiltersModal({ open, filters, resultCount, onChange, onClose }: IDwellingFiltersModalProps) {
+export function DwellingFiltersModal({
+  open,
+  filters,
+  populatedCenterId,
+  resultCount,
+  onChange,
+  onClose,
+}: IDwellingFiltersModalProps) {
   return (
     <FiltersModal
       open={open}
@@ -176,7 +195,7 @@ export function DwellingFiltersModal({ open, filters, resultCount, onChange, onC
       onClear={() => onChange({ ...EMPTY_DWELLING_FILTERS, term: filters.term })}
       onClose={onClose}
     >
-      <DwellingFilterFields filters={filters} onChange={onChange} />
+      <DwellingFilterFields filters={filters} populatedCenterId={populatedCenterId} onChange={onChange} />
     </FiltersModal>
   );
 }

@@ -13,7 +13,13 @@ import {
   type IFamilyResource,
   familyRelationshipLabels,
 } from "@juveco/shared/families";
-import { NEIGHBORHOODS } from "@juveco/shared/neighborhoods";
+import {
+  type INeighborhood,
+  NEIGHBORHOODS,
+  type TPopulatedCenterId,
+  neighborhoodsOf,
+  populatedCenterById,
+} from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
 import { EUserCondition, genderLabels, userConditionLabels } from "@juveco/shared/user-profiles";
@@ -404,8 +410,9 @@ interface ISummaryTotals {
 
 const STATUSES = Object.values(EDwellingStatus);
 
-const SUMMARY_COLUMNS: IColumn[] = [
-  { header: "Barrio", width: 22 },
+/* La primera columna dice qué es cada fila: barrios de Samán, un pueblo o una mezcla («Todos»). */
+const summaryColumnsOf = (placeHeader: string): IColumn[] => [
+  { header: placeHeader, width: 22 },
   { header: "Viviendas", width: 12 },
   { header: "Familias", width: 12 },
   { header: "Personas", width: 12 },
@@ -450,12 +457,18 @@ const summaryValues = (label: string, totals: ISummaryTotals): (string | number)
   totals.withoutLocation,
 ];
 
-const fillSummarySheet = (sheet: Worksheet, groups: { name: string; dwellings: IDwellingDetailResource[] }[]): void => {
-  const lastColumn = FIRST_COLUMN + SUMMARY_COLUMNS.length - 1;
+interface ISheetGroup {
+  name: string;
+  dwellings: IDwellingDetailResource[];
+}
+
+const fillSummarySheet = (sheet: Worksheet, groups: ISheetGroup[], title: string, placeHeader: string): void => {
+  const summaryColumns = summaryColumnsOf(placeHeader);
+  const lastColumn = FIRST_COLUMN + summaryColumns.length - 1;
   const all = groups.flatMap((group) => group.dwellings);
   const headerRow = writeReportTop(
     sheet,
-    "Resumen del padrón de viviendas",
+    title,
     [
       ["Fecha de generación", generatedAtText()],
       ["Viviendas", all.length],
@@ -463,7 +476,7 @@ const fillSummarySheet = (sheet: Worksheet, groups: { name: string; dwellings: I
     ],
     lastColumn,
   );
-  writeColumnHeader(sheet, headerRow, SUMMARY_COLUMNS, COLOR.lightPink);
+  writeColumnHeader(sheet, headerRow, summaryColumns, COLOR.lightPink);
 
   const rows = [
     ...groups.map((group) => summaryValues(group.name, totalsOf(group.dwellings))),
@@ -481,17 +494,34 @@ const fillSummarySheet = (sheet: Worksheet, groups: { name: string; dwellings: I
 
 /* ---------- Libro y descarga ---------- */
 
-const buildWorkbook = (ExcelJS: typeof import("exceljs"), dwellings: IDwellingDetailResource[]): Workbook => {
+const placeHeaderOf = (isOneCenter: boolean, zones: readonly INeighborhood[]): string => {
+  if (!isOneCenter) {
+    return "Centro poblado o barrio";
+  }
+  return zones.some((zone) => !zone.isWholeCenter) ? "Barrio" : "Centro poblado";
+};
+
+/*
+  Una hoja por barrio o zona, aunque esté vacía (2026-11-30): de un pueblo con barrios (Samán), una
+  por barrio; de uno sin barrios, una sola; con «Todos», los barrios de Samán y una por cada pueblo.
+*/
+const buildWorkbook = (
+  ExcelJS: typeof import("exceljs"),
+  dwellings: IDwellingDetailResource[],
+  populatedCenterId: TPopulatedCenterId | null,
+): Workbook => {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Juveco Samán";
   workbook.created = new Date();
 
-  /* Los cinco barrios, aunque alguno esté vacío. */
-  const groups = NEIGHBORHOODS.map((neighborhood) => ({
-    name: neighborhood.name,
-    dwellings: dwellings.filter((dwelling) => dwelling.neighborhood.id === neighborhood.id),
+  const zones = populatedCenterId ? neighborhoodsOf(populatedCenterId) : NEIGHBORHOODS;
+  const groups: ISheetGroup[] = zones.map((zone) => ({
+    name: zone.name,
+    dwellings: dwellings.filter((dwelling) => dwelling.neighborhood.id === zone.id),
   }));
-  fillSummarySheet(workbook.addWorksheet("Resumen"), groups);
+  const center = populatedCenterById(populatedCenterId);
+  const title = center ? `Resumen del padrón de viviendas de ${center.name}` : "Resumen del padrón de viviendas";
+  fillSummarySheet(workbook.addWorksheet("Resumen"), groups, title, placeHeaderOf(center !== null, zones));
   for (const group of groups) {
     fillPeopleSheet(workbook.addWorksheet(group.name), group.name, group.dwellings);
   }
@@ -508,23 +538,26 @@ const downloadBlob = (blob: Blob, fileName: string): void => {
 };
 
 /* Como id-backend: «{Documento} Gdo. {dd.mm.aaaa}.xlsx» (Gdo. = generado). */
-const fileNameOf = (today: string): string => {
+const fileNameOf = (today: string, placeName: string | null): string => {
   const [year, month, day] = today.split("-");
-  return `Padrón de viviendas Gdo. ${day}.${month}.${year}.xlsx`;
+  return `Padrón de viviendas${placeName ? ` ${placeName}` : ""} Gdo. ${day}.${month}.${year}.xlsx`;
 };
 
 /**
  * Arma el padrón y lo descarga. ExcelJS se baja recién aquí (chunk aparte): el resto de la app
  * no carga sus ~300 KB.
  */
-export const downloadCensusWorkbook = async (dwellings: IDwellingDetailResource[]): Promise<void> => {
+export const downloadCensusWorkbook = async (
+  dwellings: IDwellingDetailResource[],
+  populatedCenterId: TPopulatedCenterId | null,
+): Promise<void> => {
   const imported = await import("exceljs");
   /* ExcelJS es CommonJS: según cómo lo empaquete Vite, las clases llegan en `default` o sueltas. */
   const ExcelJS = ("default" in imported ? imported.default : imported) as typeof import("exceljs");
-  const workbook = buildWorkbook(ExcelJS, dwellings);
+  const workbook = buildWorkbook(ExcelJS, dwellings, populatedCenterId);
   const buffer = await workbook.xlsx.writeBuffer();
   downloadBlob(
     new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-    fileNameOf(todayInLima()),
+    fileNameOf(todayInLima(), populatedCenterById(populatedCenterId)?.name ?? null),
   );
 };

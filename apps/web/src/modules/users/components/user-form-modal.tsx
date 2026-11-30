@@ -4,7 +4,7 @@ import { Switch } from "@juveco/ui/components/switch";
 import { Textarea } from "@juveco/ui/components/textarea";
 import { USER_MIN_PASSWORD_LENGTH, type IUserResource } from "@juveco/shared/users";
 import { ASSIGNABLE_ROLES, EUserRole, isAssignableRole, userRoleLabels } from "@juveco/shared/roles";
-import { NEIGHBORHOODS } from "@juveco/shared/neighborhoods";
+import { wholeCenterZoneOf } from "@juveco/shared/neighborhoods";
 import { PERSON_NOTE_MAX_LENGTH, fullName } from "@juveco/shared/people";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useNavigate, useRouteContext } from "@tanstack/react-router";
@@ -16,8 +16,8 @@ import z from "zod";
 import FieldError from "@/common/components/field-error";
 import FormSubmitButtons from "@/common/components/form-submit-buttons";
 import Modal from "@/common/components/modal";
-import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import PhoneInput from "@/common/components/phone-input";
+import PlaceFields from "@/common/components/place-fields";
 import SegmentedTabs, { type ISegmentedTabOption } from "@/common/components/segmented-tabs";
 import Select, { type IOption } from "@/common/components/select";
 import TextField from "@/common/components/text-field";
@@ -35,6 +35,7 @@ import {
   toDetailsPayload,
   toPersonPayload,
 } from "@/common/utils/person-form";
+import { isInPopulatedCenter, useActivePopulatedCenter } from "@/common/hooks/use-active-populated-center";
 import { useCreateUser } from "@/modules/users/hooks/use-create-user";
 import { useGetUser } from "@/modules/users/hooks/use-get-user";
 import { useDocumentAutofill } from "@/modules/users/hooks/use-document-autofill";
@@ -120,9 +121,6 @@ const WHATSAPP_LABELS: Record<TWhatsAppMode, string> = {
 /* El campo que corresponde a cada modo, para saber a cuál saltar si tiene un error. */
 const WHATSAPP_FIELD_BY_MODE = { phone: "phone", username: "whatsappUsername" } as const;
 
-/* Los barrios salen de las constantes, nunca de una petición. */
-const NEIGHBORHOOD_OPTIONS: IOption[] = NEIGHBORHOODS.map(({ id, name }) => ({ value: id, label: name }));
-
 interface IWhatsAppFilled {
   hasPhone: boolean;
   hasUsername: boolean;
@@ -171,9 +169,23 @@ export default function UserFormModal({
   /* «Crear y seguir creando»: guarda y deja el formulario abierto para el siguiente. */
   const keepOpenRef = useRef(false);
 
-  /* Una persona nueva arranca con el último barrio usado, salvo que llegue otro. */
+  /* El pueblo elegido en el menú (2026-11-30): una persona nueva arranca ahí. */
+  const populatedCenterId = useActivePopulatedCenter();
+
+  /*
+    Una persona nueva arranca con el último barrio usado si es del pueblo elegido; si no, con la
+    zona del pueblo (si no tiene barrios). Lo que llegue de afuera (el buscador) manda.
+  */
+  const defaultNeighborhoodId = (): string => {
+    const last = readLastNeighborhood(sessionUser.personId);
+    if (isInPopulatedCenter(last || null, populatedCenterId)) {
+      return last;
+    }
+    return populatedCenterId ? (wholeCenterZoneOf(populatedCenterId)?.id ?? "") : "";
+  };
+
   const buildCreateValues = (): IPersonInitialValues => ({
-    neighborhoodId: readLastNeighborhood(sessionUser.personId),
+    neighborhoodId: defaultNeighborhoodId(),
     ...initialValues,
   });
 
@@ -231,7 +243,7 @@ export default function UserFormModal({
       onSaved(saved);
       if (keepOpenRef.current) {
         /* El siguiente arranca vacío, con el barrio recién usado (no con lo del buscador). */
-        resetForm({ neighborhoodId: readLastNeighborhood(sessionUser.personId) });
+        resetForm({ neighborhoodId: defaultNeighborhoodId() });
         return;
       }
       onClose();
@@ -330,27 +342,20 @@ export default function UserFormModal({
 
         <div className="grid gap-4 sm:grid-cols-2">
           <PersonGenderField form={form} />
+          {/* Centro poblado y, en Samán, el barrio (2026-11-30). */}
           <form.Field name="neighborhoodId">
             {(field) => (
-              <div className="space-y-2">
-                <Label htmlFor={field.name} isOptional>Barrio</Label>
-                <Select
-                  inputId={field.name}
-                  options={NEIGHBORHOOD_OPTIONS}
-                  placeholder="Elige el barrio"
-                  isClearable
-                  isSearchable={false}
-                  isInvalid={field.state.meta.errors.length > 0}
-                  /* Cada barrio en su color, en el menú y en lo elegido. */
-                  formatOptionLabel={(option) => (
-                    <NeighborhoodBadge neighborhood={{ id: option.value, name: option.label }} hasIcon={false} />
-                  )}
-                  value={NEIGHBORHOOD_OPTIONS.find((option) => option.value === field.state.value) ?? null}
-                  onBlur={field.handleBlur}
-                  onChange={(option) => field.handleChange(option?.value ?? "")}
-                />
-                <FieldError errors={field.state.meta.errors} />
-              </div>
+              <PlaceFields
+                id={field.name}
+                isOptional
+                /* Va al lado del género: si aparece el barrio, ocupa toda su fila. */
+                isRowStart={false}
+                defaultPopulatedCenterId={isEdit ? undefined : (populatedCenterId ?? undefined)}
+                value={field.state.value}
+                errors={field.state.meta.errors}
+                onBlur={field.handleBlur}
+                onChange={field.handleChange}
+              />
             )}
           </form.Field>
         </div>

@@ -12,6 +12,7 @@ import SignOutConfirm from "@/common/components/sign-out-confirm";
 import { useBoolean } from "@/common/hooks/use-boolean";
 import { authClient } from "@/lib/auth-client";
 
+import PopulatedCenterSwitcher from "./populated-center-switcher";
 import SidebarNav from "./sidebar-nav";
 
 const DRAWER_ENTER_SECONDS = 0.3;
@@ -46,6 +47,8 @@ function SidebarPanel({ onClose }: ISidebarPanelProps) {
             </IconButton>
           )}
         </div>
+        {/* Debajo del nombre, como el selector de tiendas de id-pos. */}
+        <PopulatedCenterSwitcher onChanged={onClose} />
       </div>
 
       <nav aria-label="Módulos" className="flex-1 overflow-y-auto px-3 pb-4">

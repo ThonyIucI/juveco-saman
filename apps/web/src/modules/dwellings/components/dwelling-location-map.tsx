@@ -1,4 +1,5 @@
-import { DWELLING_COORDINATE_DECIMALS, SAMAN_MAP_CENTER } from "@juveco/shared/dwellings";
+import { DWELLING_COORDINATE_DECIMALS } from "@juveco/shared/dwellings";
+import { mapCenterOf } from "@juveco/shared/neighborhoods";
 import { type LatLngExpression, type LeafletMouseEvent, type Marker as LeafletMarker, icon } from "leaflet";
 import markerIconRetinaUrl from "leaflet/dist/images/marker-icon-2x.png";
 import markerIconUrl from "leaflet/dist/images/marker-icon.png";
@@ -10,7 +11,6 @@ import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-lea
 import type { ICoordinates } from "@/common/hooks/use-current-position";
 import { MAP_MAX_ZOOM as MAX_ZOOM, TILE_LAYERS, type TMapLayer } from "@/modules/dwellings/utils/map-layers";
 
-const INITIAL_ZOOM_WITHOUT_PIN = 16;
 const INITIAL_ZOOM_WITH_PIN = 18;
 const FLY_TO_ZOOM = 19;
 
@@ -40,6 +40,8 @@ export interface IFlyTarget extends ICoordinates {
 interface IDwellingLocationMapProps {
   /** El pin; `null` si todavía no se puso. */
   position: ICoordinates | null;
+  /** El barrio o la zona de la vivienda: sin pin, el mapa abre en su pueblo. */
+  neighborhoodId: string | null;
   layer: TMapLayer;
   flyTarget: IFlyTarget | null;
   onChange: (position: ICoordinates) => void;
@@ -68,19 +70,25 @@ function FlyToTarget({ target }: { target: IFlyTarget | null }) {
  * Mapa de Leaflet para ubicar la vivienda: se toca para poner el pin y el pin se arrastra. Se
  * carga con import dinámico (trae Leaflet y su CSS) para no engordar el resto de la app.
  */
-export default function DwellingLocationMap({ position, layer, flyTarget, onChange }: IDwellingLocationMapProps) {
+export default function DwellingLocationMap({
+  position,
+  neighborhoodId,
+  layer,
+  flyTarget,
+  onChange,
+}: IDwellingLocationMapProps) {
   const markerRef = useRef<LeafletMarker | null>(null);
   const tileLayer = TILE_LAYERS[layer];
 
-  /* El centro solo cuenta al abrir: después el mapa lo mueve la persona. */
-  const initialCenter = useMemo<LatLngExpression>(
-    () =>
-      position
-        ? [position.latitude, position.longitude]
-        : [SAMAN_MAP_CENTER.latitude, SAMAN_MAP_CENTER.longitude],
+  /* El centro solo cuenta al abrir: después el mapa lo mueve la persona. Sin pin, el pueblo de la vivienda. */
+  const { initialCenter, initialZoom } = useMemo<{ initialCenter: LatLngExpression; initialZoom: number }>(() => {
+    if (position) {
+      return { initialCenter: [position.latitude, position.longitude], initialZoom: INITIAL_ZOOM_WITH_PIN };
+    }
+    const center = mapCenterOf(neighborhoodId);
+    return { initialCenter: [center.latitude, center.longitude], initialZoom: center.zoom };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
+  }, []);
 
   const eventHandlers = useMemo(
     () => ({
@@ -97,7 +105,7 @@ export default function DwellingLocationMap({ position, layer, flyTarget, onChan
   return (
     <MapContainer
       center={initialCenter}
-      zoom={position ? INITIAL_ZOOM_WITH_PIN : INITIAL_ZOOM_WITHOUT_PIN}
+      zoom={initialZoom}
       maxZoom={MAX_ZOOM}
       scrollWheelZoom
       /* `isolate`: los paneles de Leaflet (z-index hasta 1000) no pasan por encima del encabezado y el pie de la modal. */

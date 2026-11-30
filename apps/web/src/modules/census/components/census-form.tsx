@@ -17,7 +17,14 @@ import {
   wallMaterialLabels,
 } from "@juveco/shared/dwellings";
 import type { EFamilyRelationship } from "@juveco/shared/families";
-import { NEIGHBORHOODS } from "@juveco/shared/neighborhoods";
+import {
+  POPULATED_CENTERS,
+  hasNeighborhoods,
+  neighborhoodOf,
+  neighborhoodsOf,
+  populatedCenterOf,
+  wholeCenterZoneOf,
+} from "@juveco/shared/neighborhoods";
 import { formatInternationalPhone, phoneError } from "@juveco/shared/phones";
 import { PHOTOS_MAX } from "@juveco/shared/photos";
 import { ChevronLeft, ChevronRight, CirclePlus, MapPin, Pencil, RotateCcw, Star, Trash2, Zap } from "lucide-react";
@@ -75,7 +82,10 @@ const LAST_STEP = STEPS.length;
 
 const WALL_MATERIAL_HELP = "Elige el material de las paredes. Si hay varios, el que más predomina.";
 const MATERIAL_OPTIONS: IOption[] = Object.entries(wallMaterialLabels).map(([value, label]) => ({ value, label }));
-const NEIGHBORHOOD_OPTIONS = NEIGHBORHOODS.map((neighborhood) => ({ value: neighborhood.id, label: neighborhood.name }));
+const POPULATED_CENTER_OPTIONS = POPULATED_CENTERS.map((center) => ({ value: center.id as string, label: center.name }));
+
+const neighborhoodOptionsOf = (populatedCenterId: string) =>
+  neighborhoodsOf(populatedCenterId).map((neighborhood) => ({ value: neighborhood.id, label: neighborhood.name }));
 
 type TErrors = Partial<Record<string, string>>;
 
@@ -96,7 +106,8 @@ interface ICensusFormProps {
 /**
  * Formulario público de empadronamiento: cualquiera lo llena sin cuenta (voluntarios o las mismas
  * familias), pensado para el celular y para gente que no maneja bien la tecnología.
- * - Portada: título, para qué sirve y el barrio; tocar un barrio ya pasa al siguiente paso.
+ * - Portada: título, para qué sirve y el centro poblado; en Samán, también el barrio. Tocar el
+ *   pueblo (o el barrio en Samán) ya pasa al siguiente paso.
  * - Luego, con el stepper arriba: Vivienda → Ubicación → Personas → Enviar.
  * - El avance se guarda solo en el aparato (si se recarga o se va la señal, se sigue).
  * - Antes de enviar: ver un resumen o enviar directamente. Queda pendiente hasta que un admin lo revisa.
@@ -118,6 +129,10 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
   const [isSendModalOpen, setIsSendModalOpen] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [errors, setErrors] = useState<TErrors>({});
+  /* El pueblo elegido en la portada; con barrios (Samán), se espera a que toque el barrio. */
+  const [populatedCenterId, setPopulatedCenterId] = useState(
+    () => populatedCenterOf(initialDraft?.dwelling.neighborhoodId ?? null)?.id ?? "",
+  );
   /* Las fotos quedan en el celular (IndexedDB) como el resto del borrador; se borran al enviar. */
   const Photos = useLocalPhotos({ isPersisted: true });
 
@@ -148,7 +163,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
   const takenPhones: ITakenPhone[] = people
     .filter((person) => person.key !== editing?.key && person.values.phone.number.trim() !== "")
     .map((person) => ({ phone: phoneKeyOf(person.values.phone), name: personNameOf(person) }));
-  const neighborhoodName = NEIGHBORHOODS.find((item) => item.id === dwelling.neighborhoodId)?.name ?? "";
+  const neighborhood = neighborhoodOf(dwelling.neighborhoodId);
   const submitterNumber = submitter.phone.number.trim();
   const submitterLabel = isSignedIn
     ? null
@@ -225,7 +240,17 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
     scrollToTop();
   };
 
+  /* Un pueblo sin barrios avanza de una vez con su zona; Samán muestra sus barrios debajo. */
+  const choosePopulatedCenter = (centerId: string) => {
+    setPopulatedCenterId(centerId);
+    const zone = hasNeighborhoods(centerId) ? null : wholeCenterZoneOf(centerId);
+    if (zone) {
+      chooseNeighborhood(zone.id);
+    }
+  };
+
   const startOver = () => {
+    setPopulatedCenterId("");
     clearDraft();
     Photos.clear();
     setDraft(EMPTY_DRAFT);
@@ -316,8 +341,9 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
     }
   };
 
-  /* Portada: título, para qué sirve y el barrio. Nada más, para que entre en la pantalla del celular. */
+  /* Portada: título, para qué sirve, el pueblo y, en Samán, el barrio. Nada más, para que entre en el celular. */
   if (step === BARRIO_STEP) {
+    const isBarrioAsked = populatedCenterId !== "" && hasNeighborhoods(populatedCenterId);
     return (
       <div className="space-y-5">
         <div>
@@ -327,16 +353,29 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
           </p>
         </div>
         <div className="space-y-2">
-          <Label id="census-neighborhood" className="text-base">
-            ¿En qué barrio está la casa?
+          <Label id="census-populated-center" className="text-base">
+            ¿En qué centro poblado está la casa?
           </Label>
           <ChoiceTiles
-            labelledBy="census-neighborhood"
-            options={NEIGHBORHOOD_OPTIONS}
-            value={dwelling.neighborhoodId}
-            onChange={chooseNeighborhood}
+            labelledBy="census-populated-center"
+            options={POPULATED_CENTER_OPTIONS}
+            value={populatedCenterId}
+            onChange={choosePopulatedCenter}
           />
         </div>
+        {isBarrioAsked && (
+          <div className="space-y-2">
+            <Label id="census-neighborhood" className="text-base">
+              ¿En qué barrio?
+            </Label>
+            <ChoiceTiles
+              labelledBy="census-neighborhood"
+              options={neighborhoodOptionsOf(populatedCenterId)}
+              value={dwelling.neighborhoodId}
+              onChange={chooseNeighborhood}
+            />
+          </div>
+        )}
       </div>
     );
   }
@@ -356,7 +395,8 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
 
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <MapPin aria-hidden className="size-4 text-primary" />
-              Barrio <span className="font-semibold text-foreground">{neighborhoodName}</span>
+              {neighborhood?.isWholeCenter ? "Centro poblado" : "Barrio"}{" "}
+              <span className="font-semibold text-foreground">{neighborhood?.name}</span>
               <button
                 type="button"
                 onClick={() => setStep(BARRIO_STEP)}
@@ -441,6 +481,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
             </StepHelp>
             <DwellingLocationStep
               position={dwelling.position}
+              neighborhoodId={dwelling.neighborhoodId || null}
               onChange={(position) => patchDwelling({ position })}
               locateLabel="Ubicarme"
             />

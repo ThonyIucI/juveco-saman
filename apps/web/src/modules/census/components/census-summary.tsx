@@ -2,7 +2,7 @@ import { Badge } from "@juveco/ui/components/badge";
 import { ageOn, todayInLima } from "@juveco/shared/dates";
 import { EWallMaterial, dwellingStatusLabels, wallMaterialLabels } from "@juveco/shared/dwellings";
 import { type EFamilyRelationship, familyRelationshipLabels } from "@juveco/shared/families";
-import { NEIGHBORHOODS } from "@juveco/shared/neighborhoods";
+import { neighborhoodOf, populatedCenterOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import { formatInternationalPhone } from "@juveco/shared/phones";
 import { type EGender, type EUserCondition, genderLabels, userConditionLabels } from "@juveco/shared/user-profiles";
@@ -98,7 +98,8 @@ interface ICensusSummaryProps {
 /** El resumen antes de enviar: lo justo para revisar de un vistazo. */
 export default function CensusSummary({ draft, photoUrls, submitterLabel }: ICensusSummaryProps) {
   const { dwelling, people } = draft;
-  const neighborhood = NEIGHBORHOODS.find((item) => item.id === dwelling.neighborhoodId)?.name ?? "—";
+  const neighborhood = neighborhoodOf(dwelling.neighborhoodId);
+  const populatedCenter = populatedCenterOf(dwelling.neighborhoodId);
   const material =
     dwelling.wallMaterial === EWallMaterial.OTHER
       ? dwelling.wallMaterialOther
@@ -112,7 +113,8 @@ export default function CensusSummary({ draft, photoUrls, submitterLabel }: ICen
       <section>
         <h3 className="font-heading text-base font-semibold text-foreground">Vivienda</h3>
         <dl className="divide-y divide-border">
-          <Row label="Barrio">{neighborhood}</Row>
+          <Row label="Centro poblado">{populatedCenter?.name ?? "—"}</Row>
+          {neighborhood && !neighborhood.isWholeCenter && <Row label="Barrio">{neighborhood.name}</Row>}
           <Row label="Estado">{dwellingStatusLabels[dwelling.status]}</Row>
           <Row label="Medidor">{dwelling.meterNumber.trim() || "Sin medidor"}</Row>
           <Row label="Paredes">{material}</Row>

@@ -41,6 +41,8 @@ let hasExplainedPermission = false;
 
 interface IDwellingLocationStepProps {
   position: ICoordinates | null;
+  /** El barrio o la zona de la vivienda: sin pin, el mapa abre en su pueblo. */
+  neighborhoodId: string | null;
   onChange: (position: ICoordinates | null) => void;
   /** El texto del botón del GPS: en el formulario público, «Ubicarme». */
   locateLabel?: string;
@@ -56,6 +58,7 @@ interface IDwellingLocationStepProps {
  */
 export default function DwellingLocationStep({
   position,
+  neighborhoodId,
   onChange,
   locateLabel = "Usar mi ubicación",
 }: IDwellingLocationStepProps) {
@@ -123,7 +126,13 @@ export default function DwellingLocationStep({
       )}
 
       <Suspense fallback={<Skeleton className="h-72 w-full rounded-lg sm:h-80" />}>
-        <DwellingLocationMap position={position} layer={layer} flyTarget={flyTarget} onChange={onChange} />
+        <DwellingLocationMap
+          position={position}
+          neighborhoodId={neighborhoodId}
+          layer={layer}
+          flyTarget={flyTarget}
+          onChange={onChange}
+        />
       </Suspense>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

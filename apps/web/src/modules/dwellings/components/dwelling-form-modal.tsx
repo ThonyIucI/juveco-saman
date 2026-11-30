@@ -20,7 +20,7 @@ import {
   meterAlreadyUsedMessage,
   wallMaterialLabels,
 } from "@juveco/shared/dwellings";
-import { NEIGHBORHOODS } from "@juveco/shared/neighborhoods";
+import { type TPopulatedCenterId, wholeCenterZoneOf } from "@juveco/shared/neighborhoods";
 import { PHOTOS_MAX } from "@juveco/shared/photos";
 import { useForm, useStore } from "@tanstack/react-form";
 import { ChevronLeft, ChevronRight, TriangleAlert, Zap } from "lucide-react";
@@ -32,8 +32,8 @@ import FieldLabel from "@/common/components/field-label";
 import FormSubmitButtons from "@/common/components/form-submit-buttons";
 import InfoTip from "@/common/components/info-tip";
 import Modal from "@/common/components/modal";
-import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import PhotoGrid from "@/common/components/photo-grid";
+import PlaceFields from "@/common/components/place-fields";
 import Select, { type IOption } from "@/common/components/select";
 import Stepper from "@/common/components/stepper";
 import TextField from "@/common/components/text-field";
@@ -56,10 +56,6 @@ const METER_HELP = "Número que se encuentra escrito en el medidor de luz.";
 const COMPACT_NAV_CLASS = "max-sm:flex-none! max-sm:px-3";
 const COMPACT_NAV_TEXT_CLASS = "hidden sm:inline";
 
-const NEIGHBORHOOD_OPTIONS: IOption[] = NEIGHBORHOODS.map((neighborhood) => ({
-  value: neighborhood.id,
-  label: neighborhood.name,
-}));
 const STATUS_OPTIONS: IOption[] = Object.entries(dwellingStatusLabels).map(([value, label]) => ({ value, label }));
 const MATERIAL_OPTIONS: IOption[] = Object.entries(wallMaterialLabels).map(([value, label]) => ({ value, label }));
 
@@ -92,8 +88,9 @@ const PHOTOS_STEP = 2;
 const NOTE_STEP = 3;
 const LAST_STEP = STEPS.length - 1;
 
-const buildDefaults = (dwelling?: IDwellingResource): IDwellingFormValues => ({
-  neighborhoodId: dwelling?.neighborhood.id ?? "",
+/* Una nueva arranca en la zona del pueblo elegido en el menú, si ese pueblo no tiene barrios. */
+const buildDefaults = (dwelling?: IDwellingResource, defaultNeighborhoodId = ""): IDwellingFormValues => ({
+  neighborhoodId: dwelling?.neighborhood.id ?? defaultNeighborhoodId,
   meterNumber: dwelling?.meterNumber ?? "",
   status: dwelling?.status ?? DEFAULT_DWELLING_STATUS,
   wallMaterial: dwelling?.wallMaterial ?? "",
@@ -132,6 +129,8 @@ interface IDwellingFormModalProps {
   open: boolean;
   /** Sin vivienda: alta. Con vivienda: edición (el barrio no cambia). */
   dwelling?: IDwellingResource;
+  /** El pueblo elegido en el menú: una nueva arranca ahí. `null` es «Todos». */
+  populatedCenterId?: TPopulatedCenterId | null;
   onSaved: (dwelling: IDwellingDetailResource) => void;
   onClose: () => void;
 }
@@ -143,8 +142,15 @@ interface IDwellingFormModalProps {
  * una confirmación lo repite; si no tiene medidor, la confirmación lo advierte. Un medidor
  * repetido solo avisa: varias casas pueden compartirlo. Al editar se puede saltar a cualquier paso.
  */
-export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: IDwellingFormModalProps) {
+export default function DwellingFormModal({
+  open,
+  dwelling,
+  populatedCenterId = null,
+  onSaved,
+  onClose,
+}: IDwellingFormModalProps) {
   const isEdit = Boolean(dwelling);
+  const defaultNeighborhoodId = populatedCenterId ? (wholeCenterZoneOf(populatedCenterId)?.id ?? "") : "";
   const SaveDwelling = useSaveDwelling();
   const NextCode = useGetNextDwellingCode();
   const MeterMatches = useFindMeterMatches();
@@ -155,7 +161,7 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
   const SavedPhotos = useDwellingPhotos();
 
   const form = useForm({
-    defaultValues: buildDefaults(dwelling),
+    defaultValues: buildDefaults(dwelling, defaultNeighborhoodId),
     onSubmit: async ({ value }) => {
       const payload = toPayload(value);
       if (dwelling) {
@@ -196,7 +202,7 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
 
   useEffect(() => {
     if (open) {
-      form.reset(buildDefaults(dwelling));
+      form.reset(buildDefaults(dwelling, defaultNeighborhoodId));
       setPending(null);
       setStep(FIRST_STEP);
       NextCode.clear();
@@ -396,40 +402,23 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
               }}
             >
               {(field) => (
-                <div className="space-y-2">
-                  <Label htmlFor={field.name}>Barrio</Label>
-                  {isEdit && dwelling ? (
-                    /* El barrio no cambia (el código lleva sus iniciales): el mismo select, bloqueado. */
-                    <Select
-                      inputId={field.name}
-                      options={NEIGHBORHOOD_OPTIONS}
-                      isDisabled
-                      isSearchable={false}
-                      value={NEIGHBORHOOD_OPTIONS.find((option) => option.value === dwelling.neighborhood.id) ?? null}
-                      onChange={() => undefined}
-                    />
-                  ) : (
-                    <Select
-                      inputId={field.name}
-                      options={NEIGHBORHOOD_OPTIONS}
-                      placeholder="Elige el barrio"
-                      isSearchable={false}
-                      isInvalid={field.state.meta.errors.length > 0}
-                      formatOptionLabel={(option) => (
-                        <NeighborhoodBadge neighborhood={{ id: option.value, name: option.label }} hasIcon={false} />
-                      )}
-                      value={NEIGHBORHOOD_OPTIONS.find((option) => option.value === field.state.value) ?? null}
-                      onBlur={field.handleBlur}
-                      onChange={(option) => field.handleChange(option?.value ?? "")}
-                    />
-                  )}
+                <>
+                  {/* El pueblo y el barrio no cambian al editar (el código lleva sus iniciales): bloqueados. */}
+                  <PlaceFields
+                    id={field.name}
+                    defaultPopulatedCenterId={isEdit ? undefined : (populatedCenterId ?? undefined)}
+                    isDisabled={isEdit}
+                    value={field.state.value}
+                    errors={field.state.meta.errors}
+                    onBlur={field.handleBlur}
+                    onChange={field.handleChange}
+                  />
                   {!isEdit && NextCode.code && (
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-sm text-muted-foreground sm:col-span-2">
                       Se le asignará <span className="font-mono font-semibold text-foreground">{NextCode.code}</span>
                     </p>
                   )}
-                  <FieldError errors={field.state.meta.errors} />
-                </div>
+                </>
               )}
             </form.Field>
 
@@ -538,7 +527,11 @@ export default function DwellingFormModal({ open, dwelling, onSaved, onClose }: 
             {step === LOCATION_STEP && (
               <form.Field name="position">
                 {(field) => (
-                  <DwellingLocationStep position={position} onChange={(next) => field.handleChange(next)} />
+                  <DwellingLocationStep
+                    position={position}
+                    neighborhoodId={neighborhoodId || null}
+                    onChange={(next) => field.handleChange(next)}
+                  />
                 )}
               </form.Field>
             )}
