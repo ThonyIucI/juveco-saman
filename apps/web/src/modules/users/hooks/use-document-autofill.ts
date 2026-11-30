@@ -1,17 +1,19 @@
 import { useStore } from "@tanstack/react-form";
 import { useEffect, useRef } from "react";
 
-import { isoToWrittenDate } from "@/common/utils/person-form";
 import type { TPersonFormApi } from "@/modules/users/components/person-fields";
 import { type TDocumentLookupRequest, useDocumentLookup } from "@/modules/users/hooks/use-document-lookup";
 
-const AUTOFILL_FIELDS = ["firstName", "paternalLastName", "maternalLastName", "birthDate", "gender"] as const;
+/*
+  La fecha de nacimiento no se llena: la consulta la devuelve errada (llegaba la de hoy) y
+  quedaba como cierta (Thony, 2026-11-30). Se escribe a mano.
+*/
+const AUTOFILL_FIELDS = ["firstName", "paternalLastName", "maternalLastName", "gender"] as const;
 type TAutofillField = (typeof AUTOFILL_FIELDS)[number];
 
 /**
  * Autocompletar una persona nueva con su DNI (RENIEC vía id-pos) en cualquier formulario con los
- * campos de `personFormSchema`: al completar los 8 dígitos llena nombres, apellidos, fecha de
- * nacimiento y género.
+ * campos de `personFormSchema`: al completar los 8 dígitos llena nombres, apellidos y género.
  *
  * Se acuerda de lo que puso: al cambiar el DNI, lo que vino del DNI anterior se reemplaza por lo
  * del nuevo, pero lo que se escribió o corrigió a mano no se pisa. `isEnabled` en falso (editar,
@@ -31,7 +33,6 @@ export const useDocumentAutofill = (form: TPersonFormApi, isEnabled: boolean, lo
       firstName: result.firstName,
       paternalLastName: result.paternalLastName,
       maternalLastName: result.maternalLastName,
-      birthDate: result.birthDate ? isoToWrittenDate(result.birthDate) : "",
       gender: result.gender ?? "",
     };
     for (const name of AUTOFILL_FIELDS) {

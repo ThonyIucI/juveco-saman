@@ -274,7 +274,7 @@ export default function UserFormModal({
       isDirty={isDirty}
       open={open}
       title={isEdit ? "Editar usuario" : "Nuevo usuario"}
-      width="lg"
+      width="xl"
       onClose={onClose}
       footer={
         <form.Subscribe selector={(state) => state.isSubmitting}>

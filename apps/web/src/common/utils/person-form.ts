@@ -16,6 +16,7 @@ import {
   CONDITION_NOTE_MAX_LENGTH,
   DOCUMENT_NUMBER_INVALID_MESSAGE,
   type EGender,
+  GENDER_INVALID_MESSAGE,
   type EUserCondition,
   type IUserProfile,
   type IUserProfileInput,
@@ -104,7 +105,7 @@ export const personFormSchema = z.object({
     return username === "" || isValidWhatsAppUsername(username);
   }, WHATSAPP_USERNAME_INVALID_MESSAGE),
   note: z.string().max(PERSON_NOTE_MAX_LENGTH, PERSON_NOTE_LENGTH_MESSAGE),
-  /* Datos del censo, todos opcionales. */
+  /* Datos del censo: opcionales, salvo el género. */
   documentNumber: z
     .string()
     .trim()
@@ -116,8 +117,8 @@ export const personFormSchema = z.object({
       context.addIssue({ code: "custom", message });
     }
   }),
-  /* "" = sin género. */
-  gender: z.string(),
+  /* Obligatorio: femenino o masculino (Thony, 2026-11-30). */
+  gender: z.string().refine(isGender, GENDER_INVALID_MESSAGE),
   conditions: z.array(z.string()),
   conditionNote: z.string().max(CONDITION_NOTE_MAX_LENGTH, CONDITION_NOTE_LENGTH_MESSAGE),
 });

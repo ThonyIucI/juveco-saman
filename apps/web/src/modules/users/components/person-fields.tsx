@@ -242,15 +242,15 @@ export const GENDER_SELECTED_CLASS: Record<EGender, string> = {
 };
 
 /**
- * Femenino o masculino en **un solo grupo de botones unidos**. Opcional: tocar el elegido lo
- * desmarca, y sin ninguno queda «sin especificar».
+ * Femenino o masculino en **un solo grupo de botones unidos**. Obligatorio: una vez elegido,
+ * solo se cambia por el otro; no se puede dejar sin ninguno.
  */
 export function PersonGenderField({ form }: IPersonFieldsProps) {
   return (
     <form.Field name="gender">
       {(field) => (
         <div className="space-y-2">
-          <Label id={GENDER_LABEL_ID} isOptional>Género</Label>
+          <Label id={GENDER_LABEL_ID}>Género</Label>
           <div
             role="radiogroup"
             aria-labelledby={GENDER_LABEL_ID}
@@ -264,7 +264,7 @@ export function PersonGenderField({ form }: IPersonFieldsProps) {
                   type="button"
                   role="radio"
                   aria-checked={isSelected}
-                  onClick={() => field.handleChange(isSelected ? "" : value)}
+                  onClick={() => field.handleChange(value)}
                   className={cn(
                     "flex flex-1 cursor-pointer items-center justify-center gap-2 text-sm font-semibold transition-colors outline-none focus-visible:bg-muted",
                     isSelected ? GENDER_SELECTED_CLASS[value] : "text-muted-foreground hover:bg-muted",
