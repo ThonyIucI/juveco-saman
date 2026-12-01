@@ -278,7 +278,7 @@ function DwellingPage() {
         summary={shareDwelling ? dwellingSummaryOf(shareDwelling) : null}
         recipients={summaryRecipients}
         others={shareDwelling ? dwellingOtherRecipientsOf(shareDwelling, summaryRecipients) : []}
-        messageOf={approvedMessageOf}
+        messageOf={(recipientName) => approvedMessageOf(recipientName, dwelling?.code ?? "")}
         onClose={closeSummary}
       />
 

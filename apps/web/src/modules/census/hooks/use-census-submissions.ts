@@ -1,4 +1,5 @@
 import type {
+  ICensusMemberInput,
   ICensusSubmissionDetailResource,
   ICensusSubmissionInput,
   ICensusSubmissionResource,
@@ -14,6 +15,7 @@ import {
   listCensusSubmissionsRequest,
   rejectCensusSubmissionRequest,
   submitCensusRequest,
+  updateCensusSubmissionMembersRequest,
 } from "@/modules/census/services/census.service";
 
 /** Envía el formulario público, con sus fotos. Si las fotos fallan, la solicitud igual queda y se avisa. */
@@ -75,6 +77,18 @@ export const useRejectCensusSubmission = () => {
     handleRequest(async () => {
       const result = await rejectCensusSubmissionRequest(id, { reason });
       toast.success("Solicitud rechazada");
+      return result;
+    });
+  return { loading, handler };
+};
+
+/** Corrige, quita o agrega personas antes de aprobar. Devuelve la solicitud con sus coincidencias nuevas. */
+export const useUpdateCensusSubmissionMembers = () => {
+  const { loading, handleRequest } = useRequest<ICensusSubmissionDetailResource>();
+  const handler = (id: string, members: ICensusMemberInput[], successMessage: string) =>
+    handleRequest(async () => {
+      const result = await updateCensusSubmissionMembersRequest(id, members);
+      toast.success(successMessage);
       return result;
     });
   return { loading, handler };

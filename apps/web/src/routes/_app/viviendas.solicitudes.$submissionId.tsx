@@ -4,11 +4,14 @@ import { Skeleton } from "@juveco/ui/components/skeleton";
 import { cn } from "@juveco/ui/lib/utils";
 import {
   ECensusSubmissionStatus,
+  type ICensusMemberInput,
   type ICensusSubmissionDetailResource,
   familyIndexOf,
+  submissionReferenceOf,
 } from "@juveco/shared/census-submissions";
 import { DWELLING_COORDINATE_DECIMALS, mapsUrlOf, wallMaterialText } from "@juveco/shared/dwellings";
 import { neighborhoodOf } from "@juveco/shared/neighborhoods";
+import { fullName } from "@juveco/shared/people";
 import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
 import type { IPhotoResource } from "@juveco/shared/photos";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -29,6 +32,7 @@ import {
 import { type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 
+import ConfirmModal from "@/common/components/confirm-modal";
 import { DataRow, MissingValue, SectionTitle } from "@/common/components/flat-section";
 import Loadable from "@/common/components/loadable";
 import PageBox from "@/common/components/page-box";
@@ -39,6 +43,7 @@ import WhatsAppButton from "@/common/components/whatsapp-button";
 import { useBoolean } from "@/common/hooks/use-boolean";
 import { useChromeHidden } from "@/common/hooks/use-chrome-hidden";
 import { formatShortDate } from "@/common/utils/format-date";
+import CensusPersonModal, { type ITakenPhone, phoneKeyOf } from "@/modules/census/components/census-person-modal";
 import RejectSubmissionModal from "@/modules/census/components/reject-submission-modal";
 import ShareSummaryModal from "@/modules/census/components/share-summary-modal";
 import {
@@ -46,6 +51,7 @@ import {
   submissionRecipientsOf,
   submissionSummaryOf,
 } from "@/modules/census/utils/submission-summary";
+import { toCensusMember, toMemberPersonValues } from "@/modules/census/utils/census-members";
 import { confirmationMessageOf } from "@/modules/census/utils/summary-share";
 import SubmissionMemberList, {
   SECTION_TITLE_CLASS,
@@ -57,9 +63,11 @@ import {
   useCensusSubmissionPhotos,
   useGetCensusSubmission,
   useRejectCensusSubmission,
+  useUpdateCensusSubmissionMembers,
 } from "@/modules/census/hooks/use-census-submissions";
 import { censusSubmissionPhotoUrl } from "@/modules/census/services/census.service";
 import DwellingStatusBadge from "@/modules/dwellings/components/dwelling-status-badge";
+import type { TMemberPersonValues } from "@/modules/dwellings/utils/member-form";
 
 export const Route = createFileRoute("/_app/viviendas/solicitudes/$submissionId")({
   component: SubmissionReviewPage,
@@ -75,6 +83,29 @@ const needsDecision = (submission: ICensusSubmissionDetailResource, index: numbe
 
 const initialDecisions = (submission: ICensusSubmissionDetailResource): TMemberDecision[] =>
   submission.payload.members.map((_, index) => (needsDecision(submission, index) ? undefined : null));
+
+/*
+  Tras corregir las personas, lo ya decidido de las demás se mantiene si sigue valiendo (la
+  registrada elegida aún es un parecido). `previous` ya viene alineado con las personas nuevas.
+*/
+const keptDecisions = (submission: ICensusSubmissionDetailResource, previous: TMemberDecision[]): TMemberDecision[] =>
+  submission.payload.members.map((_, index) => {
+    if (!needsDecision(submission, index)) {
+      return null;
+    }
+    const decision = previous[index];
+    const isStillValid =
+      decision === null ||
+      (decision !== undefined && (submission.candidates[index] ?? []).some((candidate) => candidate.userId === decision));
+    return isStillValid ? decision : undefined;
+  });
+
+/** A quién se corrige (`index`) o a qué familia se agrega (`index` en `null`), con sus datos al abrir. */
+interface IPersonTarget {
+  index: number | null;
+  family: number;
+  values: TMemberPersonValues | null;
+}
 
 const plural = (count: number, singular: string, pluralText: string) => `${count} ${count === 1 ? singular : pluralText}`;
 
@@ -298,12 +329,15 @@ function SubmissionReviewPage() {
   const GetSubmission = useGetCensusSubmission();
   const ApproveSubmission = useApproveCensusSubmission();
   const RejectSubmission = useRejectCensusSubmission();
+  const UpdateMembers = useUpdateCensusSubmissionMembers();
   /* Aparte: vienen de Drive y no deben frenar la revisión. */
   const SubmissionPhotoList = useCensusSubmissionPhotos();
   const showReject = useBoolean();
   const showShare = useBoolean();
   const [decisions, setDecisions] = useState<TMemberDecision[]>([]);
   const [hasTriedApprove, setHasTriedApprove] = useState(false);
+  const [personTarget, setPersonTarget] = useState<IPersonTarget | null>(null);
+  const [removeIndex, setRemoveIndex] = useState<number | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -321,9 +355,86 @@ function SubmissionReviewPage() {
   const { submission } = GetSubmission;
   const isLoading = GetSubmission.loading && submission === null;
   const isPending = submission?.status === ECensusSubmissionStatus.PENDING;
+  const reference = submission ? submissionReferenceOf(submission.id) : null;
   /* Solo con la modal abierta: si un dato raro rompe el resumen, no se cae la revisión. */
   const shareSubmission = showShare.active ? submission : null;
   const shareRecipients = shareSubmission ? submissionRecipientsOf(shareSubmission) : [];
+
+  const members = submission?.payload.members ?? [];
+  /* Dos personas de la casa no comparten celular: los de las demás (no el de quien se corrige). */
+  const takenPhones: ITakenPhone[] = members.flatMap((member, index) =>
+    index !== personTarget?.index && member.person.phone
+      ? [{ phone: phoneKeyOf(member.person.phone), name: fullName(member.person) }]
+      : [],
+  );
+  const removeTarget = removeIndex === null ? null : (members[removeIndex] ?? null);
+
+  /*
+    Corregir antes de aprobar (Thony, 2026-12-01): se guarda en la solicitud y vuelve con las
+    coincidencias por DNI y los parecidos de las personas nuevas.
+  */
+  const saveMembers = async (
+    next: ICensusMemberInput[],
+    alignedDecisions: TMemberDecision[],
+    message: string,
+  ): Promise<boolean> => {
+    if (!submission || UpdateMembers.loading) {
+      return false;
+    }
+    const updated = await UpdateMembers.handler(submission.id, next, message);
+    if (!updated) {
+      return false;
+    }
+    GetSubmission.onReplace(updated);
+    setDecisions(keptDecisions(updated, alignedDecisions));
+    setHasTriedApprove(false);
+    return true;
+  };
+
+  /* Un solo jefe(a) por familia: si se marca a otra persona, la anterior deja de serlo. */
+  const savePerson = (values: TMemberPersonValues): Promise<boolean> => {
+    if (!submission || !personTarget) {
+      return Promise.resolve(false);
+    }
+    const { index, family } = personTarget;
+    const saved = toCensusMember(values, family, submission.payload.dwelling.neighborhoodId);
+    const cleared = values.isHead
+      ? members.map((member) => (familyIndexOf(member) === family ? { ...member, isHead: false } : member))
+      : members;
+    if (index === null) {
+      return saveMembers([...cleared, saved], [...decisions, undefined], "Persona agregada a la solicitud");
+    }
+    return saveMembers(
+      cleared.map((member, position) => (position === index ? saved : member)),
+      decisions.map((decision, position) => (position === index ? undefined : decision)),
+      "Persona corregida",
+    );
+  };
+
+  const confirmRemove = async () => {
+    if (removeIndex === null) {
+      return;
+    }
+    const isRemoved = await saveMembers(
+      members.filter((_, position) => position !== removeIndex),
+      decisions.filter((_, position) => position !== removeIndex),
+      "Persona quitada de la solicitud",
+    );
+    if (isRemoved) {
+      setRemoveIndex(null);
+    }
+  };
+
+  const memberEditing = {
+    onEdit: (index: number) => {
+      const member = members[index];
+      if (member) {
+        setPersonTarget({ index, family: familyIndexOf(member), values: toMemberPersonValues(member) });
+      }
+    },
+    onRemove: setRemoveIndex,
+    onAdd: (family: number) => setPersonTarget({ index: null, family, values: null }),
+  };
 
   const decide = (index: number, decision: string | null) =>
     setDecisions((current) => current.map((value, position) => (position === index ? decision : value)));
@@ -362,7 +473,7 @@ function SubmissionReviewPage() {
     <PageContainer>
       <PageBox>
         <PageHeader
-          title="Solicitud"
+          title={reference ? `Solicitud ${reference}` : "Solicitud"}
           titleAction={submission && <SubmissionStatusBadge status={submission.status} />}
           back={{ label: "Volver a las solicitudes", onClick: () => navigate({ to: "/viviendas/solicitudes" }) }}
           action={
@@ -419,6 +530,7 @@ function SubmissionReviewPage() {
                 decisions={decisions}
                 hasTriedApprove={hasTriedApprove}
                 onDecide={decide}
+                editing={isPending ? memberEditing : undefined}
               />
             </div>
           )}
@@ -439,18 +551,40 @@ function SubmissionReviewPage() {
       <ShareSummaryModal
         open={showShare.active}
         description="Envíale a la familia sus datos para que los confirme antes de aprobar."
-        fileName="datos-por-confirmar"
+        fileName={reference ?? "datos-por-confirmar"}
         summary={shareSubmission ? submissionSummaryOf(shareSubmission) : null}
         recipients={shareRecipients}
         others={shareSubmission ? submissionOtherRecipientsOf(shareSubmission, shareRecipients) : []}
         messageOf={(recipientName) =>
-          confirmationMessageOf(
-            recipientName,
-            submission?.memberCount ?? 0,
-            (SubmissionPhotoList.photos?.length ?? 0) > 0,
-          )
+          confirmationMessageOf(recipientName, {
+            reference: reference ?? "",
+            memberCount: submission?.memberCount ?? 0,
+            hasPhotos: (SubmissionPhotoList.photos?.length ?? 0) > 0,
+          })
         }
         onClose={showShare.off}
+      />
+
+      <CensusPersonModal
+        open={personTarget !== null}
+        initialValues={personTarget?.values ?? null}
+        isFirstPerson={false}
+        takenPhones={takenPhones}
+        isReview
+        isSaving={UpdateMembers.loading}
+        onSave={savePerson}
+        onClose={() => setPersonTarget(null)}
+      />
+
+      <ConfirmModal
+        open={removeTarget !== null}
+        title={`¿Quitar a ${removeTarget ? fullName(removeTarget.person) : ""} de la solicitud?`}
+        description="No se borra a nadie del padrón: solo deja de estar en esta solicitud."
+        confirmLabel="Quitar"
+        variant="destructive"
+        loading={UpdateMembers.loading}
+        onConfirm={confirmRemove}
+        onCancel={() => setRemoveIndex(null)}
       />
 
       <RejectSubmissionModal

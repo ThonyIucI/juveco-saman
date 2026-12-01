@@ -1,4 +1,5 @@
 import { Badge } from "@juveco/ui/components/badge";
+import { Button } from "@juveco/ui/components/button";
 import { cn } from "@juveco/ui/lib/utils";
 import {
   type ICensusMemberCandidate,
@@ -8,8 +9,10 @@ import {
 } from "@juveco/shared/census-submissions";
 import { familyRelationshipLabels } from "@juveco/shared/families";
 import { fullName } from "@juveco/shared/people";
+import { Pencil, UserMinus, UserPlus } from "lucide-react";
 
 import { GroupBlock, SectionTitle } from "@/common/components/flat-section";
+import RowActions, { type IRowAction } from "@/common/components/row-actions";
 import { sortHeadThenAgeDesc } from "@/common/utils/sort-by-age";
 import PersonCard from "@/modules/users/components/person-card";
 
@@ -104,10 +107,21 @@ interface IMemberItemProps {
   decision: TMemberDecision;
   hasTriedApprove: boolean;
   onDecide: (index: number, decision: string | null) => void;
+  /** Sin acciones: la solicitud ya se revisó. */
+  actions: IRowAction[] | null;
 }
 
 /* Una persona de la solicitud: la card común, con su badge de «ya existe» y la decisión de parecidos. */
-function MemberItem({ member, index, match, candidates, decision, hasTriedApprove, onDecide }: IMemberItemProps) {
+function MemberItem({
+  member,
+  index,
+  match,
+  candidates,
+  decision,
+  hasTriedApprove,
+  onDecide,
+  actions,
+}: IMemberItemProps) {
   const { person } = member;
   const details = person.details;
   return (
@@ -122,6 +136,7 @@ function MemberItem({ member, index, match, candidates, decision, hasTriedApprov
       birthDate={details?.birthDate ?? null}
       conditions={details?.conditions ?? []}
       phone={person.phone ?? null}
+      action={actions && <RowActions actions={actions} isBordered />}
       badges={
         /* Ya registrada por su DNI: se vincula y actualiza sola; si vive en otra vivienda, frena la aprobación. */
         match &&
@@ -153,6 +168,15 @@ interface ISubmissionMemberListProps {
   /** Ya intentó aprobar: se marcan las que faltan decidir. */
   hasTriedApprove: boolean;
   onDecide: (index: number, decision: string | null) => void;
+  /**
+   * Pendiente: corregir, quitar o agregar personas antes de aprobar (Thony, 2026-12-01: llegó una
+   * persona que no vive ahí y faltaba otra). Sin esto, solo se mira.
+   */
+  editing?: {
+    onEdit: (index: number) => void;
+    onRemove: (index: number) => void;
+    onAdd: (family: number) => void;
+  };
 }
 
 /* «Familia Pérez Ruiz» con los apellidos del jefe(a); sin ellos, «Familia 2». */
@@ -173,7 +197,26 @@ export default function SubmissionMemberList({
   decisions,
   hasTriedApprove,
   onDecide,
+  editing,
 }: ISubmissionMemberListProps) {
+  /* La última persona no se quita: una solicitud tiene al menos una. */
+  const canRemove = members.length > 1;
+  const actionsOf = (index: number): IRowAction[] | null =>
+    editing
+      ? [
+          { icon: Pencil, label: "Corregir persona", inline: true, onClick: () => editing.onEdit(index) },
+          ...(canRemove
+            ? [
+                {
+                  icon: UserMinus,
+                  label: "Quitar de la solicitud",
+                  variant: "destructive" as const,
+                  onClick: () => editing.onRemove(index),
+                },
+              ]
+            : []),
+        ]
+      : null;
   const familyIndexes = [...new Set(members.map(familyIndexOf))].sort((first, second) => first - second);
   const isGrouped = familyIndexes.length > 1;
 
@@ -208,9 +251,16 @@ export default function SubmissionMemberList({
                     decision={decisions[index]}
                     hasTriedApprove={hasTriedApprove}
                     onDecide={onDecide}
+                    actions={actionsOf(index)}
                   />
                 ))}
               </ul>
+              {editing && (
+                <Button variant="link" className="mt-2 h-auto px-0" onClick={() => editing.onAdd(familyIndex)}>
+                  <UserPlus />
+                  Agregar persona
+                </Button>
+              )}
             </GroupBlock>
           );
         })}

@@ -102,6 +102,16 @@ export interface ICensusSubmissionResource {
   createdAt: string;
 }
 
+const SUBMISSION_REFERENCE_LENGTH = 6;
+
+/**
+ * El código corto de una solicitud («S-4F2A9C»), que aún no tiene código de vivienda: va en el
+ * mensaje que se le manda a la familia para saber a cuál responden (Thony, 2026-12-01). Sale del
+ * final del id: el inicio de un uuidv7 es la hora y se repite entre solicitudes del mismo día.
+ */
+export const submissionReferenceOf = (id: string): string =>
+  `S-${id.replace(/-/g, "").slice(-SUBMISSION_REFERENCE_LENGTH).toUpperCase()}`;
+
 /** Una persona de la solicitud que ya está registrada (por su DNI): al aprobar se vincula y se actualiza. */
 export interface ICensusMemberMatch {
   userId: string;

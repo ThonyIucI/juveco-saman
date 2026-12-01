@@ -1,5 +1,6 @@
 import type {
   ICensusApproveInput,
+  ICensusMemberInput,
   ICensusRejectInput,
   ICensusSubmissionDetailResource,
   ICensusSubmissionInput,
@@ -60,6 +61,10 @@ export const getCensusSubmissionRequest = (id: string, signal?: AbortSignal) =>
 
 export const approveCensusSubmissionRequest = (id: string, payload: ICensusApproveInput) =>
   apiRequest<{ dwellingId: string }>(`${submissionPath(id)}/approve`, { method: "POST", body: payload });
+
+/** Reemplaza las personas de una solicitud pendiente (corregidas antes de aprobar). */
+export const updateCensusSubmissionMembersRequest = (id: string, members: ICensusMemberInput[]) =>
+  apiRequest<ICensusSubmissionDetailResource>(`${submissionPath(id)}/members`, { method: "PUT", body: { members } });
 
 export const rejectCensusSubmissionRequest = (id: string, payload: ICensusRejectInput) =>
   apiRequest<ICensusSubmissionDetailResource>(`${submissionPath(id)}/reject`, { method: "POST", body: payload });

@@ -16,7 +16,6 @@ import {
   dwellingStatusLabels,
   wallMaterialLabels,
 } from "@juveco/shared/dwellings";
-import type { EFamilyRelationship } from "@juveco/shared/families";
 import {
   POPULATED_CENTERS,
   hasNeighborhoods,
@@ -38,8 +37,8 @@ import Stepper from "@/common/components/stepper";
 import TextField from "@/common/components/text-field";
 import { useLocalPhotos } from "@/common/hooks/use-local-photos";
 import { useSessionRole } from "@/common/hooks/use-session-role";
-import { toDetailsPayload, toPersonPayload } from "@/common/utils/person-form";
 import CensusContactStep from "@/modules/census/components/census-contact-step";
+import { toCensusMember } from "@/modules/census/utils/census-members";
 import CensusPersonModal, { type ITakenPhone, phoneKeyOf } from "@/modules/census/components/census-person-modal";
 import CensusSendModal from "@/modules/census/components/census-send-modal";
 import { personNameOf, personRoleOf } from "@/modules/census/components/census-summary";
@@ -294,17 +293,8 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
       return { ...current, people: nextPeople };
     });
 
-  const toMember = ({ values, family }: IPersonDraft): ICensusMemberInput => ({
-    person: {
-      ...toPersonPayload(values),
-      /* La persona vive en el barrio de la vivienda. */
-      neighborhoodId: dwelling.neighborhoodId,
-      details: toDetailsPayload(values),
-    },
-    isHead: values.isHead,
-    relationship: values.isHead ? undefined : (values.relationship as EFamilyRelationship),
-    family,
-  });
+  const toMember = ({ values, family }: IPersonDraft): ICensusMemberInput =>
+    toCensusMember(values, family, dwelling.neighborhoodId);
 
   const submit = async () => {
     const contactNumber = contactPhone.number.trim();

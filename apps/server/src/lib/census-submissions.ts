@@ -28,7 +28,7 @@ import { and, desc, eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 
 import { findCandidates, mergedPersonBody } from "./census-candidates";
-import type { TCensusSubmissionBody } from "./census-submission-input";
+import type { TCensusMembersUpdateBody, TCensusSubmissionBody } from "./census-submission-input";
 import { nextCodeOf } from "./dwelling-codes";
 import { DEFAULT_RELATIONSHIP, contactColumns } from "./dwelling-members";
 import { dwellingCodeOf } from "./dwelling-resources";
@@ -434,6 +434,30 @@ export const approveSubmission = async (
     });
   }
   return dwellingId;
+};
+
+/**
+ * Corrige las personas de una solicitud pendiente, antes de aprobarla (Thony, 2026-12-01). Solo
+ * cambia lo guardado de la solicitud: usuarios y viviendas se tocan recién al aprobar. Cada persona
+ * vive en el barrio de la vivienda, como en el formulario público.
+ */
+export const updateSubmissionMembers = async (
+  db: TDb,
+  id: string,
+  members: TCensusMembersUpdateBody["members"],
+): Promise<void> => {
+  const row = await findSubmissionRow(db, id);
+  assertPending(row);
+  const { neighborhoodId } = row.payload.dwelling;
+  const payload = {
+    ...row.payload,
+    members: members.map((member) => ({ ...member, person: { ...member.person, neighborhoodId } })),
+    /* Lo validado por zod deja opcionales (`undefined`) que el tipo guardado escribe como `null`. */
+  } as TPayload;
+  await db
+    .update(censusSubmissions)
+    .set({ payload, headName: headNameOf(payload), memberCount: payload.members.length })
+    .where(eq(censusSubmissions.id, id));
 };
 
 export const rejectSubmission = async (db: TDb, id: string, reviewerId: string, reason: string): Promise<void> => {

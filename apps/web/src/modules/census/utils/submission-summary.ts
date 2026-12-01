@@ -2,6 +2,7 @@ import {
   type ICensusMemberInput,
   type ICensusSubmissionDetailResource,
   familyIndexOf,
+  submissionReferenceOf,
 } from "@juveco/shared/census-submissions";
 import { familyNameOf, familyRelationshipLabels } from "@juveco/shared/families";
 import { fullName } from "@juveco/shared/people";
@@ -64,7 +65,8 @@ export const submissionSummaryOf = (submission: ICensusSubmissionDetailResource)
   const isGrouped = families.length > 1;
   const { submitterPhone } = submission;
   return {
-    heading: "Datos por confirmar",
+    /* Con su código, igual que la vivienda: si la familia responde con la imagen, se sabe cuál es. */
+    heading: `Solicitud ${submissionReferenceOf(submission.id)} por confirmar`,
     dwellingRows: dwellingRowsOf(payload.dwelling),
     families: families.map(({ familyIndex, indexed }) => ({
       key: String(familyIndex),

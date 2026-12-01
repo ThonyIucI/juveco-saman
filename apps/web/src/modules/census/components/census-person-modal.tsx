@@ -156,7 +156,15 @@ interface ICensusPersonModalProps {
   isFirstPerson: boolean;
   /** Los celulares de las demás personas de la casa: dos personas no comparten celular. */
   takenPhones: ITakenPhone[];
-  onSave: (values: TMemberPersonValues) => void;
+  /**
+   * La revisión de solicitudes (Thony, 2026-12-01): el DNI se consulta como admin (sin el límite
+   * del público), sin «Agregar y seguir» y la modal espera a que se guarde.
+   */
+  isReview?: boolean;
+  /** Mientras se guarda en la revisión. */
+  isSaving?: boolean;
+  /** En la revisión devuelve si se guardó: si no, la modal sigue abierta con lo escrito. */
+  onSave: (values: TMemberPersonValues) => void | Promise<boolean>;
   onClose: () => void;
 }
 
@@ -173,6 +181,8 @@ export default function CensusPersonModal({
   initialValues,
   isFirstPerson,
   takenPhones,
+  isReview = false,
+  isSaving = false,
   onSave,
   onClose,
 }: ICensusPersonModalProps) {
@@ -188,8 +198,10 @@ export default function CensusPersonModal({
   const form = useForm({
     defaultValues: EMPTY_MEMBER_PERSON,
     validators: { onSubmit: memberPersonSchema },
-    onSubmit: ({ value }) => {
-      onSave(value);
+    onSubmit: async ({ value }) => {
+      if ((await onSave(value)) === false) {
+        return;
+      }
       if (shouldContinue) {
         setShouldContinue(false);
         resetTo({ ...EMPTY_MEMBER_PERSON, isHead: false });
@@ -214,7 +226,11 @@ export default function CensusPersonModal({
   const documentNumber = useStore(form.store, (state) => state.values.documentNumber);
   /* Al corregir, solo consulta si se cambió el DNI: lo ya escrito no se pisa al abrir. */
   const isLookupEnabled = initialValues === null || documentNumber !== initialValues.documentNumber;
-  const autofill = useDocumentAutofill(personForm, isLookupEnabled, publicLookupDocumentRequest);
+  const autofill = useDocumentAutofill(
+    personForm,
+    isLookupEnabled,
+    isReview ? undefined : publicLookupDocumentRequest,
+  );
 
   /* Encontró a la persona: un toast, no texto metido en el formulario. */
   useEffect(() => {
@@ -292,10 +308,10 @@ export default function CensusPersonModal({
         isLastTab ? (
           <FormSubmitButtons
             formId={FORM_ID}
-            isSubmitting={false}
+            isSubmitting={isSaving}
             label={isEdit ? "Guardar cambios" : "Agregar"}
             continueLabel="Agregar y seguir con otra"
-            onSubmitAndContinue={isEdit ? undefined : () => submit(true)}
+            onSubmitAndContinue={isEdit || isReview ? undefined : () => submit(true)}
           />
         ) : (
           <Button type="button" className="min-w-32" onClick={goNext}>

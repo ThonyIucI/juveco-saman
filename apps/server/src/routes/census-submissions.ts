@@ -17,6 +17,7 @@ import { hashIp, verifyCaptcha } from "../lib/captcha";
 import {
   type TCensusSubmissionBody,
   censusApproveSchema,
+  censusMembersUpdateSchema,
   censusRejectSchema,
   censusSubmissionSchema,
 } from "../lib/census-submission-input";
@@ -31,6 +32,7 @@ import {
   listSubmissions,
   rejectSubmission,
   submissionPhotoResponse,
+  updateSubmissionMembers,
 } from "../lib/census-submissions";
 import { assertValidPhotos, photosFromBody } from "../lib/photo-uploads";
 import { lookupDocument } from "../lib/document-lookup";
@@ -50,6 +52,7 @@ export const CENSUS_ROUTES = {
   SUBMISSION: "/census-submissions/:id",
   APPROVE: "/census-submissions/:id/approve",
   REJECT: "/census-submissions/:id/reject",
+  MEMBERS: "/census-submissions/:id/members",
   PHOTOS: "/census-submissions/:id/photos",
   PHOTO: "/census-submissions/:id/photos/:fileId",
 } as const;
@@ -177,6 +180,15 @@ export const censusSubmissionRoutes = new Hono<TAppEnv>()
     const { mergeUserIds } = context.req.valid("json");
     const dwellingId = await approveSubmission(createDb(), context.req.param("id"), context.get("user").id, mergeUserIds);
     return ok(context, { dwellingId });
+  })
+
+  /* Antes de aprobar: corregir, quitar o agregar personas. Devuelve la solicitud con sus coincidencias nuevas. */
+  .put(CENSUS_ROUTES.MEMBERS, requireAuth, validateJson(censusMembersUpdateSchema), async (context) => {
+    const { members } = context.req.valid("json");
+    const db = createDb();
+    const id = context.req.param("id");
+    await updateSubmissionMembers(db, id, members);
+    return ok(context, await findSubmissionDetail(db, id));
   })
 
   .post(CENSUS_ROUTES.REJECT, requireAuth, validateJson(censusRejectSchema), async (context) => {

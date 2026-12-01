@@ -61,17 +61,36 @@ const greetingOf = (recipientName: string | null): string => {
   return `Hola${firstName ? `, ${firstName}` : ""}.`;
 };
 
-/** Vivienda ya aprobada: solo la copia. */
-export const approvedMessageOf = (recipientName: string | null): string =>
-  `${greetingOf(recipientName)} Esta es una copia de tus datos registrados.`;
+/*
+  El código va en el mensaje: cuando la familia responde, se sabe de qué vivienda o solicitud
+  habla (Thony, 2026-12-01: «me responden, pero luego no sé a qué solicitud pertenece»).
+*/
+
+/** Vivienda ya aprobada: la copia, con su código. */
+export const approvedMessageOf = (recipientName: string | null, dwellingCode: string): string =>
+  [
+    `${greetingOf(recipientName)} Esta es una copia de tus datos registrados.`,
+    `Código de vivienda: ${dwellingCode}`,
+  ].join("\n\n");
+
+interface IConfirmationMessage {
+  /** El código corto de la solicitud («S-4F2A9C»): aún no hay código de vivienda. */
+  reference: string;
+  memberCount: number;
+  hasPhotos: boolean;
+}
 
 /** Solicitud por aprobar: se pide confirmar cuántos viven y, si no mandaron fotos, las fotos. */
-export const confirmationMessageOf = (recipientName: string | null, memberCount: number, hasPhotos: boolean): string => {
+export const confirmationMessageOf = (
+  recipientName: string | null,
+  { reference, memberCount, hasPhotos }: IConfirmationMessage,
+): string => {
   const people = memberCount === 1 ? "1 persona" : `${memberCount} personas`;
   return [
     `${greetingOf(recipientName)} Esta es una copia de los datos registrados en el padrón de viviendas.`,
     `¿Nos confirma si en la vivienda solo viven ${people}?`,
     ...(hasPhotos ? [] : ["También necesitamos fotos de la vivienda que sirvan como evidencia. ¿Nos las puede enviar por aquí?"]),
+    `Código de solicitud: ${reference}`,
   ].join("\n\n");
 };
 

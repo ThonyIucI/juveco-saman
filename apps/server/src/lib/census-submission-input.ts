@@ -49,45 +49,55 @@ const normalizeFamilies = (members: TMember[]): TMember[] => {
   });
 };
 
-/**
- * Lo que manda el formulario público. Una casa puede tener varias familias, cada una con su jefe(a)
- * (decisión del backlog: «en una vivienda pueden vivir varias familias»).
- */
-export const censusSubmissionSchema = z
-  .object({
-    dwelling: submittedDwellingSchema,
-    members: z
-      .array(censusMemberSchema)
-      .min(1, CENSUS_MEMBERS_EMPTY_MESSAGE)
-      .max(CENSUS_MEMBERS_MAX, CENSUS_MEMBERS_TOO_MANY_MESSAGE),
-    contact: contactSchema.default(null),
-    /* Sin sesión es obligatorio (lo exige la ruta); con sesión no se manda. */
-    submitter: z
-      .object({
-        name: z
-          .string(CENSUS_SUBMITTER_NAME_MESSAGE)
-          .trim()
-          .min(1, CENSUS_SUBMITTER_NAME_MESSAGE)
-          .max(CENSUS_SUBMITTER_NAME_MAX_LENGTH, CENSUS_SUBMITTER_NAME_LENGTH_MESSAGE),
-        phone: phoneSchema.refine((phone) => phone !== null, CENSUS_SUBMITTER_PHONE_MESSAGE),
-      })
-      .nullable()
-      .default(null),
-    captchaToken: z.string().max(4096).optional(),
-  })
-  .superRefine((body, context) => {
-    const families = new Set(body.members.map((member) => member.family));
+/* Las personas de la solicitud: las del formulario público y las que corrige el admin al revisar. */
+const censusMembersSchema = z
+  .array(censusMemberSchema)
+  .min(1, CENSUS_MEMBERS_EMPTY_MESSAGE)
+  .max(CENSUS_MEMBERS_MAX, CENSUS_MEMBERS_TOO_MANY_MESSAGE)
+  .superRefine((members, context) => {
+    const families = new Set(members.map((member) => member.family));
     for (const family of families) {
-      const heads = body.members.filter((member) => member.family === family && member.isHead).length;
+      const heads = members.filter((member) => member.family === family && member.isHead).length;
       if (heads > 1) {
-        context.addIssue({ code: "custom", path: ["members"], message: CENSUS_FAMILY_ONE_HEAD_MESSAGE });
+        context.addIssue({ code: "custom", path: [], message: CENSUS_FAMILY_ONE_HEAD_MESSAGE });
         return;
       }
     }
   })
-  .transform((body) => ({ ...body, members: normalizeFamilies(body.members) }));
+  .transform(normalizeFamilies);
+
+/**
+ * Lo que manda el formulario público. Una casa puede tener varias familias, cada una con su jefe(a)
+ * (decisión del backlog: «en una vivienda pueden vivir varias familias»).
+ */
+export const censusSubmissionSchema = z.object({
+  dwelling: submittedDwellingSchema,
+  members: censusMembersSchema,
+  contact: contactSchema.default(null),
+    /* Sin sesión es obligatorio (lo exige la ruta); con sesión no se manda. */
+  submitter: z
+    .object({
+      name: z
+        .string(CENSUS_SUBMITTER_NAME_MESSAGE)
+        .trim()
+        .min(1, CENSUS_SUBMITTER_NAME_MESSAGE)
+        .max(CENSUS_SUBMITTER_NAME_MAX_LENGTH, CENSUS_SUBMITTER_NAME_LENGTH_MESSAGE),
+      phone: phoneSchema.refine((phone) => phone !== null, CENSUS_SUBMITTER_PHONE_MESSAGE),
+    })
+    .nullable()
+    .default(null),
+  captchaToken: z.string().max(4096).optional(),
+});
 
 export type TCensusSubmissionBody = z.infer<typeof censusSubmissionSchema>;
+
+/**
+ * Las personas corregidas por el admin antes de aprobar (Thony, 2026-12-01: llegó una persona que
+ * no vive ahí y faltaba otra). Reemplazan a las de la solicitud; el resto queda como llegó.
+ */
+export const censusMembersUpdateSchema = z.object({ members: censusMembersSchema });
+
+export type TCensusMembersUpdateBody = z.infer<typeof censusMembersUpdateSchema>;
 
 /* Sin cuerpo (o sin decisiones): todas las personas sin DNI coincidente se crean nuevas. */
 export const censusApproveSchema = z
