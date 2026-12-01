@@ -153,7 +153,7 @@ interface IPhotoViewerProps {
 }
 
 /* La foto en grande, con flechas para pasar a la anterior o la siguiente. */
-function PhotoViewer({ photos, index, onIndexChange }: IPhotoViewerProps) {
+export function PhotoViewer({ photos, index, onIndexChange }: IPhotoViewerProps) {
   const photo = index === null ? undefined : photos[index];
   const total = photos.length;
   const step = (direction: 1 | -1) => index !== null && onIndexChange((index + direction + total) % total);

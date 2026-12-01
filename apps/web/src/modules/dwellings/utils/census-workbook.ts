@@ -37,6 +37,7 @@ import {
 } from "@juveco/shared/user-profiles";
 import type { Borders, Cell, Fill, Workbook, Worksheet } from "exceljs";
 
+import { downloadBlob } from "@/common/utils/image-files";
 import { type ICensusEvent, formatEventTime, formatIsoDate } from "@/modules/dwellings/utils/census-event";
 
 /*
@@ -607,15 +608,6 @@ const buildWorkbook = (
     fillPeopleSheet(workbook.addWorksheet(group.name), group.name, group.dwellings, event);
   }
   return workbook;
-};
-
-const downloadBlob = (blob: Blob, fileName: string): void => {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.click();
-  URL.revokeObjectURL(url);
 };
 
 /* Como id-backend: «{Documento} Gdo. {dd.mm.aaaa}.xlsx» (Gdo. = generado). */

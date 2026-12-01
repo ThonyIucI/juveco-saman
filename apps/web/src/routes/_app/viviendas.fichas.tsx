@@ -2,12 +2,13 @@ import { Button, buttonVariants } from "@juveco/ui/components/button";
 import { Skeleton } from "@juveco/ui/components/skeleton";
 import { type TPopulatedCenterId, populatedCenterById } from "@juveco/shared/neighborhoods";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ChevronLeft, Printer } from "lucide-react";
+import { ChevronLeft, Loader2, Printer, TriangleAlert } from "lucide-react";
 import { useEffect } from "react";
 
 import Loadable from "@/common/components/loadable";
 import { isInPopulatedCenter } from "@/common/hooks/use-active-populated-center";
 import CensusSheet from "@/modules/dwellings/components/census-sheet";
+import { useDwellingsPhotos } from "@/modules/dwellings/hooks/use-dwellings-photos";
 import { useGetDwellingsExport } from "@/modules/dwellings/hooks/use-get-dwellings-export";
 import type { ICensusEvent } from "@/modules/dwellings/utils/census-event";
 
@@ -59,6 +60,7 @@ const PRINT_CSS = `
 function CensusSheetsPage() {
   const search = Route.useSearch();
   const Export = useGetDwellingsExport();
+  const Photos = useDwellingsPhotos();
   const populatedCenterId = (populatedCenterById(search.centro ?? null)?.id ?? null) as TPopulatedCenterId | null;
   const event: ICensusEvent = {
     emergencyType: search.emergencia ?? "",
@@ -80,6 +82,19 @@ function CensusSheetsPage() {
         .map((family, familyIndex) => ({ dwelling, family, familyIndex })),
     );
   const placeName = populatedCenterById(populatedCenterId)?.name ?? "Todos los centros poblados";
+  /* Las viviendas de estas fichas que tienen fotos: sus evidencias se piden una sola vez cada una. */
+  const photoDwellingIds = [
+    ...new Set(sheets.filter(({ dwelling }) => dwelling.photoCount > 0).map(({ dwelling }) => dwelling.id)),
+  ];
+  const isLoadingPhotos = Photos.pendingCount > 0;
+
+  /* Con el padrón ya cargado, las evidencias. */
+  useEffect(() => {
+    if (Export.dwellings) {
+      void Photos.handler(photoDwellingIds);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Export.dwellings]);
 
   return (
     <div className="min-h-svh bg-page print:bg-white">
@@ -97,10 +112,17 @@ function CensusSheetsPage() {
             {Export.dwellings && `: ${pluralize(sheets.length, "ficha", "fichas")}`}
           </p>
         </div>
-        <Button type="button" disabled={sheets.length === 0} onClick={() => window.print()}>
-          <Printer />
-          Imprimir o guardar PDF
+        {/* Se imprime cuando ya llegaron las evidencias: si no, saldrían hojas sin fotos. */}
+        <Button type="button" disabled={sheets.length === 0 || isLoadingPhotos} onClick={() => window.print()}>
+          {isLoadingPhotos ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Printer />}
+          {isLoadingPhotos ? "Cargando evidencias…" : "Imprimir o guardar PDF"}
         </Button>
+        {Photos.failedIds.length > 0 && (
+          <p role="status" className="flex w-full items-center gap-1.5 text-sm font-medium text-yellow">
+            <TriangleAlert aria-hidden className="size-4 shrink-0" />
+            {`No se pudieron cargar las evidencias de ${pluralize(Photos.failedIds.length, "vivienda", "viviendas")}. Recarga la página para intentar de nuevo.`}
+          </p>
+        )}
       </div>
 
       <Loadable isLoading={Export.loading && !Export.dwellings} skeleton={<SheetsSkeleton />}>
@@ -109,7 +131,14 @@ function CensusSheetsPage() {
         ) : (
           <div className="mx-auto max-w-[297mm] space-y-6 p-4 text-[11px] text-black print:max-w-none print:space-y-0 print:p-0">
             {sheets.map(({ dwelling, family, familyIndex }) => (
-              <CensusSheet key={family.id} dwelling={dwelling} family={family} familyIndex={familyIndex} event={event} />
+              <CensusSheet
+                key={family.id}
+                dwelling={dwelling}
+                family={family}
+                familyIndex={familyIndex}
+                event={event}
+                photos={dwelling.photoCount > 0 ? Photos.photosByDwelling.get(dwelling.id) : []}
+              />
             ))}
           </div>
         )}

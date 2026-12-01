@@ -15,9 +15,11 @@ import {
   livelihoodLabels,
 } from "@juveco/shared/families";
 import { ADMINISTRATIVE_LOCATION } from "@juveco/shared/neighborhoods";
+import type { IPhotoResource } from "@juveco/shared/photos";
 import { EPersonalDamage, EUserCondition, disabilityTypeLabels } from "@juveco/shared/user-profiles";
 import type { ReactNode } from "react";
 
+import CensusEvidence from "@/modules/dwellings/components/census-evidence";
 import {
   type ICensusEvent,
   formatEventTime,
@@ -118,10 +120,12 @@ interface ICensusSheetProps {
   /** Su lugar en la vivienda (0, 1…), para «Familia 2 de 3». */
   familyIndex: number;
   event: ICensusEvent;
+  /** Las fotos de la vivienda; `undefined` mientras se cargan. */
+  photos: IPhotoResource[] | undefined;
 }
 
 /** La ficha de una familia. Al imprimir empieza en una hoja nueva. */
-export default function CensusSheet({ dwelling, family, familyIndex, event }: ICensusSheetProps) {
+export default function CensusSheet({ dwelling, family, familyIndex, event, photos }: ICensusSheetProps) {
   const { members } = family;
   const familyCount = dwelling.families.length;
   const head = members.find((member) => member.relationship === EFamilyRelationship.HEAD);
@@ -261,6 +265,13 @@ export default function CensusSheet({ dwelling, family, familyIndex, event }: IC
           {extraItems.length > 0 && <DataGrid items={extraItems} />}
         </>
       )}
+
+      <CensusEvidence
+        dwellingId={dwelling.id}
+        dwellingCode={dwelling.code}
+        photoCount={dwelling.photoCount}
+        photos={photos}
+      />
     </section>
   );
 }
