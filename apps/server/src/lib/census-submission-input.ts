@@ -99,6 +99,11 @@ export const censusMembersUpdateSchema = z.object({ members: censusMembersSchema
 
 export type TCensusMembersUpdateBody = z.infer<typeof censusMembersUpdateSchema>;
 
+/** La vivienda corregida por el admin antes de aprobar: barrio, mapa, medidor, paredes, estado y nota. */
+export const censusDwellingUpdateSchema = z.object({ dwelling: submittedDwellingSchema });
+
+export type TCensusDwellingUpdateBody = z.infer<typeof censusDwellingUpdateSchema>;
+
 /* Sin cuerpo (o sin decisiones): todas las personas sin DNI coincidente se crean nuevas. */
 export const censusApproveSchema = z
   .object({

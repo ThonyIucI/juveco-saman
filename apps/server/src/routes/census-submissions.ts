@@ -17,12 +17,14 @@ import { hashIp, verifyCaptcha } from "../lib/captcha";
 import {
   type TCensusSubmissionBody,
   censusApproveSchema,
+  censusDwellingUpdateSchema,
   censusMembersUpdateSchema,
   censusRejectSchema,
   censusSubmissionSchema,
 } from "../lib/census-submission-input";
 import {
   type ISubmissionAuthor,
+  addSubmissionPhotos,
   approveSubmission,
   attachSubmissionPhotos,
   createSubmission,
@@ -31,7 +33,9 @@ import {
   listSubmissionPhotos,
   listSubmissions,
   rejectSubmission,
+  removeSubmissionPhoto,
   submissionPhotoResponse,
+  updateSubmissionDwelling,
   updateSubmissionMembers,
 } from "../lib/census-submissions";
 import { assertValidPhotos, photosFromBody } from "../lib/photo-uploads";
@@ -53,6 +57,7 @@ export const CENSUS_ROUTES = {
   APPROVE: "/census-submissions/:id/approve",
   REJECT: "/census-submissions/:id/reject",
   MEMBERS: "/census-submissions/:id/members",
+  DWELLING: "/census-submissions/:id/dwelling",
   PHOTOS: "/census-submissions/:id/photos",
   PHOTO: "/census-submissions/:id/photos/:fileId",
 } as const;
@@ -171,15 +176,34 @@ export const censusSubmissionRoutes = new Hono<TAppEnv>()
     ok(context, await listSubmissionPhotos(createDb(), context.req.param("id"))),
   )
 
+  /* Antes de aprobar: agregar o quitar fotos. Cada escritura responde la lista completa. */
+  .post(CENSUS_ROUTES.PHOTOS, requireAuth, async (context) => {
+    const files = photosFromBody(await context.req.parseBody({ all: true }));
+    return ok(context, await addSubmissionPhotos(createDb(), context.req.param("id"), files), 201);
+  })
+
   /* La imagen pasa por acá: los archivos de Drive son privados. */
   .get(CENSUS_ROUTES.PHOTO, requireAuth, async (context) =>
     submissionPhotoResponse(createDb(), context.req.param("id"), context.req.param("fileId")),
+  )
+
+  .delete(CENSUS_ROUTES.PHOTO, requireAuth, async (context) =>
+    ok(context, await removeSubmissionPhoto(createDb(), context.req.param("id"), context.req.param("fileId"))),
   )
 
   .post(CENSUS_ROUTES.APPROVE, requireAuth, validateJson(censusApproveSchema), async (context) => {
     const { mergeUserIds } = context.req.valid("json");
     const dwellingId = await approveSubmission(createDb(), context.req.param("id"), context.get("user").id, mergeUserIds);
     return ok(context, { dwellingId });
+  })
+
+  /* Antes de aprobar: corregir la vivienda (barrio, mapa, medidor…). Devuelve la solicitud al día. */
+  .put(CENSUS_ROUTES.DWELLING, requireAuth, validateJson(censusDwellingUpdateSchema), async (context) => {
+    const { dwelling } = context.req.valid("json");
+    const db = createDb();
+    const id = context.req.param("id");
+    await updateSubmissionDwelling(db, id, dwelling);
+    return ok(context, await findSubmissionDetail(db, id));
   })
 
   /* Antes de aprobar: corregir, quitar o agregar personas. Devuelve la solicitud con sus coincidencias nuevas. */

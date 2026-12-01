@@ -39,7 +39,7 @@ import Stepper from "@/common/components/stepper";
 import TextField from "@/common/components/text-field";
 import type { ICoordinates } from "@/common/hooks/use-current-position";
 import { useLocalPhotos } from "@/common/hooks/use-local-photos";
-import DwellingPhotoManager from "@/modules/dwellings/components/dwelling-photo-manager";
+import DwellingPhotoManager, { type IPhotoController } from "@/modules/dwellings/components/dwelling-photo-manager";
 import { useDwellingPhotos } from "@/modules/dwellings/hooks/use-dwelling-photos";
 import { useFindMeterMatches } from "@/modules/dwellings/hooks/use-find-meter-matches";
 import { useGetNextDwellingCode } from "@/modules/dwellings/hooks/use-get-next-dwelling-code";
@@ -88,9 +88,14 @@ const PHOTOS_STEP = 2;
 const NOTE_STEP = 3;
 const LAST_STEP = STEPS.length - 1;
 
+/** Lo que se carga en el formulario: una vivienda guardada o la de una solicitud. */
+type TDwellingSource = IDwellingInput & { neighborhoodId: string };
+
+const sourceOf = (dwelling: IDwellingResource): TDwellingSource => ({ ...dwelling, neighborhoodId: dwelling.neighborhood.id });
+
 /* Una nueva arranca en la zona del pueblo elegido en el menú, si ese pueblo no tiene barrios. */
-const buildDefaults = (dwelling?: IDwellingResource, defaultNeighborhoodId = ""): IDwellingFormValues => ({
-  neighborhoodId: dwelling?.neighborhood.id ?? defaultNeighborhoodId,
+const buildDefaults = (dwelling?: TDwellingSource, defaultNeighborhoodId = ""): IDwellingFormValues => ({
+  neighborhoodId: dwelling?.neighborhoodId ?? defaultNeighborhoodId,
   meterNumber: dwelling?.meterNumber ?? "",
   status: dwelling?.status ?? DEFAULT_DWELLING_STATUS,
   wallMaterial: dwelling?.wallMaterial ?? "",
@@ -125,8 +130,23 @@ interface IPendingCreate {
   code: string;
 }
 
+/**
+ * La vivienda de una solicitud pendiente, que aún no existe (Thony, 2026-12-01): se corrige antes de
+ * aprobar, también el barrio (el código se asigna recién al aprobar). Las fotos son las de la solicitud.
+ */
+export interface ISubmissionDwellingEdit {
+  submissionId: string;
+  dwelling: TDwellingSource;
+  photos: IPhotoController;
+  photoUrlOf: (photoId: string) => string;
+  /** `true` si se guardó: recién ahí se cierra. */
+  onSave: (dwelling: TDwellingSource) => Promise<boolean>;
+}
+
 interface IDwellingFormModalProps {
   open: boolean;
+  /** En vez de `dwelling`: corregir la de una solicitud. */
+  submission?: ISubmissionDwellingEdit;
   /** Sin vivienda: alta. Con vivienda: edición (el barrio no cambia). */
   dwelling?: IDwellingResource;
   /** El pueblo elegido en el menú: una nueva arranca ahí. `null` es «Todos». */
@@ -145,11 +165,13 @@ interface IDwellingFormModalProps {
 export default function DwellingFormModal({
   open,
   dwelling,
+  submission,
   populatedCenterId = null,
   onSaved,
   onClose,
 }: IDwellingFormModalProps) {
-  const isEdit = Boolean(dwelling);
+  const isEdit = Boolean(dwelling || submission);
+  const source = submission?.dwelling ?? (dwelling ? sourceOf(dwelling) : undefined);
   const defaultNeighborhoodId = populatedCenterId ? (wholeCenterZoneOf(populatedCenterId)?.id ?? "") : "";
   const SaveDwelling = useSaveDwelling();
   const NextCode = useGetNextDwellingCode();
@@ -161,9 +183,15 @@ export default function DwellingFormModal({
   const SavedPhotos = useDwellingPhotos();
 
   const form = useForm({
-    defaultValues: buildDefaults(dwelling, defaultNeighborhoodId),
+    defaultValues: buildDefaults(source, defaultNeighborhoodId),
     onSubmit: async ({ value }) => {
       const payload = toPayload(value);
+      if (submission) {
+        if (await submission.onSave({ ...payload, neighborhoodId: value.neighborhoodId })) {
+          onClose();
+        }
+        return;
+      }
       if (dwelling) {
         const saved = await SaveDwelling.update(dwelling.id, payload);
         if (saved) {
@@ -202,7 +230,7 @@ export default function DwellingFormModal({
 
   useEffect(() => {
     if (open) {
-      form.reset(buildDefaults(dwelling, defaultNeighborhoodId));
+      form.reset(buildDefaults(source, defaultNeighborhoodId));
       setPending(null);
       setStep(FIRST_STEP);
       NextCode.clear();
@@ -210,7 +238,7 @@ export default function DwellingFormModal({
       NewPhotos.clear();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, dwelling]);
+  }, [open, dwelling, submission?.submissionId]);
 
   /* Al editar, las fotos que ya tiene (de Drive). */
   useEffect(() => {
@@ -330,7 +358,7 @@ export default function DwellingFormModal({
         /* Fotos elegidas y sin subir también cuentan: cerrar las perdería. */
         isDirty={isDirty || NewPhotos.photos.length > 0}
         open={open}
-        title={isEdit ? `Editar ${dwelling?.code ?? "vivienda"}` : "Nueva vivienda"}
+        title={submission ? "Corregir vivienda" : isEdit ? `Editar ${dwelling?.code ?? "vivienda"}` : "Nueva vivienda"}
         width="lg"
         onClose={onClose}
         footer={
@@ -398,16 +426,19 @@ export default function DwellingFormModal({
               name="neighborhoodId"
               validators={{
                 onSubmit: ({ value }) =>
-                  !isEdit && !value ? { message: DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE } : undefined,
+                  !dwelling && !value ? { message: DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE } : undefined,
               }}
             >
               {(field) => (
                 <>
-                  {/* El pueblo y el barrio no cambian al editar (el código lleva sus iniciales): bloqueados. */}
+                  {/*
+                    El pueblo y el barrio no cambian al editar (el código lleva sus iniciales): bloqueados.
+                    En una solicitud sí: aún no tiene código.
+                  */}
                   <PlaceFields
                     id={field.name}
                     defaultPopulatedCenterId={isEdit ? undefined : (populatedCenterId ?? undefined)}
-                    isDisabled={isEdit}
+                    isDisabled={Boolean(dwelling)}
                     value={field.state.value}
                     errors={field.state.meta.errors}
                     onBlur={field.handleBlur}
@@ -540,11 +571,17 @@ export default function DwellingFormModal({
           {/* Paso 3 · Fotos (opcional). Al editar se guardan al instante, sin esperar «Guardar cambios». */}
           <div hidden={step !== PHOTOS_STEP} className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              {dwelling
+              {isEdit
                 ? "Las fotos se guardan al instante en Google Drive."
                 : `Opcional: la fachada y los daños, hasta ${PHOTOS_MAX}. Se suben al registrar la vivienda.`}
             </p>
-            {dwelling ? (
+            {submission ? (
+              <DwellingPhotoManager
+                dwellingId={submission.submissionId}
+                controller={submission.photos}
+                photoUrlOf={submission.photoUrlOf}
+              />
+            ) : dwelling ? (
               <DwellingPhotoManager dwellingId={dwelling.id} controller={SavedPhotos} />
             ) : (
               <PhotoGrid

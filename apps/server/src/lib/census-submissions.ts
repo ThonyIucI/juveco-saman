@@ -23,20 +23,31 @@ import { EFamilyRelationship } from "@juveco/shared/families";
 import { neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import type { IPhone } from "@juveco/shared/phones";
-import type { IPhotoResource } from "@juveco/shared/photos";
+import { type IPhotoResource, PHOTO_NOT_FOUND_MESSAGE } from "@juveco/shared/photos";
 import { and, desc, eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 
 import { findCandidates, mergedPersonBody } from "./census-candidates";
-import type { TCensusMembersUpdateBody, TCensusSubmissionBody } from "./census-submission-input";
+import type {
+  TCensusDwellingUpdateBody,
+  TCensusMembersUpdateBody,
+  TCensusSubmissionBody,
+} from "./census-submission-input";
 import { nextCodeOf } from "./dwelling-codes";
 import { DEFAULT_RELATIONSHIP, contactColumns } from "./dwelling-members";
 import { dwellingCodeOf } from "./dwelling-resources";
 import { badRequest, conflict, notFound } from "./errors";
-import { createPendingFolder, isDriveConfigured, listFiles, moveToRootAndRename, trashFile } from "./google-drive";
+import {
+  createPendingFolder,
+  isDriveConfigured,
+  isFileInFolder,
+  listFiles,
+  moveToRootAndRename,
+  trashFile,
+} from "./google-drive";
 import { newId } from "./ids";
 import { assertPersonAvailable, personInsertStatements, personUpdateStatements } from "./person-records";
-import { dwellingFolderName, photoResponse, uploadPhotos, withDrive } from "./photo-uploads";
+import { assertValidPhotos, dwellingFolderName, photoResponse, uploadPhotos, withDrive } from "./photo-uploads";
 import { findUserByDocument, loadUserProfile } from "./user-profiles";
 
 type TDb = ReturnType<typeof createDb>;
@@ -458,6 +469,63 @@ export const updateSubmissionMembers = async (
     .update(censusSubmissions)
     .set({ payload, headName: headNameOf(payload), memberCount: payload.members.length })
     .where(eq(censusSubmissions.id, id));
+};
+
+/**
+ * Corrige la vivienda de una solicitud pendiente (Thony, 2026-12-01): el barrio, el mapa y lo
+ * demás. Las personas se mudan con ella al barrio nuevo, como en el formulario público.
+ */
+export const updateSubmissionDwelling = async (
+  db: TDb,
+  id: string,
+  dwelling: TCensusDwellingUpdateBody["dwelling"],
+): Promise<void> => {
+  const row = await findSubmissionRow(db, id);
+  assertPending(row);
+  const { neighborhoodId } = dwelling;
+  const payload = {
+    ...row.payload,
+    dwelling,
+    members: row.payload.members.map((member) => ({ ...member, person: { ...member.person, neighborhoodId } })),
+  } as TPayload;
+  await db.update(censusSubmissions).set({ payload, neighborhoodId }).where(eq(censusSubmissions.id, id));
+};
+
+const NO_PHOTOS_MESSAGE = "Elige al menos una foto.";
+
+/** Agrega fotos a una solicitud pendiente (hasta 5 en total). La carpeta se crea con la primera. Devuelve todas. */
+export const addSubmissionPhotos = async (db: TDb, id: string, files: File[]): Promise<IPhotoResource[]> => {
+  const row = await findSubmissionRow(db, id);
+  assertPending(row);
+  if (files.length === 0) {
+    throw badRequest(NO_PHOTOS_MESSAGE);
+  }
+  assertValidPhotos(files);
+  return withDrive(async () => {
+    const existing = row.photosFolderId ? await listFiles(row.photosFolderId) : [];
+    assertValidPhotos(files, existing.length);
+    let folderId = row.photosFolderId;
+    if (!folderId) {
+      folderId = await createPendingFolder(id);
+      await db.update(censusSubmissions).set({ photosFolderId: folderId }).where(eq(censusSubmissions.id, id));
+    }
+    await uploadPhotos(folderId, files);
+    return listFiles(folderId);
+  });
+};
+
+/** Manda una foto de la solicitud pendiente a la papelera de Drive. Devuelve las que quedan. */
+export const removeSubmissionPhoto = async (db: TDb, id: string, fileId: string): Promise<IPhotoResource[]> => {
+  const row = await findSubmissionRow(db, id);
+  assertPending(row);
+  const folderId = row.photosFolderId;
+  return withDrive(async () => {
+    if (!folderId || !(await isFileInFolder(fileId, folderId))) {
+      throw notFound(PHOTO_NOT_FOUND_MESSAGE);
+    }
+    await trashFile(fileId);
+    return listFiles(folderId);
+  });
 };
 
 export const rejectSubmission = async (db: TDb, id: string, reviewerId: string, reason: string): Promise<void> => {

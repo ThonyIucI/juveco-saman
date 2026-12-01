@@ -9,12 +9,15 @@ import { toast } from "sonner";
 
 import { useRequest } from "@/common/hooks/use-request";
 import {
+  addCensusSubmissionPhotosRequest,
   approveCensusSubmissionRequest,
   getCensusSubmissionRequest,
   listCensusSubmissionPhotosRequest,
   listCensusSubmissionsRequest,
   rejectCensusSubmissionRequest,
+  removeCensusSubmissionPhotoRequest,
   submitCensusRequest,
+  updateCensusSubmissionDwellingRequest,
   updateCensusSubmissionMembersRequest,
 } from "@/modules/census/services/census.service";
 
@@ -32,12 +35,42 @@ export const useSubmitCensus = () => {
   return { loading, handler };
 };
 
-/** Las fotos de una solicitud, para verlas al revisar. */
+/**
+ * Las fotos de una solicitud: verlas al revisar y, si está pendiente, agregar o quitar (Thony,
+ * 2026-12-01). Misma forma que las de una vivienda, para usar el mismo administrador de fotos.
+ */
 export const useCensusSubmissionPhotos = () => {
-  const request = useRequest<IPhotoResource[]>();
+  const list = useRequest<IPhotoResource[]>();
+  const write = useRequest<IPhotoResource[]>();
+
   const handler = (id: string, signal?: AbortSignal) =>
-    request.handleRequest(() => listCensusSubmissionPhotosRequest(id, signal));
-  return { photos: request.data, loading: request.loading, handler };
+    list.handleRequest(() => listCensusSubmissionPhotosRequest(id, signal));
+
+  const add = async (id: string, photos: Blob[]) => {
+    const saved = await write.handleRequest(async () => {
+      const result = await addCensusSubmissionPhotosRequest(id, photos);
+      toast.success(photos.length === 1 ? "Foto guardada" : `${photos.length} fotos guardadas`);
+      return result;
+    });
+    if (saved) {
+      list.setData(() => saved);
+    }
+    return saved;
+  };
+
+  const remove = async (id: string, photoId: string) => {
+    const saved = await write.handleRequest(async () => {
+      const result = await removeCensusSubmissionPhotoRequest(id, photoId);
+      toast.success("Foto eliminada");
+      return result;
+    });
+    if (saved) {
+      list.setData(() => saved);
+    }
+    return saved;
+  };
+
+  return { photos: list.data, loading: list.loading, isSaving: write.loading, handler, add, remove };
 };
 
 /** Las solicitudes, pendientes primero. */
@@ -89,6 +122,18 @@ export const useUpdateCensusSubmissionMembers = () => {
     handleRequest(async () => {
       const result = await updateCensusSubmissionMembersRequest(id, members);
       toast.success(successMessage);
+      return result;
+    });
+  return { loading, handler };
+};
+
+/** Corrige la vivienda antes de aprobar. Devuelve la solicitud al día. */
+export const useUpdateCensusSubmissionDwelling = () => {
+  const { loading, handleRequest } = useRequest<ICensusSubmissionDetailResource>();
+  const handler = (id: string, dwelling: ICensusSubmissionInput["dwelling"]) =>
+    handleRequest(async () => {
+      const result = await updateCensusSubmissionDwellingRequest(id, dwelling);
+      toast.success("Vivienda corregida");
       return result;
     });
   return { loading, handler };

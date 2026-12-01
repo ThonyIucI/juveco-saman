@@ -14,7 +14,7 @@ import FormTabs from "@/common/components/form-tabs";
 import InfoTip from "@/common/components/info-tip";
 import Modal from "@/common/components/modal";
 import PhoneInput from "@/common/components/phone-input";
-import Select from "@/common/components/select";
+import Select, { type IOption } from "@/common/components/select";
 import { publicLookupDocumentRequest } from "@/modules/census/services/census.service";
 import { RELATIONSHIP_OPTIONS } from "@/modules/dwellings/components/member-family-fields";
 import { EMPTY_MEMBER_PERSON, type TMemberPersonValues, memberPersonSchema } from "@/modules/dwellings/utils/member-form";
@@ -163,8 +163,14 @@ interface ICensusPersonModalProps {
   isReview?: boolean;
   /** Mientras se guarda en la revisión. */
   isSaving?: boolean;
+  /**
+   * En la revisión, a qué familia de la casa pertenece (Thony, 2026-12-01: alguien marcó a cada
+   * integrante como jefe(a) y quedaron todos en familias aparte). Con una sola opción no se muestra.
+   */
+  familyOptions?: IOption[];
+  initialFamily?: number;
   /** En la revisión devuelve si se guardó: si no, la modal sigue abierta con lo escrito. */
-  onSave: (values: TMemberPersonValues) => void | Promise<boolean>;
+  onSave: (values: TMemberPersonValues, family: number) => void | Promise<boolean>;
   onClose: () => void;
 }
 
@@ -183,6 +189,8 @@ export default function CensusPersonModal({
   takenPhones,
   isReview = false,
   isSaving = false,
+  familyOptions = [],
+  initialFamily = 0,
   onSave,
   onClose,
 }: ICensusPersonModalProps) {
@@ -194,12 +202,13 @@ export default function CensusPersonModal({
   const tab: TTab = isDesktop && selectedTab === "contact" ? "person" : selectedTab;
   const isLastTab = tab === "extra";
   const [shouldContinue, setShouldContinue] = useState(false);
+  const [family, setFamily] = useState(initialFamily);
 
   const form = useForm({
     defaultValues: EMPTY_MEMBER_PERSON,
     validators: { onSubmit: memberPersonSchema },
     onSubmit: async ({ value }) => {
-      if ((await onSave(value)) === false) {
+      if ((await onSave(value, family)) === false) {
         return;
       }
       if (shouldContinue) {
@@ -252,6 +261,7 @@ export default function CensusPersonModal({
   useEffect(() => {
     if (open) {
       resetTo(initialValues ?? { ...EMPTY_MEMBER_PERSON, isHead: isFirstPerson });
+      setFamily(initialFamily);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialValues]);
@@ -337,6 +347,18 @@ export default function CensusPersonModal({
         }}
       >
         <div hidden={tab !== "person"} className="space-y-4">
+          {familyOptions.length > 1 && (
+            <div className="space-y-2">
+              <Label htmlFor="family">Familia</Label>
+              <Select
+                inputId="family"
+                options={familyOptions}
+                isSearchable={false}
+                value={familyOptions.find((option) => option.value === String(family)) ?? null}
+                onChange={(option) => setFamily(Number(option?.value ?? initialFamily))}
+              />
+            </div>
+          )}
           {/* DNI y jefe(a) uno al lado del otro, también en celular. */}
           <div className="grid grid-cols-2 gap-3 sm:gap-4">
             <div className="min-w-0 space-y-1.5">

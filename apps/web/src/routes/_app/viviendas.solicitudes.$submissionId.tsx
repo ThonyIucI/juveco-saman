@@ -5,6 +5,7 @@ import { cn } from "@juveco/ui/lib/utils";
 import {
   ECensusSubmissionStatus,
   type ICensusMemberInput,
+  type ICensusSubmissionInput,
   type ICensusSubmissionDetailResource,
   familyIndexOf,
   submissionReferenceOf,
@@ -13,7 +14,6 @@ import { DWELLING_COORDINATE_DECIMALS, mapsUrlOf, wallMaterialText } from "@juve
 import { neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
-import type { IPhotoResource } from "@juveco/shared/photos";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   BrickWall,
@@ -22,6 +22,7 @@ import {
   Loader2,
   Map as MapIcon,
   MapPin,
+  Pencil,
   PhoneCall,
   Send,
   Share2,
@@ -37,6 +38,7 @@ import { DataRow, MissingValue, SectionTitle } from "@/common/components/flat-se
 import Loadable from "@/common/components/loadable";
 import PageBox from "@/common/components/page-box";
 import PhotoGrid from "@/common/components/photo-grid";
+import type { IOption } from "@/common/components/select";
 import PageContainer from "@/common/components/page-container";
 import PageHeader from "@/common/components/page-header";
 import WhatsAppButton from "@/common/components/whatsapp-button";
@@ -56,6 +58,7 @@ import { confirmationMessageOf } from "@/modules/census/utils/summary-share";
 import SubmissionMemberList, {
   SECTION_TITLE_CLASS,
   type TMemberDecision,
+  familyLabelOf,
 } from "@/modules/census/components/submission-member-list";
 import SubmissionStatusBadge from "@/modules/census/components/submission-status-badge";
 import {
@@ -63,9 +66,12 @@ import {
   useCensusSubmissionPhotos,
   useGetCensusSubmission,
   useRejectCensusSubmission,
+  useUpdateCensusSubmissionDwelling,
   useUpdateCensusSubmissionMembers,
 } from "@/modules/census/hooks/use-census-submissions";
 import { censusSubmissionPhotoUrl } from "@/modules/census/services/census.service";
+import DwellingFormModal from "@/modules/dwellings/components/dwelling-form-modal";
+import DwellingPhotoManager from "@/modules/dwellings/components/dwelling-photo-manager";
 import DwellingStatusBadge from "@/modules/dwellings/components/dwelling-status-badge";
 import type { TMemberPersonValues } from "@/modules/dwellings/utils/member-form";
 
@@ -142,25 +148,39 @@ function SubmissionSummary({ submission }: { submission: ICensusSubmissionDetail
   );
 }
 
+interface IDwellingDataProps {
+  submission: ICensusSubmissionDetailResource;
+  /** Pendiente: «Corregir vivienda». */
+  onEdit?: () => void;
+}
+
 /** La vivienda en filas: estado, medidor, paredes y coordenadas, con «Ver en mapa». */
-function DwellingData({ submission }: { submission: ICensusSubmissionDetailResource }) {
+function DwellingData({ submission, onEdit }: IDwellingDataProps) {
   const { dwelling } = submission.payload;
   const mapsUrl = mapsUrlOf(dwelling.latitude, dwelling.longitude);
   return (
     <section>
       <div className="flex items-center justify-between gap-2">
         <h2 className={SECTION_TITLE_CLASS}>Vivienda</h2>
-        {mapsUrl && (
-          <a
-            href={mapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1.5 text-sm font-medium text-primary dark:text-blue-400"
-          >
-            <MapIcon aria-hidden className="size-4" />
-            Ver en mapa
-          </a>
-        )}
+        <div className="flex items-center gap-3">
+          {mapsUrl && (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-sm font-medium text-primary dark:text-blue-400"
+            >
+              <MapIcon aria-hidden className="size-4" />
+              Ver en mapa
+            </a>
+          )}
+          {/* Barrio, mapa, medidor, paredes, fotos y nota, antes de aprobar (Thony, 2026-12-01). */}
+          {onEdit && (
+            <IconButton label="Corregir vivienda" size="md" isBordered onClick={onEdit}>
+              <Pencil />
+            </IconButton>
+          )}
+        </div>
       </div>
       <div className="divide-y divide-border">
         <DataRow icon={ShieldCheck} label="Estado">
@@ -189,12 +209,14 @@ function DwellingData({ submission }: { submission: ICensusSubmissionDetailResou
 
 interface ISubmissionPhotosProps {
   submissionId: string;
-  photos: IPhotoResource[] | null;
-  isLoading: boolean;
+  controller: ReturnType<typeof useCensusSubmissionPhotos>;
+  /** Pendiente: se pueden agregar y quitar (Thony, 2026-12-01). */
+  isEditable: boolean;
 }
 
-/** Las fotos que mandaron, solo para mirar (tocar una la abre en grande). */
-function SubmissionPhotos({ submissionId, photos, isLoading }: ISubmissionPhotosProps) {
+/** Las fotos que mandaron (tocar una la abre en grande); si está pendiente, también agregar o quitar. */
+function SubmissionPhotos({ submissionId, controller, isEditable }: ISubmissionPhotosProps) {
+  const { photos, loading: isLoading } = controller;
   return (
     <section>
       <SectionTitle count={photos?.length}>Fotos</SectionTitle>
@@ -203,6 +225,12 @@ function SubmissionPhotos({ submissionId, photos, isLoading }: ISubmissionPhotos
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             <Skeleton className="aspect-square w-full rounded-lg" />
           </div>
+        ) : isEditable ? (
+          <DwellingPhotoManager
+            dwellingId={submissionId}
+            controller={controller}
+            photoUrlOf={(photoId) => censusSubmissionPhotoUrl(submissionId, photoId)}
+          />
         ) : (
           <PhotoGrid
             photos={(photos ?? []).map((photo) => ({
@@ -330,10 +358,12 @@ function SubmissionReviewPage() {
   const ApproveSubmission = useApproveCensusSubmission();
   const RejectSubmission = useRejectCensusSubmission();
   const UpdateMembers = useUpdateCensusSubmissionMembers();
+  const UpdateDwelling = useUpdateCensusSubmissionDwelling();
   /* Aparte: vienen de Drive y no deben frenar la revisión. */
   const SubmissionPhotoList = useCensusSubmissionPhotos();
   const showReject = useBoolean();
   const showShare = useBoolean();
+  const showDwellingForm = useBoolean();
   const [decisions, setDecisions] = useState<TMemberDecision[]>([]);
   const [hasTriedApprove, setHasTriedApprove] = useState(false);
   const [personTarget, setPersonTarget] = useState<IPersonTarget | null>(null);
@@ -368,6 +398,16 @@ function SubmissionReviewPage() {
       : [],
   );
   const removeTarget = removeIndex === null ? null : (members[removeIndex] ?? null);
+  /* «Familia 2: Ana Pérez Ruiz»: con el nombre del jefe(a), por si todas llevan los mismos apellidos. */
+  const familyIndexes = [...new Set(members.map(familyIndexOf))].sort((first, second) => first - second);
+  const familyOptions: IOption[] = familyIndexes.map((familyIndex, position) => {
+    const familyMembers = members.filter((member) => familyIndexOf(member) === familyIndex);
+    const head = familyMembers.find((member) => member.isHead) ?? familyMembers[0];
+    return {
+      value: String(familyIndex),
+      label: head ? `Familia ${position + 1}: ${fullName(head.person)}` : familyLabelOf(familyMembers, position),
+    };
+  });
 
   /*
     Corregir antes de aprobar (Thony, 2026-12-01): se guarda en la solicitud y vuelve con las
@@ -392,11 +432,11 @@ function SubmissionReviewPage() {
   };
 
   /* Un solo jefe(a) por familia: si se marca a otra persona, la anterior deja de serlo. */
-  const savePerson = (values: TMemberPersonValues): Promise<boolean> => {
+  const savePerson = (values: TMemberPersonValues, family: number): Promise<boolean> => {
     if (!submission || !personTarget) {
       return Promise.resolve(false);
     }
-    const { index, family } = personTarget;
+    const { index } = personTarget;
     const saved = toCensusMember(values, family, submission.payload.dwelling.neighborhoodId);
     const cleared = values.isHead
       ? members.map((member) => (familyIndexOf(member) === family ? { ...member, isHead: false } : member))
@@ -409,6 +449,17 @@ function SubmissionReviewPage() {
       decisions.map((decision, position) => (position === index ? undefined : decision)),
       "Persona corregida",
     );
+  };
+
+  const saveDwelling = async (dwelling: ICensusSubmissionInput["dwelling"]): Promise<boolean> => {
+    if (!submission || UpdateDwelling.loading) {
+      return false;
+    }
+    const updated = await UpdateDwelling.handler(submission.id, dwelling);
+    if (updated) {
+      GetSubmission.onReplace(updated);
+    }
+    return updated !== null;
   };
 
   const confirmRemove = async () => {
@@ -512,13 +563,13 @@ function SubmissionReviewPage() {
               <div className="space-y-6">
                 {!isPending && <ReviewOutcome submission={submission} />}
                 <SubmissionSummary submission={submission} />
-                <DwellingData submission={submission} />
+                <DwellingData submission={submission} onEdit={isPending ? showDwellingForm.on : undefined} />
                 {/* Rechazada, sus fotos ya se fueron a la papelera de Drive. */}
                 {submission.status !== ECensusSubmissionStatus.REJECTED && (
                   <SubmissionPhotos
                     submissionId={submission.id}
-                    photos={SubmissionPhotoList.photos}
-                    isLoading={SubmissionPhotoList.loading}
+                    controller={SubmissionPhotoList}
+                    isEditable={isPending}
                   />
                 )}
                 <SubmissionContact submission={submission} />
@@ -572,9 +623,26 @@ function SubmissionReviewPage() {
         takenPhones={takenPhones}
         isReview
         isSaving={UpdateMembers.loading}
+        familyOptions={familyOptions}
+        initialFamily={personTarget?.family ?? 0}
         onSave={savePerson}
         onClose={() => setPersonTarget(null)}
       />
+
+      {submission && (
+        <DwellingFormModal
+          open={showDwellingForm.active}
+          submission={{
+            submissionId: submission.id,
+            dwelling: submission.payload.dwelling,
+            photos: SubmissionPhotoList,
+            photoUrlOf: (photoId) => censusSubmissionPhotoUrl(submission.id, photoId),
+            onSave: saveDwelling,
+          }}
+          onSaved={() => undefined}
+          onClose={showDwellingForm.off}
+        />
+      )}
 
       <ConfirmModal
         open={removeTarget !== null}

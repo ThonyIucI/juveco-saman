@@ -180,7 +180,7 @@ interface ISubmissionMemberListProps {
 }
 
 /* «Familia Pérez Ruiz» con los apellidos del jefe(a); sin ellos, «Familia 2». */
-const familyLabelOf = (members: ICensusMemberInput[], position: number): string => {
+export const familyLabelOf = (members: ICensusMemberInput[], position: number): string => {
   const head = members.find((member) => member.isHead) ?? members[0];
   const lastNames = head ? [head.person.paternalLastName, head.person.maternalLastName].filter(Boolean).join(" ") : "";
   return lastNames ? `Familia ${lastNames}` : `Familia ${position + 1}`;

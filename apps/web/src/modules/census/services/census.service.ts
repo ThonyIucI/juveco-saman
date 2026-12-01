@@ -36,6 +36,17 @@ export const submitCensusRequest = (payload: ICensusSubmissionInput, photos: Blo
 export const listCensusSubmissionPhotosRequest = (id: string, signal?: AbortSignal) =>
   apiRequest<IPhotoResource[]>(`${submissionPath(id)}/photos`, { signal });
 
+/** Sube fotos ya comprimidas a una solicitud pendiente; devuelve todas. */
+export const addCensusSubmissionPhotosRequest = (id: string, photos: Blob[]) => {
+  const body = new FormData();
+  photos.forEach((photo, index) => body.append(PHOTOS_FIELD, photo, `foto-${index + 1}.jpg`));
+  return apiRequest<IPhotoResource[]>(`${submissionPath(id)}/photos`, { method: "POST", body });
+};
+
+/** La manda a la papelera de Drive; devuelve las que quedan. */
+export const removeCensusSubmissionPhotoRequest = (id: string, photoId: string) =>
+  apiRequest<IPhotoResource[]>(`${submissionPath(id)}/photos/${photoId}`, { method: "DELETE" });
+
 /** La imagen, servida por la API. */
 export const censusSubmissionPhotoUrl = (id: string, photoId: string) => apiUrl(`${submissionPath(id)}/photos/${photoId}`);
 
@@ -65,6 +76,10 @@ export const approveCensusSubmissionRequest = (id: string, payload: ICensusAppro
 /** Reemplaza las personas de una solicitud pendiente (corregidas antes de aprobar). */
 export const updateCensusSubmissionMembersRequest = (id: string, members: ICensusMemberInput[]) =>
   apiRequest<ICensusSubmissionDetailResource>(`${submissionPath(id)}/members`, { method: "PUT", body: { members } });
+
+/** Corrige la vivienda de una solicitud pendiente (barrio, mapa, medidor…). */
+export const updateCensusSubmissionDwellingRequest = (id: string, dwelling: ICensusSubmissionInput["dwelling"]) =>
+  apiRequest<ICensusSubmissionDetailResource>(`${submissionPath(id)}/dwelling`, { method: "PUT", body: { dwelling } });
 
 export const rejectCensusSubmissionRequest = (id: string, payload: ICensusRejectInput) =>
   apiRequest<ICensusSubmissionDetailResource>(`${submissionPath(id)}/reject`, { method: "POST", body: payload });
