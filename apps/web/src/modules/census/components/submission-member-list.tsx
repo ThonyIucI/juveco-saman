@@ -28,22 +28,41 @@ interface ICandidateChoiceProps {
   onDecide: (decision: string | null) => void;
 }
 
-/* «¿Es la misma persona?»: cada parecido y, al final, «Es otra persona». Nunca se une sola. */
+/* Los datos de quien ya está registrada, en etiqueta–valor (no pegados con puntos). */
+function CandidateData({ candidate }: { candidate: ICensusMemberCandidate }) {
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-2 text-muted-foreground">
+      <dt>Celular:</dt>
+      <dd>
+        {candidate.phone ?? "Sin celular"}
+        {candidate.isSamePhone && <span className="font-medium text-foreground"> (el mismo)</span>}
+      </dd>
+      <dt>DNI:</dt>
+      <dd>{candidate.documentNumber ?? "Sin DNI"}</dd>
+    </dl>
+  );
+}
+
+/*
+  «¿Es la misma persona?»: cada parecido (por nombre o por celular) y, al final, «Es otra persona».
+  Nunca se une sola. Si es la misma, se actualiza con los datos de la solicitud.
+*/
 function CandidateChoice({ name, candidates, decision, hasError, onDecide }: ICandidateChoiceProps) {
   const options = [
     ...candidates.map((candidate) => ({
       value: candidate.userId,
       title: `Sí, es «${candidate.label}»`,
-      hint: [candidate.phone, candidate.isSamePhone ? "mismo celular" : null, "sin DNI"].filter(Boolean).join(" · "),
+      candidate,
       blockedBy: candidate.dwellingCode,
     })),
-    { value: CREATE_NEW, title: "No, es otra persona", hint: null, blockedBy: null },
+    { value: CREATE_NEW, title: "No, es otra persona", candidate: null, blockedBy: null },
   ];
   const selected = decision === undefined ? undefined : (decision ?? CREATE_NEW);
 
   return (
     <fieldset className={cn("mt-3 border-l-2 pl-3", hasError ? "border-destructive" : "border-yellow")}>
-      <legend className="text-sm font-semibold text-foreground">¿Ya estaba registrada con menos datos?</legend>
+      <legend className="text-sm font-semibold text-foreground">¿Ya estaba registrada?</legend>
+      <p className="text-sm text-muted-foreground">Si es la misma, se actualiza con los datos de esta solicitud.</p>
       <div className="mt-1.5 space-y-1">
         {options.map((option) => {
           const isBlocked = option.blockedBy !== null;
@@ -65,7 +84,7 @@ function CandidateChoice({ name, candidates, decision, hasError, onDecide }: ICa
               />
               <span className="min-w-0">
                 <span className="block font-medium text-foreground">{option.title}</span>
-                {option.hint && <span className="block text-muted-foreground">{option.hint}</span>}
+                {option.candidate && <CandidateData candidate={option.candidate} />}
                 {isBlocked && <span className="block text-destructive">Ya integra la vivienda {option.blockedBy}.</span>}
               </span>
             </label>
@@ -104,12 +123,12 @@ function MemberItem({ member, index, match, candidates, decision, hasTriedApprov
       conditions={details?.conditions ?? []}
       phone={person.phone ?? null}
       badges={
-        /* Ya registrada por su DNI: se vincula sola; si vive en otra vivienda, frena la aprobación. */
+        /* Ya registrada por su DNI: se vincula y actualiza sola; si vive en otra vivienda, frena la aprobación. */
         match &&
         (match.dwellingCode ? (
           <Badge color="destructive">Ya está en {match.dwellingCode}</Badge>
         ) : (
-          <Badge color="success">Ya registrada: se vincula</Badge>
+          <Badge color="success">Ya registrada: se actualiza</Badge>
         ))
       }
     >

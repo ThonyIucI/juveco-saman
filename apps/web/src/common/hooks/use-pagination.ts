@@ -1,8 +1,13 @@
-import { useState } from "react";
+import { useSessionState } from "@/common/hooks/use-session-state";
 
 interface IUsePaginationOptions {
   /** Tamaño de página inicial. */
   initialPageSize?: number;
+  /**
+   * Para recordar la página y su tamaño al entrar a un detalle y volver (Thony, 2026-11-30). Sin
+   * ella, cada vez que se entra a la lista empieza en la primera página.
+   */
+  storageKey?: string;
 }
 
 /**
@@ -14,10 +19,10 @@ interface IUsePaginationOptions {
  */
 export const usePagination = <TItem>(
   items: TItem[],
-  { initialPageSize = 10 }: IUsePaginationOptions = {},
+  { initialPageSize = 10, storageKey }: IUsePaginationOptions = {},
 ) => {
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(initialPageSize);
+  const [{ page, pageSize }, setState] = useSessionState(storageKey ?? null, { page: 1, pageSize: initialPageSize });
+  const setPage = (next: number) => setState({ page: next, pageSize });
 
   const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -27,10 +32,7 @@ export const usePagination = <TItem>(
   const rangeEnd = Math.min(currentPage * pageSize, items.length);
 
   /** Cambia el tamaño de página y vuelve a la primera, para no quedar fuera de rango. */
-  const changePageSize = (size: number) => {
-    setPageSize(size);
-    setPage(1);
-  };
+  const changePageSize = (size: number) => setState({ page: 1, pageSize: size });
 
   /** Vuelve a la primera página (al cambiar la búsqueda). */
   const resetPage = () => setPage(1);

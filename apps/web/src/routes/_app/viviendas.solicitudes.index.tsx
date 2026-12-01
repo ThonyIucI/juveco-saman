@@ -1,7 +1,7 @@
 import { type ICensusSubmissionResource, ECensusSubmissionStatus } from "@juveco/shared/census-submissions";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Inbox } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import EmptyState from "@/common/components/empty-state";
 import ListPagination, { ResultsCounter } from "@/common/components/list-pagination";
@@ -12,6 +12,7 @@ import PageHeader from "@/common/components/page-header";
 import PlaceFilterSelects from "@/common/components/place-filter-selects";
 import { isInPopulatedCenter, useActivePopulatedCenter } from "@/common/hooks/use-active-populated-center";
 import { usePagination } from "@/common/hooks/use-pagination";
+import { useSessionState } from "@/common/hooks/use-session-state";
 import { SubmissionCardList, SubmissionTable } from "@/modules/census/components/submission-list";
 import { useListCensusSubmissions } from "@/modules/census/hooks/use-census-submissions";
 
@@ -20,6 +21,9 @@ export const Route = createFileRoute("/_app/viviendas/solicitudes/")({
 });
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
+/* Entrar a revisar una y volver no borra el barrio ni la página (Thony, 2026-11-30: va por barrios). */
+const FILTERS_STORAGE_KEY = "juveco:submission-filters";
+const PAGINATION_STORAGE_KEY = "juveco:submission-pagination";
 
 const pendingLabel = (count: number) =>
   count === 0 ? "Nada por revisar" : count === 1 ? "1 por revisar" : `${count} por revisar`;
@@ -44,7 +48,7 @@ function SubmissionsPage() {
     filtrado (2026-11-30). Un barrio de otro pueblo no cuenta.
   */
   const populatedCenterId = useActivePopulatedCenter();
-  const [neighborhoodId, setNeighborhoodId] = useState("");
+  const [{ neighborhoodId }, setFilters] = useSessionState(FILTERS_STORAGE_KEY, { neighborhoodId: "" });
   const barrioFilter = isInPopulatedCenter(neighborhoodId || null, populatedCenterId) ? neighborhoodId : "";
   const allSubmissions = ListSubmissions.submissions ?? [];
   const submissions = allSubmissions.filter(
@@ -54,11 +58,14 @@ function SubmissionsPage() {
   );
   const isLoading = ListSubmissions.loading && ListSubmissions.submissions === null;
   const pendingCount = submissions.filter((submission) => submission.status === ECensusSubmissionStatus.PENDING).length;
-  const pager = usePagination(submissions, { initialPageSize: PAGE_SIZE_OPTIONS[0] });
+  const pager = usePagination(submissions, {
+    initialPageSize: PAGE_SIZE_OPTIONS[0],
+    storageKey: PAGINATION_STORAGE_KEY,
+  });
 
   /* Con otro filtro, la página actual puede no existir: se vuelve a la primera. */
   const changeNeighborhood = (next: string) => {
-    setNeighborhoodId(next);
+    setFilters({ neighborhoodId: next });
     pager.resetPage();
   };
 

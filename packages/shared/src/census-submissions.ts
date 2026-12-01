@@ -102,7 +102,7 @@ export interface ICensusSubmissionResource {
   createdAt: string;
 }
 
-/** Una persona de la solicitud que ya está registrada (por su DNI): al aprobar se vincula. */
+/** Una persona de la solicitud que ya está registrada (por su DNI): al aprobar se vincula y se actualiza. */
 export interface ICensusMemberMatch {
   userId: string;
   label: string;
@@ -111,15 +111,18 @@ export interface ICensusMemberMatch {
 }
 
 /**
- * Una persona ya registrada **sin DNI** cuyo nombre encaja con alguien de la solicitud (ítem 17 del
- * plan): p. ej. «Marcos Garrido», registrado al venderle un bingo, y «Marcos Edmundo Garrido
- * Yarlequé» del censo. El admin decide si es la misma (se completa) u otra (se crea).
+ * Una persona ya registrada que puede ser alguien de la solicitud (ítem 17 del plan): por nombre
+ * («Marcos Garrido», registrado al venderle un bingo, y «Marcos Edmundo Garrido Yarlequé» del
+ * censo) o por tener el mismo celular. El admin decide si es la misma (se actualiza con lo de la
+ * solicitud) u otra (se crea).
  */
 export interface ICensusMemberCandidate {
   userId: string;
   label: string;
   /** Su celular, ya con formato; `null` si no tiene. */
   phone: string | null;
+  /** Su DNI; `null` si no tiene. */
+  documentNumber: string | null;
   /** Tiene el mismo celular que el de la solicitud: casi seguro es la misma. */
   isSamePhone: boolean;
   /** Ya integra una familia: no se puede elegir. */
@@ -142,7 +145,8 @@ export interface ICensusSubmissionDetailResource extends ICensusSubmissionResour
 
 /*
   Al aprobar, una persona cuyo DNI ya existe se vincula siempre (el DNI es único: no puede haber
-  otra con el mismo). Si ya integra otra vivienda, la aprobación se frena y lo dice.
+  otra con el mismo) y se actualiza con lo de la solicitud. Si ya integra otra vivienda, la
+  aprobación se frena y lo dice.
 */
 export const censusMemberTakenMessage = (name: string, dwellingCode: string) =>
   `«${name}» ya integra la vivienda ${dwellingCode}. Quítala de allá o corrige su DNI antes de aprobar.`;

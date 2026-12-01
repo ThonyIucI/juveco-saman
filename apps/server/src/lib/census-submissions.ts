@@ -210,7 +210,7 @@ const findMatches = async (db: TDb, payload: TPayload): Promise<(ICensusMemberMa
     }),
   );
 
-/* Parecidos sin DNI de quienes no coinciden por DNI (ítem 17 del plan). */
+/* Parecidos (por nombre o celular) de quienes no coinciden por DNI (ítem 17 del plan). */
 const candidatesOf = (db: TDb, payload: TPayload, matches: (ICensusMemberMatch | null)[]) =>
   findCandidates(
     db,
@@ -307,8 +307,9 @@ interface IPlannedMember {
 }
 
 /*
-  Solo lee y revisa: vinculada por DNI (no se toca), «la misma» (se completa) o nueva (se crea).
-  Las guardias de celular, usuario y DNI corren acá, antes de escribir nada.
+  Solo lee y revisa: ya registrada (por DNI o porque el admin dijo «es la misma»), que se actualiza
+  con lo de la solicitud; o nueva, que se crea. Las guardias de celular, usuario y DNI corren acá,
+  antes de escribir nada.
 */
 const planMember = async (
   db: TDb,
@@ -316,12 +317,9 @@ const planMember = async (
   match: ICensusMemberMatch | null,
   merge: ICensusMemberCandidate | null,
 ): Promise<IPlannedMember> => {
-  if (match) {
-    const user = await findUserRow(db, match.userId);
-    return { userId: user.id, statements: [], hasPhone: hasPhone(user) };
-  }
-  if (merge) {
-    const current = await findUserRow(db, merge.userId);
+  const existingUserId = match?.userId ?? merge?.userId ?? null;
+  if (existingUserId) {
+    const current = await findUserRow(db, existingUserId);
     const body = mergedPersonBody(current, await loadUserProfile(db, current.id), person);
     await assertPersonAvailable(db, body, current.id);
     return {
@@ -373,8 +371,8 @@ const familyStatements = (
 
 /**
  * Aprueba: recién ahora se asigna el código y se crean la vivienda, las personas nuevas y la
- * familia. Quien ya está registrado con su DNI se vincula (sus datos no se tocan). Quien el admin
- * marcó como «la misma» se vincula y se completa con los datos del censo.
+ * familia. Quien ya está registrado con su DNI, o el admin marcó como «la misma», se vincula y se
+ * actualiza con los datos de la solicitud (gana el último registro).
  *
  * Primero se lee y se revisa todo; después va **una sola escritura** (`db.batch`), que D1 aplica
  * entera o nada. D1 no tiene transacciones interactivas (`BEGIN … COMMIT`): el `batch` es su
