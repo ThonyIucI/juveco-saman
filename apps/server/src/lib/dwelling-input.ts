@@ -1,6 +1,9 @@
 import {
   DEFAULT_DWELLING_STATUS,
+  DWELLING_ADDRESS_LENGTH_MESSAGE,
+  DWELLING_ADDRESS_MAX_LENGTH,
   DWELLING_COORDINATES_PAIR_MESSAGE,
+  DWELLING_FLOOR_MATERIAL_OTHER_REQUIRED_MESSAGE,
   DWELLING_LATITUDE_INVALID_MESSAGE,
   DWELLING_LATITUDE_RANGE,
   DWELLING_LONGITUDE_INVALID_MESSAGE,
@@ -9,6 +12,7 @@ import {
   DWELLING_METER_LENGTH_MESSAGE,
   DWELLING_METER_MAX_LENGTH,
   DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE,
+  DWELLING_ROOF_MATERIAL_OTHER_REQUIRED_MESSAGE,
   DWELLING_STATUS_INVALID_MESSAGE,
   DWELLING_TEXT_LENGTH_MESSAGE,
   DWELLING_TEXT_MAX_LENGTH,
@@ -16,14 +20,20 @@ import {
   DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH,
   DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE,
   EDwellingStatus,
+  EFloorMaterial,
+  ERoofMaterial,
   EWallMaterial,
 } from "@juveco/shared/dwellings";
 import {
   EFamilyRelationship,
+  ELivelihood,
+  FAMILY_ACTIVITY_LENGTH_MESSAGE,
+  FAMILY_ACTIVITY_MAX_LENGTH,
   FAMILY_CONTACT_NAME_LENGTH_MESSAGE,
   FAMILY_CONTACT_NAME_MAX_LENGTH,
   FAMILY_CONTACT_NAME_REQUIRED_MESSAGE,
   FAMILY_CONTACT_PHONE_REQUIRED_MESSAGE,
+  FAMILY_LIVELIHOOD_INVALID_MESSAGE,
   FAMILY_MEMBER_REQUIRED_MESSAGE,
   FAMILY_RELATIONSHIP_INVALID_MESSAGE,
   MEMBERS_BATCH_DUPLICATE_MESSAGE,
@@ -67,6 +77,18 @@ const dwellingInputShape = {
     DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH,
     DWELLING_WALL_MATERIAL_OTHER_LENGTH_MESSAGE,
   ),
+  /* Techo, piso, propia y dirección: nuevos (ficha, 2026-12-01). Las solicitudes viejas no los traen. */
+  roofMaterial: z.enum(ERoofMaterial, DWELLING_MATERIAL_INVALID_MESSAGE).nullable().default(null),
+  roofMaterialOther: optionalText(DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH, DWELLING_WALL_MATERIAL_OTHER_LENGTH_MESSAGE).default(
+    null,
+  ),
+  floorMaterial: z.enum(EFloorMaterial, DWELLING_MATERIAL_INVALID_MESSAGE).nullable().default(null),
+  floorMaterialOther: optionalText(
+    DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH,
+    DWELLING_WALL_MATERIAL_OTHER_LENGTH_MESSAGE,
+  ).default(null),
+  isOwned: z.boolean().nullable().default(null),
+  address: optionalText(DWELLING_ADDRESS_MAX_LENGTH, DWELLING_ADDRESS_LENGTH_MESSAGE).default(null),
   note: optionalText(DWELLING_TEXT_MAX_LENGTH, DWELLING_TEXT_LENGTH_MESSAGE),
 };
 
@@ -74,24 +96,47 @@ const dwellingInputShape = {
 const hasCoordinatesPair = (value: { latitude: number | null; longitude: number | null }) =>
   (value.latitude === null) === (value.longitude === null);
 
-/* Con «Otro» hay que decir cuál; con cualquier otro material, el texto sobra y se descarta. */
-const hasOtherMaterialText = (value: { wallMaterial: EWallMaterial | null; wallMaterialOther: string | null }) =>
-  value.wallMaterial !== EWallMaterial.OTHER || value.wallMaterialOther !== null;
+interface IMaterials {
+  wallMaterial: EWallMaterial | null;
+  wallMaterialOther: string | null;
+  roofMaterial: ERoofMaterial | null;
+  roofMaterialOther: string | null;
+  floorMaterial: EFloorMaterial | null;
+  floorMaterialOther: string | null;
+}
 
-const withoutStaleOtherMaterial = <TValue extends { wallMaterial: EWallMaterial | null; wallMaterialOther: string | null }>(
-  value: TValue,
-): TValue => ({
+/* Paredes, techo y piso comparten el valor «OTHER». */
+const OTHER_MATERIAL: string = "OTHER";
+
+/* Con «Otro» hay que decir cuál; con cualquier otro material, el texto sobra y se descarta. */
+const MATERIAL_OTHER_RULES = [
+  { material: "wallMaterial", other: "wallMaterialOther", message: DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE },
+  { material: "roofMaterial", other: "roofMaterialOther", message: DWELLING_ROOF_MATERIAL_OTHER_REQUIRED_MESSAGE },
+  { material: "floorMaterial", other: "floorMaterialOther", message: DWELLING_FLOOR_MATERIAL_OTHER_REQUIRED_MESSAGE },
+] as const;
+
+const addMaterialIssues = (value: IMaterials & { latitude: number | null; longitude: number | null }, context: z.RefinementCtx) => {
+  if (!hasCoordinatesPair(value)) {
+    context.addIssue({ code: "custom", path: [], message: DWELLING_COORDINATES_PAIR_MESSAGE });
+  }
+  for (const rule of MATERIAL_OTHER_RULES) {
+    if (value[rule.material] === OTHER_MATERIAL && value[rule.other] === null) {
+      context.addIssue({ code: "custom", path: [rule.other], message: rule.message });
+    }
+  }
+};
+
+const withoutStaleOtherMaterial = <TValue extends IMaterials>(value: TValue): TValue => ({
   ...value,
   wallMaterialOther: value.wallMaterial === EWallMaterial.OTHER ? value.wallMaterialOther : null,
+  roofMaterialOther: value.roofMaterial === ERoofMaterial.OTHER ? value.roofMaterialOther : null,
+  floorMaterialOther: value.floorMaterial === EFloorMaterial.OTHER ? value.floorMaterialOther : null,
 });
 
+/* El barrio es opcional: solo viaja cuando el superadmin lo corrige (lo controla la ruta). */
 export const updateDwellingSchema = z
-  .object(dwellingInputShape)
-  .refine(hasCoordinatesPair, { message: DWELLING_COORDINATES_PAIR_MESSAGE })
-  .refine(hasOtherMaterialText, {
-    path: ["wallMaterialOther"],
-    message: DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE,
-  })
+  .object({ ...dwellingInputShape, neighborhoodId: neighborhoodRequiredSchema.optional() })
+  .superRefine(addMaterialIssues)
   .transform(withoutStaleOtherMaterial);
 
 export const createDwellingSchema = z
@@ -100,11 +145,7 @@ export const createDwellingSchema = z
     neighborhoodId: neighborhoodRequiredSchema,
     expectedCode: z.string().min(1),
   })
-  .refine(hasCoordinatesPair, { message: DWELLING_COORDINATES_PAIR_MESSAGE })
-  .refine(hasOtherMaterialText, {
-    path: ["wallMaterialOther"],
-    message: DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE,
-  })
+  .superRefine(addMaterialIssues)
   .transform(withoutStaleOtherMaterial);
 
 /* La vivienda de una solicitud pública: igual que el alta, sin código (se asigna al aprobar). */
@@ -115,12 +156,16 @@ export const submittedDwellingSchema = z
     neighborhoodId: neighborhoodRequiredSchema,
     wallMaterial: z.enum(EWallMaterial, DWELLING_MATERIAL_INVALID_MESSAGE),
   })
-  .refine(hasCoordinatesPair, { message: DWELLING_COORDINATES_PAIR_MESSAGE })
-  .refine(hasOtherMaterialText, {
-    path: ["wallMaterialOther"],
-    message: DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE,
-  })
+  .superRefine(addMaterialIssues)
   .transform(withoutStaleOtherMaterial);
+
+/* Los medios de vida de una familia, en la ficha de su jefe(a): sin repetir. */
+export const livelihoodSchema = z.object({
+  livelihoods: z
+    .array(z.enum(ELivelihood, FAMILY_LIVELIHOOD_INVALID_MESSAGE))
+    .transform((values) => [...new Set(values)]),
+  activityType: optionalText(FAMILY_ACTIVITY_MAX_LENGTH, FAMILY_ACTIVITY_LENGTH_MESSAGE),
+});
 
 export const contactSchema = z
   .object({
@@ -146,6 +191,8 @@ const memberFields = {
   isHead: z.boolean(),
   relationship: relationshipSchema,
   contact: contactSchema.default(null),
+  /* Solo si es jefe(a); sin él, los medios de vida de la familia no se tocan. */
+  livelihood: livelihoodSchema.optional(),
 };
 
 /* Una fila de «Agregar integrantes»: la persona ya existe (la fila la crea antes, si hace falta). */

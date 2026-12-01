@@ -6,9 +6,17 @@
 import type { INeighborhood } from "./neighborhoods";
 import type { IPersonInput, IPersonName } from "./people";
 import type { IPhone } from "./phones";
-import type { EGender, EUserCondition, IUserProfileInput } from "./user-profiles";
+import type {
+  EDisabilityType,
+  EGender,
+  EPersonalDamage,
+  EUserCondition,
+  IUserProfileInput,
+} from "./user-profiles";
 
 export const FAMILY_CONTACT_NAME_MAX_LENGTH = 120;
+/* «Tipo de actividad» de los medios de vida: el largo de «concepto». */
+export const FAMILY_ACTIVITY_MAX_LENGTH = 160;
 
 /** Cuántas personas caben en un solo «Agregar integrantes». */
 export const MEMBERS_BATCH_MAX = 20;
@@ -26,6 +34,34 @@ export const MEMBERS_BATCH_EMPTY_MESSAGE = "Agrega al menos un integrante.";
 export const MEMBERS_BATCH_TOO_MANY_MESSAGE = `Se pueden agregar hasta ${MEMBERS_BATCH_MAX} integrantes a la vez.`;
 export const MEMBERS_BATCH_DUPLICATE_MESSAGE = "Hay una persona repetida en la lista.";
 export const MEMBERS_BATCH_ONE_HEAD_MESSAGE = "Solo una persona puede ser jefe(a) de hogar.";
+export const FAMILY_LIVELIHOOD_INVALID_MESSAGE = "Hay un medio de vida que no existe.";
+export const FAMILY_ACTIVITY_LENGTH_MESSAGE = "El tipo de actividad va hasta 160 letras.";
+
+/** Medios de vida de una familia (ficha de empadronamiento; Thony, 2026-12-01). Se marcan varios. */
+export enum ELivelihood {
+  COMMERCE = "COMMERCE",
+  TOURISM = "TOURISM",
+  AGRICULTURE = "AGRICULTURE",
+  OTHER = "OTHER",
+}
+
+export const livelihoodLabels: Record<ELivelihood, string> = {
+  [ELivelihood.COMMERCE]: "Comercio",
+  [ELivelihood.TOURISM]: "Turismo",
+  [ELivelihood.AGRICULTURE]: "Agrícola",
+  [ELivelihood.OTHER]: "Otros",
+};
+
+export const isLivelihood = (value: string): value is ELivelihood => value in livelihoodLabels;
+
+/** Los medios de vida de la familia y a qué se dedica. Se escriben en la ficha de su jefe(a). */
+export interface IFamilyLivelihood {
+  livelihoods: ELivelihood[];
+  /** «Tipo de actividad» (máx. 160): «venta de abarrotes», «cultivo de arroz»… */
+  activityType: string | null;
+}
+
+export const EMPTY_FAMILY_LIVELIHOOD: IFamilyLivelihood = { livelihoods: [], activityType: null };
 
 /** El jefe no se quita ni se deja de marcar como jefe sin que otro tome su lugar. */
 export const headRemoveBlockedMessage = (name: string): string =>
@@ -104,6 +140,10 @@ export interface IFamilyMemberResource extends IPersonName {
   /** Años cumplidos hoy (Lima); `null` sin fecha de nacimiento. */
   age: number | null;
   conditions: EUserCondition[];
+  personalDamage: EPersonalDamage | null;
+  gestationMonths: number | null;
+  disabilityType: EDisabilityType | null;
+  chronicIllness: string | null;
 }
 
 /** El contacto alternativo de una familia: a quién pertenece el número. */
@@ -112,9 +152,11 @@ export interface IFamilyContact {
   phone: IPhone;
 }
 
-export interface IFamilyResource {
+export interface IFamilyResource extends IFamilyLivelihood {
   id: string;
   dwellingId: string;
+  /** Cuándo se empadronó la familia (ISO). */
+  createdAt: string;
   /** Solo cuando el jefe no tiene teléfono y se dejó el de un vecino o familiar. */
   contact: IFamilyContact | null;
   /** El jefe va primero; luego por nombre. */
@@ -134,6 +176,8 @@ export interface IFamilyMemberSaveInput {
   relationship?: EFamilyRelationship;
   /** Solo si es jefe y no tiene teléfono. */
   contact: IFamilyContact | null;
+  /** Solo si es jefe: los medios de vida de su familia. Sin él, no se tocan. */
+  livelihood?: IFamilyLivelihood;
 }
 
 /** Una fila de «Agregar integrantes»: una persona que ya existe y su lugar en la familia. */

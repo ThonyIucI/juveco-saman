@@ -23,6 +23,7 @@ import Modal from "@/common/components/modal";
 import PhoneInput from "@/common/components/phone-input";
 import TextField from "@/common/components/text-field";
 import { buildPersonDefaults } from "@/common/utils/person-form";
+import FamilyLivelihoodFields from "@/modules/dwellings/components/family-livelihood-fields";
 import MemberFamilyFields from "@/modules/dwellings/components/member-family-fields";
 import { useSaveMember } from "@/modules/dwellings/hooks/use-save-member";
 import {
@@ -43,6 +44,7 @@ import {
   PersonDocumentField,
   PersonGenderField,
   PersonNameFields,
+  type TPersonFormApi,
 } from "@/modules/users/components/person-fields";
 import { useDocumentAutofill } from "@/modules/users/hooks/use-document-autofill";
 import { useGetUser } from "@/modules/users/hooks/use-get-user";
@@ -129,12 +131,17 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
     },
   });
 
+  /*
+    Los campos compartidos esperan un formulario genérico. Con los arreglos (`conditions`,
+    `livelihoods`) TanStack tipa `pushFieldValue` de forma que no encaja; los nombres sí coinciden.
+  */
+  const personForm = form as unknown as TPersonFormApi;
   const isDirty = useStore(form.store, (state) => state.isDirty);
   const documentNumber = useStore(form.store, (state) => state.values.documentNumber);
   const exceptUserId = member?.userId ?? linked?.id;
-  const { documentMatch, nameMatches } = usePersonFormMatches(form, exceptUserId);
+  const { documentMatch, nameMatches } = usePersonFormMatches(personForm, exceptUserId);
   /* RENIEC solo para una persona nueva: si ya está registrada (o se edita), no se consulta. */
-  const autofill = useDocumentAutofill(form, !isEdit && !linked && !documentMatch);
+  const autofill = useDocumentAutofill(personForm, !isEdit && !linked && !documentMatch);
 
   /* `keepDefaultValues`: si no, el siguiente render de `useForm` vuelve a los valores vacíos. */
   const resetTo = (values: TMemberPersonValues) => {
@@ -336,7 +343,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
           {/* Principales: DNI primero (busca y autocompleta), nombres, nacimiento, género, celular y su lugar en la familia. */}
           <div hidden={tab !== "main"} className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <PersonDocumentField form={form} documentMatch={isEdit ? documentMatch : null} />
+              <PersonDocumentField form={personForm} documentMatch={isEdit ? documentMatch : null} />
               {isLinking && (
                 <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                   <Loader2 aria-hidden className="size-4 animate-spin" />
@@ -352,9 +359,9 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
               )}
             </div>
 
-            <PersonNameFields form={form} isFlat />
-            <PersonBirthDateField form={form} />
-            <PersonGenderField form={form} />
+            <PersonNameFields form={personForm} isFlat />
+            <PersonBirthDateField form={personForm} />
+            <PersonGenderField form={personForm} />
             <div className="empty:hidden sm:col-span-2">
               <NameMatchesWarning nameMatches={nameMatches} />
             </div>
@@ -378,7 +385,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
 
             {/* Celular | Jefe(a) de hogar; debajo, el parentesco si no es jefe. */}
             <MemberFamilyFields
-              form={form}
+              form={personForm}
               isHeadLocked={isHeadLocked}
               headHint={isEdit && isMemberHead ? HEAD_LOCKED_HINT : null}
             />
@@ -386,7 +393,8 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
 
           {/* Adicionales: prioridad, contacto alternativo y, si hace falta, otra familia de la casa. */}
           <div hidden={tab !== "extra"} className="space-y-5">
-            <PersonConditionFields form={form} />
+            <PersonConditionFields form={personForm} />
+            <FamilyLivelihoodFields form={personForm} />
 
             <form.Subscribe selector={(state) => state.values.isHead && state.values.phone.number.trim() === ""}>
               {(isContactAsked) =>

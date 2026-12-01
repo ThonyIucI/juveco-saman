@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-import type { EFamilyRelationship } from "@juveco/shared/families";
+import type { EFamilyRelationship, ELivelihood } from "@juveco/shared/families";
 
 import { timestamps } from "./columns";
 import { dwellings } from "./dwellings";
@@ -27,6 +27,13 @@ export const families = sqliteTable(
     contactPhone: text("contact_phone"),
     /* Máx. 500 en la validación. */
     note: text("note"),
+    /*
+      Medios de vida marcados (comercio, turismo, agrícola, otros), como lista JSON: son pocos y
+      siempre se leen con la familia.
+    */
+    livelihoods: text("livelihoods", { mode: "json" }).$type<ELivelihood[]>().default([]).notNull(),
+    /* «Tipo de actividad»; máx. 160 en la validación. */
+    activityType: text("activity_type"),
     ...timestamps(),
   },
   (table) => [index("families_dwellingId_idx").on(table.dwellingId)],

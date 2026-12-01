@@ -89,7 +89,7 @@ export function MultiSelect({ isHighlighted, size = "md", placeholder, value, ..
     );
   return (
     <ReactSelect<IOption, true>
-      {...(sharedSelectProps(undefined, isHighlighted, size) as Partial<ReactSelectProps<IOption, true>>)}
+      {...(sharedSelectProps(undefined, isHighlighted, size) as unknown as Partial<ReactSelectProps<IOption, true>>)}
       isMulti
       closeMenuOnSelect={false}
       hideSelectedOptions={false}

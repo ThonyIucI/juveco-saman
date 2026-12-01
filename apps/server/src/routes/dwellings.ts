@@ -3,15 +3,17 @@ import { dwellings } from "@juveco/db/schema/dwellings";
 import { families, familyMembers } from "@juveco/db/schema/families";
 import {
   DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE,
+  DWELLING_NEIGHBORHOOD_SUPERADMIN_MESSAGE,
   type IMeterMatchResource,
   dwellingCodeTakenMessage,
   dwellingHasFamiliesMessage,
 } from "@juveco/shared/dwellings";
 import { isKnownNeighborhood } from "@juveco/shared/neighborhoods";
+import { EUserRole } from "@juveco/shared/roles";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 
-import { nextCodeOf } from "../lib/dwelling-codes";
+import { moveDwelling, nextCodeOf } from "../lib/dwelling-codes";
 import { addMember, addMembers, removeMember, updateMember } from "../lib/dwelling-members";
 import {
   createDwellingSchema,
@@ -36,7 +38,7 @@ import {
   syncDwellingFolderName,
 } from "../lib/dwelling-photos";
 import { photosFromBody } from "../lib/photo-uploads";
-import { badRequest, conflict, notFound } from "../lib/errors";
+import { badRequest, conflict, forbidden, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
 import { ok } from "../lib/response";
 import { validateJson } from "../lib/validator";
@@ -149,13 +151,25 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     return ok(context, await findDwellingDetail(db, id), 201);
   })
 
-  /* El barrio no se cambia: el código de la vivienda lleva sus iniciales. */
+  /*
+    El barrio solo lo cambia el superadmin: el código lleva sus iniciales, así que la vivienda
+    recibe uno nuevo y la carpeta de fotos se renombra.
+  */
   .patch(DWELLING_ROUTES.DWELLING, requireAuth, validateJson(updateDwellingSchema), async (context) => {
-    const body = context.req.valid("json");
+    const { neighborhoodId, ...body } = context.req.valid("json");
     const db = createDb();
     const current = await findDwellingRow(db, context.req.param("id"));
 
-    await db.update(dwellings).set(body).where(eq(dwellings.id, current.id));
+    if (neighborhoodId === undefined || neighborhoodId === current.neighborhoodId) {
+      await db.update(dwellings).set(body).where(eq(dwellings.id, current.id));
+      return ok(context, await findDwellingDetail(db, current.id));
+    }
+
+    if (context.get("user").role !== EUserRole.SUPERADMIN) {
+      throw forbidden(DWELLING_NEIGHBORHOOD_SUPERADMIN_MESSAGE);
+    }
+    await moveDwelling(db, current, neighborhoodId, body);
+    await syncFolderInBackground(context, db, current.id);
 
     return ok(context, await findDwellingDetail(db, current.id));
   })

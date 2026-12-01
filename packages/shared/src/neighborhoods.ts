@@ -10,6 +10,16 @@
  * barrio y el código sale solo («LN-0001»). Los centros poblados no tienen tabla: solo agrupan.
  */
 
+/**
+ * Dónde quedan los seis centros poblados (Thony, 2026-12-01: todos son del distrito de
+ * Marcavelica). Va en la cabecera de la ficha de empadronamiento y del Excel.
+ */
+export const ADMINISTRATIVE_LOCATION = {
+  department: "Piura",
+  province: "Sullana",
+  district: "Marcavelica",
+} as const;
+
 export interface IMapCenter {
   latitude: number;
   longitude: number;

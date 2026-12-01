@@ -6,7 +6,7 @@ import { fullName } from "@juveco/shared/people";
 import { countryOfPhone, formatNationalPhone, toFullPhone } from "@juveco/shared/phones";
 import { formatWhatsAppUsername } from "@juveco/shared/whatsapp";
 import { EUserRole, userRoleLabels } from "@juveco/shared/roles";
-import { type IUserProfile, userConditionLabels } from "@juveco/shared/user-profiles";
+import { type IUserProfile, conditionLabelOf, personalDamageLabels } from "@juveco/shared/user-profiles";
 import {
   AtSign,
   Cake,
@@ -221,7 +221,7 @@ export default function UserDetailPanel({ user, buildActions, onClose }: IUserDe
                     <span className="flex flex-wrap gap-1.5">
                       {conditions.map((condition) => (
                         <Badge key={condition} color="primary">
-                          {userConditionLabels[condition]}
+                          {conditionLabelOf(condition, details ?? {})}
                         </Badge>
                       ))}
                     </span>
@@ -230,6 +230,9 @@ export default function UserDetailPanel({ user, buildActions, onClose }: IUserDe
               </DetailRow>
               <DetailRow icon={MessageSquareText} label="Detalle">
                 {detailValue(details?.conditionNote ?? null)}
+              </DetailRow>
+              <DetailRow icon={ShieldCheck} label="Daños personales">
+                {details?.personalDamage ? personalDamageLabels[details.personalDamage] : "Ninguno"}
               </DetailRow>
             </DetailList>
           </DetailSection>

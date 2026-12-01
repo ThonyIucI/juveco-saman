@@ -1,11 +1,15 @@
 import {
   EFamilyRelationship,
+  type ELivelihood,
+  FAMILY_ACTIVITY_LENGTH_MESSAGE,
+  FAMILY_ACTIVITY_MAX_LENGTH,
   FAMILY_CONTACT_NAME_LENGTH_MESSAGE,
   FAMILY_CONTACT_NAME_MAX_LENGTH,
   FAMILY_CONTACT_NAME_REQUIRED_MESSAGE,
   FAMILY_CONTACT_PHONE_REQUIRED_MESSAGE,
   FAMILY_RELATIONSHIP_INVALID_MESSAGE,
   type IFamilyContact,
+  type IFamilyLivelihood,
   type IFamilyMemberResource,
   type IFamilyMemberUpdateInput,
   type IFamilyResource,
@@ -39,6 +43,9 @@ export const memberPersonSchema = personFormSchema
     relationship: z.string(),
     contactName: z.string().trim().max(FAMILY_CONTACT_NAME_MAX_LENGTH, FAMILY_CONTACT_NAME_LENGTH_MESSAGE),
     contactPhone: z.object({ countryPrefix: z.string(), number: z.string() }),
+    /* Medios de vida de la familia: se piden en la ficha del jefe(a) (ficha, 2026-12-01). */
+    livelihoods: z.array(z.string()),
+    activityType: z.string().trim().max(FAMILY_ACTIVITY_MAX_LENGTH, FAMILY_ACTIVITY_LENGTH_MESSAGE),
   })
   .superRefine((value, context) => {
     if (!value.isHead && !isNonHeadRelationship(value.relationship)) {
@@ -93,6 +100,8 @@ export const buildNewMemberPersonDefaults = ({
   relationship,
   contactName: "",
   contactPhone: EMPTY_PHONE,
+  livelihoods: [],
+  activityType: "",
 });
 
 /** Valores de relleno mientras no hay una persona a la que abrir el formulario (modal cerrada o cargando). */
@@ -114,8 +123,16 @@ export const buildEditMemberDefaults = (
     relationship: isHead ? DEFAULT_RELATIONSHIP : member.relationship,
     contactName: family?.contact?.name ?? "",
     contactPhone: family?.contact?.phone ?? EMPTY_PHONE,
+    livelihoods: family?.livelihoods ?? [],
+    activityType: family?.activityType ?? "",
   };
 };
+
+/** Los medios de vida del formulario; solo los manda el jefe(a), que es quien responde por la familia. */
+export const livelihoodOf = (value: TMemberPersonValues): IFamilyLivelihood | undefined =>
+  value.isHead
+    ? { livelihoods: value.livelihoods as ELivelihood[], activityType: value.activityType.trim() || null }
+    : undefined;
 
 export const headOf = (family: IFamilyResource | null): IFamilyMemberResource | undefined =>
   family?.members.find((member) => member.relationship === EFamilyRelationship.HEAD);
@@ -135,4 +152,5 @@ export const toMemberUpdatePayload = (value: TMemberPersonValues): IFamilyMember
   isHead: value.isHead,
   relationship: value.isHead ? undefined : (value.relationship as EFamilyRelationship),
   contact: contactOf(value),
+  livelihood: livelihoodOf(value),
 });

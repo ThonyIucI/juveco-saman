@@ -361,11 +361,15 @@ const familyStatements = (
     const familyId = newId();
     const indexes = payload.members.flatMap((member, index) => (familyIndexOf(member) === familyIndex ? [index] : []));
     const headIndex = indexes.find((index) => payload.members[index]!.isHead) ?? indexes[0]!;
+    /* Los medios de vida de la familia vienen en la ficha de su jefe(a). */
+    const livelihood = payload.members[headIndex]?.livelihood;
     return [
       db.insert(families).values({
         id: familyId,
         dwellingId,
         ...contactColumns(position === 0 ? payload.contact : null, planned[headIndex]?.hasPhone ?? false),
+        livelihoods: livelihood?.livelihoods ?? [],
+        activityType: livelihood?.activityType ?? null,
       }),
       db.insert(familyMembers).values(
         indexes.map((index) => ({

@@ -2,7 +2,12 @@ import type { ICensusMemberInput } from "@juveco/shared/census-submissions";
 import type { EFamilyRelationship } from "@juveco/shared/families";
 
 import { EMPTY_PHONE, buildDetailsDefaults, toDetailsPayload, toPersonPayload } from "@/common/utils/person-form";
-import { DEFAULT_RELATIONSHIP, EMPTY_MEMBER_PERSON, type TMemberPersonValues } from "@/modules/dwellings/utils/member-form";
+import {
+  DEFAULT_RELATIONSHIP,
+  EMPTY_MEMBER_PERSON,
+  type TMemberPersonValues,
+  livelihoodOf,
+} from "@/modules/dwellings/utils/member-form";
 
 /**
  * Una persona de la solicitud ↔ el formulario de persona del censo. Lo usan el formulario público
@@ -19,6 +24,7 @@ export const toCensusMember = (values: TMemberPersonValues, family: number, neig
   isHead: values.isHead,
   relationship: values.isHead ? undefined : (values.relationship as EFamilyRelationship),
   family,
+  livelihood: livelihoodOf(values),
 });
 
 /** De la solicitud al formulario, para corregirla. */
@@ -36,5 +42,7 @@ export const toMemberPersonValues = (member: ICensusMemberInput): TMemberPersonV
     ...buildDetailsDefaults(person.details ?? undefined),
     isHead: member.isHead,
     relationship: member.relationship ?? DEFAULT_RELATIONSHIP,
+    livelihoods: member.livelihood?.livelihoods ?? [],
+    activityType: member.livelihood?.activityType ?? "",
   };
 };

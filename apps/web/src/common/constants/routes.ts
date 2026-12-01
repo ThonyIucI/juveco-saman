@@ -78,7 +78,8 @@ export const hasSidebarForRole = (role: TUserRole | null): boolean =>
   Pantallas sin el encabezado, el menú lateral ni la barra inferior de la app: el login y las
   páginas públicas (inicio, campeonato, bingo), que traen los suyos.
 */
-const CHROMELESS_EXACT: readonly string[] = ["/", "/login", "/censo", "/privacidad"];
+/* Las fichas de empadronamiento también: se imprimen sin el menú. */
+const CHROMELESS_EXACT: readonly string[] = ["/", "/login", "/censo", "/privacidad", "/viviendas/fichas"];
 const CHROMELESS_PREFIXES: readonly string[] = ["/campeonatos/", "/bingos/"];
 
 export const isChromelessPath = (pathname: string): boolean =>

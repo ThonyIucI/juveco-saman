@@ -9,12 +9,13 @@ import {
   type ICensusSubmissionInput,
 } from "@juveco/shared/census-submissions";
 import {
+  DWELLING_ADDRESS_MAX_LENGTH,
   DWELLING_METER_MAX_LENGTH,
-  DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH,
   EDwellingStatus,
+  EFloorMaterial,
+  ERoofMaterial,
   EWallMaterial,
   dwellingStatusLabels,
-  wallMaterialLabels,
 } from "@juveco/shared/dwellings";
 import {
   POPULATED_CENTERS,
@@ -29,10 +30,10 @@ import { PHOTOS_MAX } from "@juveco/shared/photos";
 import { ChevronLeft, ChevronRight, CirclePlus, MapPin, Pencil, RotateCcw, Star, Trash2, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import ButtonGroup from "@/common/components/button-group";
 import FieldError from "@/common/components/field-error";
 import InfoTip from "@/common/components/info-tip";
 import PhotoGrid from "@/common/components/photo-grid";
-import Select, { type IOption } from "@/common/components/select";
 import Stepper from "@/common/components/stepper";
 import TextField from "@/common/components/text-field";
 import { useLocalPhotos } from "@/common/hooks/use-local-photos";
@@ -60,6 +61,18 @@ import {
   saveSubmitter,
 } from "@/modules/census/utils/census-draft";
 import DwellingLocationStep from "@/modules/dwellings/components/dwelling-location-step";
+import MaterialField from "@/modules/dwellings/components/material-field";
+import {
+  ADDRESS_HELP,
+  FLOOR_MATERIAL_HELP,
+  FLOOR_MATERIAL_OPTIONS,
+  OWNERSHIP_OPTIONS,
+  ROOF_MATERIAL_HELP,
+  ROOF_MATERIAL_OPTIONS,
+  WALL_MATERIAL_HELP,
+  WALL_MATERIAL_OPTIONS,
+  isOwnedOf,
+} from "@/modules/dwellings/utils/dwelling-options";
 import { STATUS_SELECTED_CLASS } from "@/modules/dwellings/utils/dwelling-status-styles";
 import type { TMemberPersonValues } from "@/modules/dwellings/utils/member-form";
 import { SITE } from "@/modules/public/data/site";
@@ -79,8 +92,7 @@ const PEOPLE_STEP = 3;
 const PHOTOS_STEP = 4;
 const LAST_STEP = STEPS.length;
 
-const WALL_MATERIAL_HELP = "Elige el material de las paredes. Si hay varios, el que más predomina.";
-const MATERIAL_OPTIONS: IOption[] = Object.entries(wallMaterialLabels).map(([value, label]) => ({ value, label }));
+const OTHER_MATERIAL = "OTHER";
 const POPULATED_CENTER_OPTIONS = POPULATED_CENTERS.map((center) => ({ value: center.id as string, label: center.name }));
 
 const neighborhoodOptionsOf = (populatedCenterId: string) =>
@@ -171,12 +183,24 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
   /* Lo que falta en cada paso, con un mensaje claro bajo el campo. */
   const stepErrors = (index: number): TErrors => {
     if (index === DWELLING_STEP) {
+      const otherMissing = (material: string, other: string, message: string) =>
+        material === OTHER_MATERIAL && !other.trim() ? message : undefined;
       return {
+        ownership: dwelling.ownership ? undefined : "Elige si la vivienda es propia.",
         wallMaterial: dwelling.wallMaterial ? undefined : "Elige de qué material son las paredes.",
-        wallMaterialOther:
-          dwelling.wallMaterial === EWallMaterial.OTHER && !dwelling.wallMaterialOther.trim()
-            ? "Escribe de qué material son las paredes."
-            : undefined,
+        wallMaterialOther: otherMissing(
+          dwelling.wallMaterial,
+          dwelling.wallMaterialOther,
+          "Escribe de qué material son las paredes.",
+        ),
+        roofMaterial: dwelling.roofMaterial ? undefined : "Elige de qué material es el techo.",
+        roofMaterialOther: otherMissing(dwelling.roofMaterial, dwelling.roofMaterialOther, "Escribe de qué material es el techo."),
+        floorMaterial: dwelling.floorMaterial ? undefined : "Elige de qué material es el piso.",
+        floorMaterialOther: otherMissing(
+          dwelling.floorMaterial,
+          dwelling.floorMaterialOther,
+          "Escribe de qué material es el piso.",
+        ),
       };
     }
     if (index === PEOPLE_STEP) {
@@ -302,11 +326,17 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
       dwelling: {
         neighborhoodId: dwelling.neighborhoodId,
         meterNumber: dwelling.meterNumber.trim() || null,
+        address: dwelling.address.trim() || null,
         latitude: dwelling.position?.latitude ?? null,
         longitude: dwelling.position?.longitude ?? null,
         status: dwelling.status,
         wallMaterial: dwelling.wallMaterial || null,
         wallMaterialOther: dwelling.wallMaterial === EWallMaterial.OTHER ? dwelling.wallMaterialOther.trim() : null,
+        roofMaterial: dwelling.roofMaterial || null,
+        roofMaterialOther: dwelling.roofMaterial === ERoofMaterial.OTHER ? dwelling.roofMaterialOther.trim() : null,
+        floorMaterial: dwelling.floorMaterial || null,
+        floorMaterialOther: dwelling.floorMaterial === EFloorMaterial.OTHER ? dwelling.floorMaterialOther.trim() : null,
+        isOwned: isOwnedOf(dwelling.ownership),
         note: dwelling.note.trim() || null,
       },
       members: people.map(toMember),
@@ -381,7 +411,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
 
         {step === DWELLING_STEP && (
           <div className="space-y-5">
-            <StepHelp>¿Después de las lluvias recientes, en qué estado quedó tu vivienda? Elige también el material de las paredes. El medidor, si no lo sabes, déjalo vacío.</StepHelp>
+            <StepHelp>¿Después de las lluvias recientes, en qué estado quedó tu vivienda? Elige también si es propia y de qué material son las paredes, el techo y el piso. El medidor, si no lo sabes, déjalo vacío.</StepHelp>
 
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <MapPin aria-hidden className="size-4 text-primary" />
@@ -427,39 +457,66 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
               </div>
 
               <div className="space-y-2">
-                <div className="flex items-center gap-1.5">
-                  <Label htmlFor="census-material">Material de las paredes</Label>
-                  <InfoTip label="Ayuda sobre el material de las paredes">{WALL_MATERIAL_HELP}</InfoTip>
-                </div>
-                <Select
-                  inputId="census-material"
-                  options={MATERIAL_OPTIONS}
-                  placeholder="Elige el material"
-                  isSearchable={false}
-                  isInvalid={Boolean(errors.wallMaterial)}
-                  value={MATERIAL_OPTIONS.find((option) => option.value === dwelling.wallMaterial) ?? null}
-                  onChange={(option) => {
-                    patchDwelling({ wallMaterial: (option?.value ?? "") as EWallMaterial | "" });
-                    clearError("wallMaterial");
+                <Label id="census-ownership">¿La vivienda es propia?</Label>
+                <ButtonGroup
+                  labelledBy="census-ownership"
+                  options={OWNERSHIP_OPTIONS}
+                  value={dwelling.ownership}
+                  onChange={(ownership) => {
+                    patchDwelling({ ownership });
+                    clearError("ownership");
                   }}
                 />
-                <FieldError errors={errorsOf(errors.wallMaterial)} />
+                <FieldError errors={errorsOf(errors.ownership)} />
               </div>
 
-              {dwelling.wallMaterial === EWallMaterial.OTHER && (
-                <div className="sm:col-span-2">
-                  <TextField
-                    id="census-material-other"
-                    label="¿De qué material son?"
-                    autoComplete="off"
-                    maxLength={DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH}
-                    placeholder="Ingresa el material"
-                    value={dwelling.wallMaterialOther}
-                    errors={errorsOf(errors.wallMaterialOther)}
-                    onValueChange={(wallMaterialOther) => patchDwelling({ wallMaterialOther })}
-                  />
-                </div>
-              )}
+              <MaterialField
+                id="census-wall-material"
+                label="Material de las paredes"
+                help={WALL_MATERIAL_HELP}
+                options={WALL_MATERIAL_OPTIONS}
+                value={dwelling.wallMaterial}
+                otherValue={dwelling.wallMaterialOther}
+                errors={errorsOf(errors.wallMaterial)}
+                otherErrors={errorsOf(errors.wallMaterialOther)}
+                onChange={(value) => {
+                  patchDwelling({ wallMaterial: value as EWallMaterial | "" });
+                  clearError("wallMaterial");
+                }}
+                onOtherChange={(wallMaterialOther) => patchDwelling({ wallMaterialOther })}
+              />
+
+              <MaterialField
+                id="census-roof-material"
+                label="Material del techo"
+                help={ROOF_MATERIAL_HELP}
+                options={ROOF_MATERIAL_OPTIONS}
+                value={dwelling.roofMaterial}
+                otherValue={dwelling.roofMaterialOther}
+                errors={errorsOf(errors.roofMaterial)}
+                otherErrors={errorsOf(errors.roofMaterialOther)}
+                onChange={(value) => {
+                  patchDwelling({ roofMaterial: value as ERoofMaterial | "" });
+                  clearError("roofMaterial");
+                }}
+                onOtherChange={(roofMaterialOther) => patchDwelling({ roofMaterialOther })}
+              />
+
+              <MaterialField
+                id="census-floor-material"
+                label="Material del piso"
+                help={FLOOR_MATERIAL_HELP}
+                options={FLOOR_MATERIAL_OPTIONS}
+                value={dwelling.floorMaterial}
+                otherValue={dwelling.floorMaterialOther}
+                errors={errorsOf(errors.floorMaterial)}
+                otherErrors={errorsOf(errors.floorMaterialOther)}
+                onChange={(value) => {
+                  patchDwelling({ floorMaterial: value as EFloorMaterial | "" });
+                  clearError("floorMaterial");
+                }}
+                onOtherChange={(floorMaterialOther) => patchDwelling({ floorMaterialOther })}
+              />
             </div>
           </div>
         )}
@@ -469,6 +526,20 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
             <StepHelp>
               Si no es la casa, arrastra el pin o toca el mapa donde queda. 
             </StepHelp>
+            <div className="mb-4">
+              <TextField
+                id="census-address"
+                label="Dirección o referencia"
+                labelAction={<InfoTip label="Ayuda sobre la dirección">{ADDRESS_HELP}</InfoTip>}
+                isOptional
+                autoComplete="off"
+                maxLength={DWELLING_ADDRESS_MAX_LENGTH}
+                placeholder="Ingresa la dirección o una referencia"
+                value={dwelling.address}
+                errors={[]}
+                onValueChange={(address) => patchDwelling({ address })}
+              />
+            </div>
             <DwellingLocationStep
               position={dwelling.position}
               neighborhoodId={dwelling.neighborhoodId || null}

@@ -25,6 +25,10 @@ export const loadUserProfile = async (db: TDb, userId: string): Promise<IUserPro
     birthDate: row?.birthDate ?? null,
     gender: row?.gender ?? null,
     conditionNote: row?.conditionNote ?? null,
+    personalDamage: row?.personalDamage ?? null,
+    gestationMonths: row?.gestationMonths ?? null,
+    disabilityType: row?.disabilityType ?? null,
+    chronicIllness: row?.chronicIllness ?? null,
     conditions: conditionRows.map((conditionRow) => conditionRow.condition),
   };
 };
@@ -39,6 +43,11 @@ export const profileStatements = (db: TDb, userId: string, details: TUserProfile
     birthDate: details.birthDate,
     gender: details.gender,
     conditionNote: details.conditionNote,
+    /* Las solicitudes guardadas antes de la ficha (2026-12-01) no traen estos datos. */
+    personalDamage: details.personalDamage ?? null,
+    gestationMonths: details.gestationMonths ?? null,
+    disabilityType: details.disabilityType ?? null,
+    chronicIllness: details.chronicIllness ?? null,
   };
   const hasColumnsData = Object.values(columns).some((value) => value !== null);
 

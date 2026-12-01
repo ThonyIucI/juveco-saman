@@ -12,15 +12,19 @@ import {
 import {
   BIRTH_DATE_FUTURE_MESSAGE,
   BIRTH_DATE_INVALID_MESSAGE,
+  CHRONIC_ILLNESS_LENGTH_MESSAGE,
+  CHRONIC_ILLNESS_MAX_LENGTH,
   CONDITION_NOTE_LENGTH_MESSAGE,
   CONDITION_NOTE_MAX_LENGTH,
   DOCUMENT_NUMBER_INVALID_MESSAGE,
   type EGender,
   GENDER_INVALID_MESSAGE,
-  type EUserCondition,
+  EUserCondition,
   type IUserProfile,
   type IUserProfileInput,
+  isDisabilityType,
   isGender,
+  isPersonalDamage,
   isValidDocumentNumber,
 } from "@juveco/shared/user-profiles";
 import { DEFAULT_COUNTRY_PREFIX, type IPhone, phoneError } from "@juveco/shared/phones";
@@ -121,6 +125,14 @@ export const personFormSchema = z.object({
   gender: z.string().refine(isGender, GENDER_INVALID_MESSAGE),
   conditions: z.array(z.string()),
   conditionNote: z.string().max(CONDITION_NOTE_MAX_LENGTH, CONDITION_NOTE_LENGTH_MESSAGE),
+  /*
+    Ficha de empadronamiento (2026-12-01). "" = ninguno / sin dato. Los de cada condición se piden
+    en su campo (solo con la condición marcada), no acá: el esquema no sabe qué condiciones hay.
+  */
+  personalDamage: z.string(),
+  gestationMonths: z.string(),
+  disabilityType: z.string(),
+  chronicIllness: z.string().max(CHRONIC_ILLNESS_MAX_LENGTH, CHRONIC_ILLNESS_LENGTH_MESSAGE),
 });
 
 export type TPersonFormValues = z.input<typeof personFormSchema>;
@@ -170,6 +182,10 @@ export const buildDetailsDefaults = (details?: IUserProfile) => ({
   gender: details?.gender ?? "",
   conditions: details?.conditions ?? [],
   conditionNote: details?.conditionNote ?? "",
+  personalDamage: details?.personalDamage ?? "",
+  gestationMonths: details?.gestationMonths ? String(details.gestationMonths) : "",
+  disabilityType: details?.disabilityType ?? "",
+  chronicIllness: details?.chronicIllness ?? "",
 });
 
 /** `user` con `details` (de `GET /users/:id`) llena también el censo. */
@@ -209,14 +225,24 @@ export const toPersonPayload = (value: TPersonFormValues): IPersonInput => ({
   note: value.note.trim() || null,
 });
 
-/** Los datos del censo del formulario, como viajan a la API. */
-export const toDetailsPayload = (value: TPersonFormValues): IUserProfileInput => ({
-  documentNumber: value.documentNumber.trim() || null,
-  birthDate: writtenDateToIso(value.birthDate),
-  gender: isGender(value.gender) ? (value.gender as EGender) : null,
-  conditions: value.conditions as EUserCondition[],
-  conditionNote: value.conditionNote.trim() || null,
-});
+/** Los datos del censo del formulario, como viajan a la API. Los de una condición, solo si la tiene. */
+export const toDetailsPayload = (value: TPersonFormValues): IUserProfileInput => {
+  const conditions = value.conditions as EUserCondition[];
+  const has = (condition: EUserCondition) => conditions.includes(condition);
+  const months = Number(value.gestationMonths);
+  return {
+    documentNumber: value.documentNumber.trim() || null,
+    birthDate: writtenDateToIso(value.birthDate),
+    gender: isGender(value.gender) ? (value.gender as EGender) : null,
+    conditions,
+    conditionNote: value.conditionNote.trim() || null,
+    personalDamage: isPersonalDamage(value.personalDamage) ? value.personalDamage : null,
+    gestationMonths: has(EUserCondition.PREGNANT) && Number.isInteger(months) && months > 0 ? months : null,
+    disabilityType:
+      has(EUserCondition.DISABILITY) && isDisabilityType(value.disabilityType) ? value.disabilityType : null,
+    chronicIllness: has(EUserCondition.CHRONIC_ILLNESS) ? value.chronicIllness.trim() || null : null,
+  };
+};
 
 /** Si se escribió algún dato del censo (al crear, solo entonces se manda `details`). */
 export const hasDetailsData = (value: TPersonFormValues): boolean =>
@@ -224,4 +250,5 @@ export const hasDetailsData = (value: TPersonFormValues): boolean =>
   value.birthDate !== "" ||
   value.gender !== "" ||
   value.conditions.length > 0 ||
-  value.conditionNote.trim() !== "";
+  value.conditionNote.trim() !== "" ||
+  value.personalDamage !== "";

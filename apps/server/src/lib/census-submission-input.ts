@@ -15,7 +15,7 @@ import {
 } from "@juveco/shared/census-submissions";
 import { z } from "zod";
 
-import { contactSchema, relationshipSchema, submittedDwellingSchema } from "./dwelling-input";
+import { contactSchema, livelihoodSchema, relationshipSchema, submittedDwellingSchema } from "./dwelling-input";
 import { personSchema } from "./person-input";
 import { phoneSchema } from "./phone-input";
 
@@ -30,6 +30,8 @@ const censusMemberSchema = z.object({
     .min(0, CENSUS_FAMILY_INVALID_MESSAGE)
     .max(CENSUS_FAMILIES_MAX - 1, CENSUS_FAMILY_INVALID_MESSAGE)
     .default(0),
+  /* Solo en el jefe(a): los medios de vida de su familia. */
+  livelihood: livelihoodSchema.optional(),
 });
 
 type TMember = z.infer<typeof censusMemberSchema>;

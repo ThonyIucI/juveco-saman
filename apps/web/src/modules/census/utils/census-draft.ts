@@ -1,9 +1,17 @@
-import { DEFAULT_DWELLING_STATUS, type EDwellingStatus, type EWallMaterial } from "@juveco/shared/dwellings";
+import {
+  DEFAULT_DWELLING_STATUS,
+  EDwellingStatus,
+  type EFloorMaterial,
+  type ERoofMaterial,
+  type EWallMaterial,
+  isDwellingStatus,
+} from "@juveco/shared/dwellings";
 import type { IPhone } from "@juveco/shared/phones";
 
 import type { ICoordinates } from "@/common/hooks/use-current-position";
 import { EMPTY_PHONE } from "@/common/utils/person-form";
-import type { TMemberPersonValues } from "@/modules/dwellings/utils/member-form";
+import type { TOwnership } from "@/modules/dwellings/utils/dwelling-options";
+import { EMPTY_MEMBER_PERSON, type TMemberPersonValues } from "@/modules/dwellings/utils/member-form";
 
 /**
  * El avance del formulario público vive en `localStorage`: si se recarga la página o se va la
@@ -40,6 +48,12 @@ export interface IDwellingDraft {
   status: EDwellingStatus;
   wallMaterial: EWallMaterial | "";
   wallMaterialOther: string;
+  roofMaterial: ERoofMaterial | "";
+  roofMaterialOther: string;
+  floorMaterial: EFloorMaterial | "";
+  floorMaterialOther: string;
+  ownership: TOwnership;
+  address: string;
   position: ICoordinates | null;
   note: string;
 }
@@ -64,6 +78,12 @@ export const EMPTY_DWELLING: IDwellingDraft = {
   status: DEFAULT_DWELLING_STATUS,
   wallMaterial: "",
   wallMaterialOther: "",
+  roofMaterial: "",
+  roofMaterialOther: "",
+  floorMaterial: "",
+  floorMaterialOther: "",
+  ownership: "",
+  address: "",
   position: null,
   note: "",
 };
@@ -101,12 +121,23 @@ export const loadDraft = (): ICensusDraft | null => {
   if (!saved) {
     return null;
   }
+  const dwelling = { ...EMPTY_DWELLING, ...saved.dwelling };
   return {
     ...EMPTY_DRAFT,
     ...saved,
-    dwelling: { ...EMPTY_DWELLING, ...saved.dwelling },
-    /* Los borradores de antes de las familias no traen `family`: van a la primera. */
-    people: Array.isArray(saved.people) ? saved.people.map((person) => ({ ...person, family: person.family ?? 0 })) : [],
+    /* «Muy afectada» ya no existe (2026-12-01): un borrador viejo con ella pasa a «Afectada». */
+    dwelling: { ...dwelling, status: isDwellingStatus(dwelling.status) ? dwelling.status : EDwellingStatus.AFFECTED },
+    /*
+      Los borradores de antes de las familias no traen `family`: van a la primera. Los de antes de
+      la ficha (2026-12-01) no traen los campos nuevos de la persona: van vacíos.
+    */
+    people: Array.isArray(saved.people)
+      ? saved.people.map((person) => ({
+          ...person,
+          values: { ...EMPTY_MEMBER_PERSON, ...person.values },
+          family: person.family ?? 0,
+        }))
+      : [],
   };
 };
 

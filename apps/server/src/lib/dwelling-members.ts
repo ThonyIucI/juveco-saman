@@ -80,6 +80,10 @@ export const contactColumns = (contact: TCreateMemberBody["contact"], headHasPho
   };
 };
 
+/* Los medios de vida van en la ficha del jefe(a): sin ellos (otros formularios), no se tocan. */
+const livelihoodColumns = (livelihood: TCreateMemberBody["livelihood"]) =>
+  livelihood ? { livelihoods: livelihood.livelihoods, activityType: livelihood.activityType } : {};
+
 const runBatch = (db: TDb, statements: TStatement[]) => {
   const [first, ...rest] = statements;
   return db.batch([first!, ...rest]);
@@ -133,10 +137,11 @@ export const addMember = async (db: TDb, dwelling: TDwellingRow, body: TCreateMe
   const isHead = body.isHead || family === null;
   const familyId = family?.id ?? newId();
   const contact = contactColumns(body.contact, hasPhone(person));
+  const livelihood = livelihoodColumns(isHead ? body.livelihood : undefined);
   const statements: TStatement[] = [];
 
   if (!family) {
-    statements.push(db.insert(families).values({ id: familyId, dwellingId: dwelling.id, ...contact }));
+    statements.push(db.insert(families).values({ id: familyId, dwellingId: dwelling.id, ...contact, ...livelihood }));
   } else if (isHead) {
     const head = await findCurrentHead(db, family.id);
     if (head) {
@@ -144,7 +149,7 @@ export const addMember = async (db: TDb, dwelling: TDwellingRow, body: TCreateMe
         db.update(familyMembers).set({ relationship: FORMER_HEAD_RELATIONSHIP }).where(eq(familyMembers.id, head.id)),
       );
     }
-    statements.push(db.update(families).set(contact).where(eq(families.id, family.id)));
+    statements.push(db.update(families).set({ ...contact, ...livelihood }).where(eq(families.id, family.id)));
   }
   statements.push(
     db.insert(familyMembers).values({
@@ -259,7 +264,10 @@ export const updateMember = async (
       );
     }
     statements.push(
-      db.update(families).set(contactColumns(body.contact, hasPhone(person))).where(eq(families.id, family.id)),
+      db
+        .update(families)
+        .set({ ...contactColumns(body.contact, hasPhone(person)), ...livelihoodColumns(body.livelihood) })
+        .where(eq(families.id, family.id)),
     );
   } else {
     statements.push(

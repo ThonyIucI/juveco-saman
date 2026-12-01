@@ -1,5 +1,5 @@
 import type { IDwellingInput } from "./dwellings";
-import type { EFamilyRelationship, IFamilyContact } from "./families";
+import type { EFamilyRelationship, IFamilyContact, IFamilyLivelihood } from "./families";
 import type { INeighborhood } from "./neighborhoods";
 import type { IPersonInput } from "./people";
 import type { IPhone } from "./phones";
@@ -68,6 +68,8 @@ export interface ICensusMemberInput {
    * varias familias, cada una con su jefe(a). Sin el dato (solicitudes viejas), la primera.
    */
   family?: number;
+  /** Solo en el jefe(a): los medios de vida de su familia. */
+  livelihood?: IFamilyLivelihood;
 }
 
 /* Familias por vivienda en una solicitud: de sobra para una casa. */

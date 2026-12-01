@@ -3,13 +3,16 @@ import { Skeleton } from "@juveco/ui/components/skeleton";
 import {
   DWELLING_COORDINATE_DECIMALS,
   type IDwellingDetailResource,
+  floorMaterialText,
   mapsUrlOf,
+  ownershipText,
+  roofMaterialText,
   wallMaterialText,
 } from "@juveco/shared/dwellings";
 import { type IFamilyMemberResource, type IFamilyResource, NEW_FAMILY, familyNameOf } from "@juveco/shared/families";
 import { fullName } from "@juveco/shared/people";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { BrickWall, Map as MapIcon, MapPin, Pencil, Share2, Zap } from "lucide-react";
+import { BrickWall, House, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Share2, Signpost, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
@@ -217,8 +220,20 @@ function DwellingPage() {
                   <DataRow icon={Zap} label="Medidor">
                     {dwelling.meterNumber ?? <MissingValue>Sin medidor</MissingValue>}
                   </DataRow>
+                  <DataRow icon={KeyRound} label="Vivienda propia">
+                    {ownershipText(dwelling.isOwned) ?? <MissingValue>No indicado</MissingValue>}
+                  </DataRow>
                   <DataRow icon={BrickWall} label="Paredes">
                     {wallMaterialText(dwelling.wallMaterial, dwelling.wallMaterialOther) ?? <MissingValue>No indicado</MissingValue>}
+                  </DataRow>
+                  <DataRow icon={House} label="Techo">
+                    {roofMaterialText(dwelling.roofMaterial, dwelling.roofMaterialOther) ?? <MissingValue>No indicado</MissingValue>}
+                  </DataRow>
+                  <DataRow icon={Layers} label="Piso">
+                    {floorMaterialText(dwelling.floorMaterial, dwelling.floorMaterialOther) ?? <MissingValue>No indicado</MissingValue>}
+                  </DataRow>
+                  <DataRow icon={Signpost} label="Dirección">
+                    {dwelling.address ?? <MissingValue>Sin dirección</MissingValue>}
                   </DataRow>
                   <DataRow icon={MapPin} label="Ubicación">
                     {coordinates ? (

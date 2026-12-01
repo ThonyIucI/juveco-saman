@@ -10,7 +10,14 @@ import {
   familyIndexOf,
   submissionReferenceOf,
 } from "@juveco/shared/census-submissions";
-import { DWELLING_COORDINATE_DECIMALS, mapsUrlOf, wallMaterialText } from "@juveco/shared/dwellings";
+import {
+  DWELLING_COORDINATE_DECIMALS,
+  floorMaterialText,
+  mapsUrlOf,
+  ownershipText,
+  roofMaterialText,
+  wallMaterialText,
+} from "@juveco/shared/dwellings";
 import { neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
@@ -19,6 +26,8 @@ import {
   BrickWall,
   Check,
   House,
+  KeyRound,
+  Layers,
   Loader2,
   Map as MapIcon,
   MapPin,
@@ -27,6 +36,7 @@ import {
   Send,
   Share2,
   ShieldCheck,
+  Signpost,
   X,
   Zap,
 } from "lucide-react";
@@ -189,8 +199,23 @@ function DwellingData({ submission, onEdit }: IDwellingDataProps) {
         <DataRow icon={Zap} label="Medidor">
           {dwelling.meterNumber ?? <Missing>Sin medidor</Missing>}
         </DataRow>
+        <DataRow icon={KeyRound} label="Vivienda propia">
+          {ownershipText(dwelling.isOwned ?? null) ?? <Missing>No indicado</Missing>}
+        </DataRow>
         <DataRow icon={BrickWall} label="Paredes">
           {wallMaterialText(dwelling.wallMaterial, dwelling.wallMaterialOther) ?? <Missing>No indicado</Missing>}
+        </DataRow>
+        {/* Las solicitudes de antes de la ficha (2026-12-01) no traen techo, piso ni dirección. */}
+        <DataRow icon={House} label="Techo">
+          {roofMaterialText(dwelling.roofMaterial ?? null, dwelling.roofMaterialOther ?? null) ?? <Missing>No indicado</Missing>}
+        </DataRow>
+        <DataRow icon={Layers} label="Piso">
+          {floorMaterialText(dwelling.floorMaterial ?? null, dwelling.floorMaterialOther ?? null) ?? (
+            <Missing>No indicado</Missing>
+          )}
+        </DataRow>
+        <DataRow icon={Signpost} label="Dirección">
+          {dwelling.address ?? <Missing>Sin dirección</Missing>}
         </DataRow>
         <DataRow icon={MapPin} label="Coordenadas">
           {dwelling.latitude !== null && dwelling.longitude !== null ? (

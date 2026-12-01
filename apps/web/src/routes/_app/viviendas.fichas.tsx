@@ -1,0 +1,138 @@
+import { Button, buttonVariants } from "@juveco/ui/components/button";
+import { Skeleton } from "@juveco/ui/components/skeleton";
+import { type TPopulatedCenterId, populatedCenterById } from "@juveco/shared/neighborhoods";
+import { Link, createFileRoute } from "@tanstack/react-router";
+import { ChevronLeft, Printer } from "lucide-react";
+import { useEffect } from "react";
+
+import Loadable from "@/common/components/loadable";
+import { isInPopulatedCenter } from "@/common/hooks/use-active-populated-center";
+import CensusSheet from "@/modules/dwellings/components/census-sheet";
+import { useGetDwellingsExport } from "@/modules/dwellings/hooks/use-get-dwellings-export";
+import type { ICensusEvent } from "@/modules/dwellings/utils/census-event";
+
+/** Lo que llega de la ventana «Descargar padrón»: el pueblo y los datos del evento. */
+interface ISheetsSearch {
+  centro?: string;
+  emergencia?: string;
+  fecha?: string;
+  hora?: string;
+}
+
+const pluralize = (count: number, singular: string, plural: string) =>
+  `${count} ${count === 1 ? singular : plural}`;
+
+const textOf = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
+
+export const Route = createFileRoute("/_app/viviendas/fichas")({
+  validateSearch: (search: Record<string, unknown>): ISheetsSearch => ({
+    centro: textOf(search.centro),
+    emergencia: textOf(search.emergencia),
+    fecha: textOf(search.fecha),
+    hora: textOf(search.hora),
+  }),
+  component: CensusSheetsPage,
+});
+
+/*
+  A4 horizontal, como el formato. Cada familia empieza en una hoja nueva; si no entra en una, sigue
+  en la siguiente sin cortar filas. La franja del título se imprime con su color (sin
+  `print-color-adjust` el navegador quita los fondos). En pantalla se ven como hojas sobre fondo
+  gris; la barra de arriba no se imprime.
+*/
+const PRINT_CSS = `
+@page { size: A4 landscape; margin: 10mm; }
+@media print {
+  html, body { background: #fff !important; }
+  .census-sheet-page { break-before: page; box-shadow: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
+  .census-sheet-page:first-child { break-before: auto; }
+  .census-sheet-page tr { break-inside: avoid; }
+  .census-sheet-title { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+`;
+
+/**
+ * Las fichas de empadronamiento de todas las familias del pueblo elegido (o de todos), una tras
+ * otra (Thony, 2026-12-01). «Imprimir o guardar PDF» abre la impresión del navegador: ahí se elige
+ * la impresora o «Guardar como PDF». Sin librerías de PDF: el navegador ya lo hace.
+ */
+function CensusSheetsPage() {
+  const search = Route.useSearch();
+  const Export = useGetDwellingsExport();
+  const populatedCenterId = (populatedCenterById(search.centro ?? null)?.id ?? null) as TPopulatedCenterId | null;
+  const event: ICensusEvent = {
+    emergencyType: search.emergencia ?? "",
+    eventDate: search.fecha ?? "",
+    eventTime: search.hora ?? "",
+  };
+
+  useEffect(() => {
+    Export.handler();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /* Una ficha por familia con al menos una persona, en el orden de los códigos. */
+  const sheets = (Export.dwellings ?? [])
+    .filter((dwelling) => isInPopulatedCenter(dwelling.neighborhood.id, populatedCenterId))
+    .flatMap((dwelling) =>
+      dwelling.families
+        .filter((family) => family.members.length > 0)
+        .map((family, familyIndex) => ({ dwelling, family, familyIndex })),
+    );
+  const placeName = populatedCenterById(populatedCenterId)?.name ?? "Todos los centros poblados";
+
+  return (
+    <div className="min-h-svh bg-page print:bg-white">
+      <style>{PRINT_CSS}</style>
+
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-3 print:hidden">
+        <Link to="/viviendas" className={buttonVariants({ variant: "outline" })}>
+          <ChevronLeft />
+          Viviendas
+        </Link>
+        <div className="min-w-0 flex-1">
+          <h1 className="font-heading text-lg font-semibold text-foreground">Fichas de empadronamiento</h1>
+          <p className="text-sm text-muted-foreground">
+            {placeName}
+            {Export.dwellings && `: ${pluralize(sheets.length, "ficha", "fichas")}`}
+          </p>
+        </div>
+        <Button type="button" disabled={sheets.length === 0} onClick={() => window.print()}>
+          <Printer />
+          Imprimir o guardar PDF
+        </Button>
+      </div>
+
+      <Loadable isLoading={Export.loading && !Export.dwellings} skeleton={<SheetsSkeleton />}>
+        {sheets.length === 0 ? (
+          <p className="p-8 text-center text-muted-foreground print:hidden">No hay familias registradas en {placeName}.</p>
+        ) : (
+          <div className="mx-auto max-w-[297mm] space-y-6 p-4 text-[11px] text-black print:max-w-none print:space-y-0 print:p-0">
+            {sheets.map(({ dwelling, family, familyIndex }) => (
+              <CensusSheet key={family.id} dwelling={dwelling} family={family} familyIndex={familyIndex} event={event} />
+            ))}
+          </div>
+        )}
+      </Loadable>
+    </div>
+  );
+}
+
+/* La forma de una hoja: título, datos y la tabla de personas. */
+function SheetsSkeleton() {
+  return (
+    <div className="mx-auto max-w-[297mm] space-y-6 p-4">
+      {[0, 1].map((sheet) => (
+        <div key={sheet} className="space-y-4 rounded-sm bg-white p-8 shadow-sm">
+          <Skeleton className="mx-auto h-5 w-96" />
+          <div className="grid grid-cols-2 gap-x-8 gap-y-2">
+            {Array.from({ length: 8 }, (_, index) => (
+              <Skeleton key={index} className="h-4" />
+            ))}
+          </div>
+          <Skeleton className="h-48 w-full" />
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -1,6 +1,6 @@
-import { index, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-import type { EGender, EUserCondition } from "@juveco/shared/user-profiles";
+import type { EDisabilityType, EGender, EPersonalDamage, EUserCondition } from "@juveco/shared/user-profiles";
 
 import { timestamps } from "./columns";
 import { users } from "./users";
@@ -23,6 +23,14 @@ export const userProfiles = sqliteTable(
     gender: text("gender").$type<EGender>(),
     /* Detalle de las condiciones; máx. 500 en la validación. */
     conditionNote: text("condition_note"),
+    /* Daño personal del evento; `null` = ninguno. */
+    personalDamage: text("personal_damage").$type<EPersonalDamage>(),
+    /* Solo si es gestante: meses al registrarla (1 a 9). */
+    gestationMonths: integer("gestation_months"),
+    /* Solo con discapacidad. */
+    disabilityType: text("disability_type").$type<EDisabilityType>(),
+    /* Solo con enfermedad crónica: cuál; máx. 160 en la validación. */
+    chronicIllness: text("chronic_illness"),
     ...timestamps(),
   },
   (table) => [uniqueIndex("user_profiles_documentNumber_uidx").on(table.documentNumber)],

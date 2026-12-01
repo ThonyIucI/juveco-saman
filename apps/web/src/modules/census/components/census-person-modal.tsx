@@ -16,6 +16,7 @@ import Modal from "@/common/components/modal";
 import PhoneInput from "@/common/components/phone-input";
 import Select, { type IOption } from "@/common/components/select";
 import { publicLookupDocumentRequest } from "@/modules/census/services/census.service";
+import FamilyLivelihoodFields from "@/modules/dwellings/components/family-livelihood-fields";
 import { RELATIONSHIP_OPTIONS } from "@/modules/dwellings/components/member-family-fields";
 import { EMPTY_MEMBER_PERSON, type TMemberPersonValues, memberPersonSchema } from "@/modules/dwellings/utils/member-form";
 import {
@@ -395,6 +396,7 @@ export default function CensusPersonModal({
           <div className="space-y-3 border-t border-border pt-4">
             <PersonConditionFields form={personForm} />
           </div>
+          <FamilyLivelihoodFields form={personForm} />
         </div>
       </form>
     </Modal>

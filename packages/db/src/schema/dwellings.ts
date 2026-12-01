@@ -1,6 +1,6 @@
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-import type { EDwellingStatus, EWallMaterial } from "@juveco/shared/dwellings";
+import type { EDwellingStatus, EFloorMaterial, ERoofMaterial, EWallMaterial } from "@juveco/shared/dwellings";
 
 import { timestamps } from "./columns";
 import { neighborhoods } from "./neighborhoods";
@@ -20,6 +20,8 @@ export const dwellings = sqliteTable(
       .references(() => neighborhoods.id),
     /* Máx. 20 en la validación. Nulable y repetible. */
     meterNumber: text("meter_number"),
+    /* Dirección o referencia escrita; máx. 160 en la validación. */
+    address: text("address"),
     /* Correlativo dentro del barrio, desde 1. */
     localSequence: integer("local_sequence").notNull(),
     latitude: real("latitude"),
@@ -28,6 +30,14 @@ export const dwellings = sqliteTable(
     wallMaterial: text("wall_material").$type<EWallMaterial>(),
     /* Solo con material OTHER: qué material es; máx. 120 en la validación. */
     wallMaterialOther: text("wall_material_other"),
+    roofMaterial: text("roof_material").$type<ERoofMaterial>(),
+    /* Solo con material OTHER; máx. 120. */
+    roofMaterialOther: text("roof_material_other"),
+    floorMaterial: text("floor_material").$type<EFloorMaterial>(),
+    /* Solo con material OTHER; máx. 120. */
+    floorMaterialOther: text("floor_material_other"),
+    /* Vivienda propia; `null` = no se sabe. */
+    isOwned: integer("is_owned", { mode: "boolean" }),
     /* Máx. 500. */
     note: text("note"),
     /* Carpeta de Drive con las fotos («SR-0001 - Familia Pérez»). Se crea con la primera foto. */

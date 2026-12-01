@@ -1,13 +1,27 @@
 import { ageOn, todayInLima } from "@juveco/shared/dates";
-import { EWallMaterial, dwellingStatusLabels, wallMaterialLabels } from "@juveco/shared/dwellings";
+import {
+  dwellingStatusLabels,
+  floorMaterialText,
+  ownershipText,
+  roofMaterialText,
+  wallMaterialText,
+} from "@juveco/shared/dwellings";
 import { type EFamilyRelationship, familyRelationshipLabels } from "@juveco/shared/families";
 import { neighborhoodOf, populatedCenterOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import { formatInternationalPhone } from "@juveco/shared/phones";
-import { type EGender, type EUserCondition, genderLabels, userConditionLabels } from "@juveco/shared/user-profiles";
+import {
+  type EGender,
+  type EUserCondition,
+  conditionLabelOf,
+  genderLabels,
+  isPersonalDamage,
+  personalDamageLabels,
+} from "@juveco/shared/user-profiles";
 
 import { formatShortDate } from "@/common/utils/format-date";
-import { writtenDateToIso } from "@/common/utils/person-form";
+import { toDetailsPayload, writtenDateToIso } from "@/common/utils/person-form";
+import { isOwnedOf } from "@/modules/dwellings/utils/dwelling-options";
 
 import {
   type ISummaryPerson,
@@ -47,7 +61,13 @@ const toSummaryPerson = (person: IPersonDraft): ISummaryPerson => {
     age: ageLabelOf(person),
     documentNumber: values.documentNumber || null,
     phone: phoneNumber ? formatInternationalPhone(values.phone.countryPrefix, phoneNumber) : null,
-    conditions: values.conditions.map((condition) => userConditionLabels[condition as EUserCondition]),
+    conditions: [
+      ...(isPersonalDamage(values.personalDamage) ? [personalDamageLabels[values.personalDamage]] : []),
+      ...values.conditions.map((condition) => {
+        const details = toDetailsPayload(values);
+        return conditionLabelOf(condition as EUserCondition, details);
+      }),
+    ],
   };
 };
 
@@ -64,12 +84,10 @@ export default function CensusSummary({ draft, photoUrls, submitterLabel }: ICen
   const { dwelling, people } = draft;
   const neighborhood = neighborhoodOf(dwelling.neighborhoodId);
   const populatedCenter = populatedCenterOf(dwelling.neighborhoodId);
-  const material =
-    dwelling.wallMaterial === EWallMaterial.OTHER
-      ? dwelling.wallMaterialOther
-      : dwelling.wallMaterial
-        ? wallMaterialLabels[dwelling.wallMaterial]
-        : "No indicado";
+  const NOT_GIVEN = "No indicado";
+  const walls = wallMaterialText(dwelling.wallMaterial || null, dwelling.wallMaterialOther) ?? NOT_GIVEN;
+  const roof = roofMaterialText(dwelling.roofMaterial || null, dwelling.roofMaterialOther) ?? NOT_GIVEN;
+  const floor = floorMaterialText(dwelling.floorMaterial || null, dwelling.floorMaterialOther) ?? NOT_GIVEN;
   const contactNumber = draft.contactPhone.number.trim();
 
   return (
@@ -81,7 +99,11 @@ export default function CensusSummary({ draft, photoUrls, submitterLabel }: ICen
           {neighborhood && !neighborhood.isWholeCenter && <SummaryRow label="Barrio">{neighborhood.name}</SummaryRow>}
           <SummaryRow label="Estado">{dwellingStatusLabels[dwelling.status]}</SummaryRow>
           <SummaryRow label="Medidor">{dwelling.meterNumber.trim() || "Sin medidor"}</SummaryRow>
-          <SummaryRow label="Paredes">{material}</SummaryRow>
+          <SummaryRow label="Vivienda propia">{ownershipText(isOwnedOf(dwelling.ownership)) ?? NOT_GIVEN}</SummaryRow>
+          <SummaryRow label="Paredes">{walls}</SummaryRow>
+          <SummaryRow label="Techo">{roof}</SummaryRow>
+          <SummaryRow label="Piso">{floor}</SummaryRow>
+          {dwelling.address.trim() && <SummaryRow label="Dirección">{dwelling.address.trim()}</SummaryRow>}
           <SummaryRow label="Ubicación">{dwelling.position ? "Marcada en el mapa" : "Sin marcar"}</SummaryRow>
           {dwelling.note.trim() && <SummaryRow label="Nota">{dwelling.note.trim()}</SummaryRow>}
         </dl>

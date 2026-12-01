@@ -2,7 +2,15 @@ import { Badge } from "@juveco/ui/components/badge";
 import { cn } from "@juveco/ui/lib/utils";
 import { ageOn, todayInLima } from "@juveco/shared/dates";
 import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
-import { EGender, type EUserCondition, genderLabels, userConditionLabels } from "@juveco/shared/user-profiles";
+import {
+  EGender,
+  type EPersonalDamage,
+  type EUserCondition,
+  type TConditionDetails,
+  conditionLabelOf,
+  genderLabels,
+  personalDamageLabels,
+} from "@juveco/shared/user-profiles";
 import { Mars, Phone, Venus } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -61,6 +69,10 @@ export interface IPersonCardProps {
   /** «AAAA-MM-DD». */
   birthDate: string | null;
   conditions: EUserCondition[];
+  /** El dato de cada condición («Gestante (5 meses)»). */
+  conditionDetails?: Partial<TConditionDetails>;
+  /** Lesionado, desaparecido o fallecido (ficha, 2026-12-01). */
+  personalDamage?: EPersonalDamage | null;
   phone: IPhone | null;
   /** De quién es el celular cuando no es suyo (el contacto del jefe sin celular). */
   phoneOwner?: string | null;
@@ -85,6 +97,8 @@ export default function PersonCard({
   documentNumber,
   birthDate,
   conditions,
+  conditionDetails = {},
+  personalDamage = null,
   phone,
   phoneOwner,
   badges,
@@ -96,9 +110,10 @@ export default function PersonCard({
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Badge color={isHead ? "primary" : "neutral"}>{roleLabel}</Badge>
+          {personalDamage && <Badge color="destructive">{personalDamageLabels[personalDamage]}</Badge>}
           {conditions.map((condition) => (
             <Badge key={condition} color="orange">
-              {userConditionLabels[condition]}
+              {conditionLabelOf(condition, conditionDetails)}
             </Badge>
           ))}
           {badges}

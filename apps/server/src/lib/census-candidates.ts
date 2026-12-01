@@ -165,6 +165,11 @@ export const mergedPersonBody = (
       gender: details?.gender ?? profile.gender,
       conditions: details ? details.conditions : profile.conditions,
       conditionNote: details ? details.conditionNote : profile.conditionNote,
+      /* La ficha (daño y datos de cada condición) es de la solicitud, como las condiciones. */
+      personalDamage: details ? details.personalDamage : profile.personalDamage,
+      gestationMonths: details ? details.gestationMonths : profile.gestationMonths,
+      disabilityType: details ? details.disabilityType : profile.disabilityType,
+      chronicIllness: details ? details.chronicIllness : profile.chronicIllness,
     },
   };
 };

@@ -1,4 +1,4 @@
-import type { IDwellingCreateInput, IDwellingDetailResource, IDwellingInput } from "@juveco/shared/dwellings";
+import type { IDwellingCreateInput, IDwellingDetailResource, IDwellingUpdateInput } from "@juveco/shared/dwellings";
 import { toast } from "sonner";
 
 import { useRequest } from "@/common/hooks/use-request";
@@ -15,7 +15,7 @@ export const useSaveDwelling = () => {
       return saved;
     });
 
-  const update = (dwellingId: string, payload: IDwellingInput) =>
+  const update = (dwellingId: string, payload: IDwellingUpdateInput) =>
     handleRequest(async () => {
       const saved = await updateDwellingRequest(dwellingId, payload);
       toast.success(`Vivienda ${saved.code} actualizada`);

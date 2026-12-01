@@ -5,6 +5,7 @@ import {
   type IFamilyResource,
   familyNameOf,
   familyRelationshipLabels,
+  livelihoodLabels,
 } from "@juveco/shared/families";
 import { fullName } from "@juveco/shared/people";
 import { CirclePlus, LayoutGrid, Pencil, Rows3, Trash2, UserMinus, UsersRound } from "lucide-react";
@@ -74,6 +75,8 @@ function MemberCard({
       documentNumber={member.documentNumber}
       birthDate={member.birthDate}
       conditions={member.conditions}
+      conditionDetails={member}
+      personalDamage={member.personalDamage}
       phone={member.phone ?? contact?.phone ?? null}
       phoneOwner={contact?.name}
       action={<RowActions actions={actions} isBordered />}
@@ -157,6 +160,7 @@ export default function MemberList({
                 />
               }
             >
+              <FamilyLivelihood family={family} />
               {isCompact ? (
                 <MemberCompactTable family={family} onEditMember={onEditMember} onRemoveMember={onRemoveMember} />
               ) : (
@@ -180,5 +184,30 @@ export default function MemberList({
         </div>
       )}
     </section>
+  );
+}
+
+/* Los medios de vida de la familia, en una fila etiqueta–valor; sin datos, no se muestra. */
+function FamilyLivelihood({ family }: { family: IFamilyResource }) {
+  if (family.livelihoods.length === 0 && !family.activityType) {
+    return null;
+  }
+  return (
+    <dl className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+      {family.livelihoods.length > 0 && (
+        <div className="flex gap-1.5">
+          <dt className="text-muted-foreground">Medios de vida</dt>
+          <dd className="font-medium text-foreground">
+            {family.livelihoods.map((livelihood) => livelihoodLabels[livelihood]).join(", ")}
+          </dd>
+        </div>
+      )}
+      {family.activityType && (
+        <div className="flex gap-1.5">
+          <dt className="text-muted-foreground">Actividad</dt>
+          <dd className="font-medium text-foreground">{family.activityType}</dd>
+        </div>
+      )}
+    </dl>
   );
 }

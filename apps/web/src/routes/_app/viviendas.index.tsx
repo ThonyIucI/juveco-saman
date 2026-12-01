@@ -44,6 +44,7 @@ import {
   DwellingFiltersModal,
   DwellingStatusFilter,
 } from "@/modules/dwellings/components/dwelling-filters";
+import CensusReportModal, { type TCensusReportFormat } from "@/modules/dwellings/components/census-report-modal";
 import DwellingFormModal from "@/modules/dwellings/components/dwelling-form-modal";
 import DwellingMapView, { DWELLING_MAP_HEIGHT_CLASS } from "@/modules/dwellings/components/dwelling-map-view";
 import DwellingTable from "@/modules/dwellings/components/dwelling-table";
@@ -51,6 +52,7 @@ import { useListCensusSubmissions } from "@/modules/census/hooks/use-census-subm
 import { useDeleteDwelling } from "@/modules/dwellings/hooks/use-delete-dwelling";
 import { useExportDwellings } from "@/modules/dwellings/hooks/use-export-dwellings";
 import { useListDwellings } from "@/modules/dwellings/hooks/use-list-dwellings";
+import type { ICensusEvent } from "@/modules/dwellings/utils/census-event";
 import {
   EMPTY_DWELLING_FILTERS,
   EMissingData,
@@ -93,6 +95,7 @@ function DwellingsPage() {
   /* Siguen puestos al volver a la lista, hasta cerrar la pestaña (Thony, 2026-11-29). */
   const [filters, setFilters] = useSessionState<IDwellingFilters>(FILTERS_STORAGE_KEY, EMPTY_DWELLING_FILTERS);
   const showFilters = useBoolean();
+  const showReport = useBoolean();
   /* «Listado | Mapa» (Thony, 2026-11-29): también se recuerda hasta cerrar la pestaña. */
   const [{ view }, setViewState] = useSessionState<{ view: TDwellingView }>(VIEW_STORAGE_KEY, { view: "list" });
   const isMapView = view === "map";
@@ -167,14 +170,17 @@ function DwellingsPage() {
     />
   );
 
-  /* Todo el padrón del pueblo elegido, con o sin filtros: se filtra dentro del Excel (Thony, 2026-11-29). */
+  /*
+    Todo el padrón del pueblo elegido, con o sin filtros: se filtra dentro del Excel (Thony,
+    2026-11-29). Antes, una ventana para elegir Excel o fichas y los datos del evento (2026-12-01).
+  */
   const renderExportButton = (size: "md" | "lg") => (
     <IconButton
-      label={ExportDwellings.loading ? "Preparando el Excel…" : "Descargar padrón en Excel"}
+      label={ExportDwellings.loading ? "Preparando el Excel…" : "Descargar padrón o fichas"}
       size={size}
       isBordered
       disabled={ExportDwellings.loading}
-      onClick={() => void ExportDwellings.handler(populatedCenterId)}
+      onClick={showReport.on}
     >
       {ExportDwellings.loading ? (
         <Loader2 className="animate-spin motion-reduce:animate-none" />
@@ -200,6 +206,26 @@ function DwellingsPage() {
       onChange={handleSearchChange}
     />
   );
+
+  /* El Excel se descarga acá; las fichas se abren en su página, lista para imprimir. */
+  const downloadReport = async (format: TCensusReportFormat, event: ICensusEvent) => {
+    if (format === "sheets") {
+      showReport.off();
+      navigate({
+        to: "/viviendas/fichas",
+        search: {
+          centro: populatedCenterId ?? undefined,
+          emergencia: event.emergencyType || undefined,
+          fecha: event.eventDate || undefined,
+          hora: event.eventTime || undefined,
+        },
+      });
+      return;
+    }
+    if (await ExportDwellings.handler(populatedCenterId, event)) {
+      showReport.off();
+    }
+  };
 
   const openDetail = (dwelling: IDwellingResource) =>
     navigate({ to: "/viviendas/$dwellingId", params: { dwellingId: dwelling.id } });
@@ -414,6 +440,14 @@ function DwellingsPage() {
         resultCount={visible.length}
         onChange={handleFiltersChange}
         onClose={showFilters.off}
+      />
+
+      <CensusReportModal
+        open={showReport.active}
+        isLoading={ExportDwellings.loading}
+        placeName={populatedCenter?.name ?? "Todos los centros poblados"}
+        onDownload={(format, event) => void downloadReport(format, event)}
+        onClose={showReport.off}
       />
 
       <DwellingFormModal

@@ -5,6 +5,9 @@ import {
   ageCountKeyOf,
   ageCountLabels,
   dwellingStatusLabels,
+  floorMaterialText,
+  ownershipText,
+  roofMaterialText,
   wallMaterialText,
 } from "@juveco/shared/dwellings";
 import {
@@ -12,8 +15,10 @@ import {
   type IFamilyMemberResource,
   type IFamilyResource,
   familyRelationshipLabels,
+  livelihoodLabels,
 } from "@juveco/shared/families";
 import {
+  ADMINISTRATIVE_LOCATION,
   type INeighborhood,
   NEIGHBORHOODS,
   type TPopulatedCenterId,
@@ -22,8 +27,17 @@ import {
 } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
-import { EUserCondition, genderLabels, userConditionLabels } from "@juveco/shared/user-profiles";
+import {
+  EPersonalDamage,
+  EUserCondition,
+  disabilityTypeLabels,
+  genderLabels,
+  personalDamageLabels,
+  userConditionLabels,
+} from "@juveco/shared/user-profiles";
 import type { Borders, Cell, Fill, Workbook, Worksheet } from "exceljs";
+
+import { type ICensusEvent, formatEventTime, formatIsoDate } from "@/modules/dwellings/utils/census-event";
 
 /*
   El padrón en Excel (slice 4; Thony, 2026-11-29), con el formato de los reportes de id-backend
@@ -95,8 +109,12 @@ const DWELLING_COLUMNS: IColumn[] = [
   /* Ancho también para las etiquetas de la tablita de arriba («Fecha de generación»). */
   { header: "Código", width: 21 },
   { header: "Estado", width: 14 },
+  { header: "Vivienda propia", width: 10 },
+  { header: "Dirección o referencia", width: 32 },
   { header: "Medidor", width: 13, isText: true },
   { header: "Paredes", width: 26 },
+  { header: "Techo", width: 26 },
+  { header: "Piso", width: 22 },
   { header: "Latitud", width: 12 },
   { header: "Longitud", width: 12 },
   { header: "Nota de la vivienda", width: 32 },
@@ -107,6 +125,9 @@ const FAMILY_COLUMNS: IColumn[] = [
   { header: "Jefe(a) de la familia", width: 32 },
   { header: "Contacto de la familia", width: 32 },
   { header: "Celular de contacto", width: 22, isText: true },
+  { header: "Fecha de empadronamiento", width: 14, isDate: true },
+  { header: "Medios de vida", width: 26 },
+  { header: "Tipo de actividad", width: 30 },
 ];
 
 const PERSON_COLUMNS: IColumn[] = [
@@ -120,12 +141,16 @@ const PERSON_COLUMNS: IColumn[] = [
   { header: "Grupo de edad", width: 28 },
   { header: "Género", width: 13 },
   { header: "Celular", width: 20, isText: true },
+  { header: "Daño personal", width: 16 },
 ];
 
-const CONDITION_COLUMNS: IColumn[] = CONDITIONS.map((condition) => ({
-  header: userConditionLabels[condition],
-  width: 14,
-}));
+/* Una columna «Sí» por condición y, después, el dato que pide la ficha de cada una. */
+const CONDITION_COLUMNS: IColumn[] = [
+  ...CONDITIONS.map((condition) => ({ header: userConditionLabels[condition], width: 14 })),
+  { header: "Meses de gestación", width: 10 },
+  { header: "Tipo de discapacidad", width: 20 },
+  { header: "Enfermedad crónica", width: 26 },
+];
 
 const PEOPLE_GROUPS: IColumnGroup[] = [
   { label: "Vivienda", color: COLOR.lightPink, columns: DWELLING_COLUMNS },
@@ -178,8 +203,12 @@ const familyContactOf = (family: IFamilyResource): { name: string; phone: string
 const dwellingValues = (dwelling: IDwellingDetailResource): TValue[] => [
   dwelling.code,
   dwellingStatusLabels[dwelling.status],
+  ownershipText(dwelling.isOwned),
+  dwelling.address,
   dwelling.meterNumber,
   wallMaterialText(dwelling.wallMaterial, dwelling.wallMaterialOther),
+  roofMaterialText(dwelling.roofMaterial, dwelling.roofMaterialOther),
+  floorMaterialText(dwelling.floorMaterial, dwelling.floorMaterialOther),
   dwelling.latitude,
   dwelling.longitude,
   dwelling.note,
@@ -191,7 +220,16 @@ const familyValues = (family: IFamilyResource | null, index: number): TValue[] =
   }
   const head = headOf(family);
   const contact = familyContactOf(family);
-  return [index + 1, head ? fullName(head) : null, contact.name, contact.phone];
+  return [
+    index + 1,
+    head ? fullName(head) : null,
+    contact.name,
+    contact.phone,
+    /* El día en Lima de cuando se registró la familia. */
+    toExcelDate(todayInLima(new Date(family.createdAt))),
+    family.livelihoods.map((livelihood) => livelihoodLabels[livelihood]).join(", "),
+    family.activityType,
+  ];
 };
 
 const memberValues = (member: IFamilyMemberResource | null): TValue[] => {
@@ -209,7 +247,11 @@ const memberValues = (member: IFamilyMemberResource | null): TValue[] => {
     ageCountLabels[ageCountKeyOf(member.age)],
     member.gender ? genderLabels[member.gender] : null,
     phoneText(member.phone),
+    member.personalDamage ? personalDamageLabels[member.personalDamage] : null,
     ...CONDITIONS.map((condition) => (member.conditions.includes(condition) ? YES : null)),
+    member.gestationMonths,
+    member.disabilityType ? disabilityTypeLabels[member.disabilityType] : null,
+    member.chronicIllness,
   ];
 };
 
@@ -328,6 +370,17 @@ const generatedAtText = (): string =>
     timeZone: "America/Lima",
   }).format(new Date());
 
+/* La cabecera de cada hoja: dónde queda, el evento (si se escribió) y cuándo se generó. */
+const reportMetadataOf = (event: ICensusEvent): [string, string | number][] => [
+  ["Departamento", ADMINISTRATIVE_LOCATION.department],
+  ["Provincia", ADMINISTRATIVE_LOCATION.province],
+  ["Distrito", ADMINISTRATIVE_LOCATION.district],
+  ...(event.emergencyType ? [["Tipo de emergencia", event.emergencyType] as [string, string]] : []),
+  ...(event.eventDate ? [["Día del evento", formatIsoDate(event.eventDate)] as [string, string]] : []),
+  ...(event.eventTime ? [["Hora del evento", formatEventTime(event.eventTime)] as [string, string]] : []),
+  ["Fecha de generación", generatedAtText()],
+];
+
 /* ---------- Hoja de un barrio ---------- */
 
 /* Combina cada columna sobre varias filas; con una sola fila no hace falta. */
@@ -368,13 +421,18 @@ const writeDwelling = (sheet: Worksheet, dwelling: IDwellingDetailResource, last
   mergeDown(sheet, firstRow, sheet.rowCount, FIRST_COLUMN, FAMILY_FIRST_COLUMN - 1);
 };
 
-const fillPeopleSheet = (sheet: Worksheet, name: string, dwellings: IDwellingDetailResource[]): void => {
+const fillPeopleSheet = (
+  sheet: Worksheet,
+  name: string,
+  dwellings: IDwellingDetailResource[],
+  event: ICensusEvent,
+): void => {
   const lastColumn = FIRST_COLUMN + PEOPLE_COLUMNS.length - 1;
   const groupRow = writeReportTop(
     sheet,
     `Viviendas de ${name}`,
     [
-      ["Fecha de generación", generatedAtText()],
+      ...reportMetadataOf(event),
       ["Viviendas", dwellings.length],
       ["Personas", dwellings.reduce((sum, dwelling) => sum + dwelling.memberCount, 0)],
     ],
@@ -404,11 +462,15 @@ interface ISummaryTotals {
   underFive: number;
   seniors: number;
   pregnant: number;
+  withDisability: number;
+  withChronicIllness: number;
+  byDamage: Record<EPersonalDamage, number>;
   familiesWithoutContact: number;
   withoutLocation: number;
 }
 
 const STATUSES = Object.values(EDwellingStatus);
+const DAMAGES = Object.values(EPersonalDamage);
 
 /* La primera columna dice qué es cada fila: barrios de Samán, un pueblo o una mezcla («Todos»). */
 const summaryColumnsOf = (placeHeader: string): IColumn[] => [
@@ -420,6 +482,9 @@ const summaryColumnsOf = (placeHeader: string): IColumn[] => [
   { header: ageCountLabels.underFive, width: 14 },
   { header: ageCountLabels.seniors, width: 14 },
   { header: "Gestantes", width: 12 },
+  { header: "Con discapacidad", width: 14 },
+  { header: "Enfermedad crónica", width: 14 },
+  ...DAMAGES.map((damage) => ({ header: personalDamageLabels[damage], width: 14 })),
   { header: "Familias sin contacto", width: 14 },
   { header: "Viviendas sin ubicación", width: 14 },
 ];
@@ -429,6 +494,7 @@ const sumOf = (dwellings: IDwellingDetailResource[], valueOf: (dwelling: IDwelli
 
 const totalsOf = (dwellings: IDwellingDetailResource[]): ISummaryTotals => {
   const families = dwellings.flatMap((dwelling) => dwelling.families);
+  const members = families.flatMap((family) => family.members);
   return {
     dwellings: dwellings.length,
     families: families.length,
@@ -439,6 +505,11 @@ const totalsOf = (dwellings: IDwellingDetailResource[]): ISummaryTotals => {
     underFive: sumOf(dwellings, (dwelling) => dwelling.ageCounts.underFive),
     seniors: sumOf(dwellings, (dwelling) => dwelling.ageCounts.seniors),
     pregnant: sumOf(dwellings, (dwelling) => dwelling.pregnantCount),
+    withDisability: members.filter((member) => member.conditions.includes(EUserCondition.DISABILITY)).length,
+    withChronicIllness: members.filter((member) => member.conditions.includes(EUserCondition.CHRONIC_ILLNESS)).length,
+    byDamage: Object.fromEntries(
+      DAMAGES.map((damage) => [damage, members.filter((member) => member.personalDamage === damage).length]),
+    ) as Record<EPersonalDamage, number>,
     familiesWithoutContact: families.filter((family) => familyContactOf(family).name === NO_CONTACT).length,
     withoutLocation: dwellings.filter((dwelling) => dwelling.latitude === null || dwelling.longitude === null).length,
   };
@@ -453,6 +524,9 @@ const summaryValues = (label: string, totals: ISummaryTotals): (string | number)
   totals.underFive,
   totals.seniors,
   totals.pregnant,
+  totals.withDisability,
+  totals.withChronicIllness,
+  ...DAMAGES.map((damage) => totals.byDamage[damage]),
   totals.familiesWithoutContact,
   totals.withoutLocation,
 ];
@@ -462,7 +536,13 @@ interface ISheetGroup {
   dwellings: IDwellingDetailResource[];
 }
 
-const fillSummarySheet = (sheet: Worksheet, groups: ISheetGroup[], title: string, placeHeader: string): void => {
+const fillSummarySheet = (
+  sheet: Worksheet,
+  groups: ISheetGroup[],
+  title: string,
+  placeHeader: string,
+  event: ICensusEvent,
+): void => {
   const summaryColumns = summaryColumnsOf(placeHeader);
   const lastColumn = FIRST_COLUMN + summaryColumns.length - 1;
   const all = groups.flatMap((group) => group.dwellings);
@@ -470,7 +550,7 @@ const fillSummarySheet = (sheet: Worksheet, groups: ISheetGroup[], title: string
     sheet,
     title,
     [
-      ["Fecha de generación", generatedAtText()],
+      ...reportMetadataOf(event),
       ["Viviendas", all.length],
       ["Personas", sumOf(all, (dwelling) => dwelling.memberCount)],
     ],
@@ -509,6 +589,7 @@ const buildWorkbook = (
   ExcelJS: typeof import("exceljs"),
   dwellings: IDwellingDetailResource[],
   populatedCenterId: TPopulatedCenterId | null,
+  event: ICensusEvent,
 ): Workbook => {
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Juveco Samán";
@@ -521,9 +602,9 @@ const buildWorkbook = (
   }));
   const center = populatedCenterById(populatedCenterId);
   const title = center ? `Resumen del padrón de viviendas de ${center.name}` : "Resumen del padrón de viviendas";
-  fillSummarySheet(workbook.addWorksheet("Resumen"), groups, title, placeHeaderOf(center !== null, zones));
+  fillSummarySheet(workbook.addWorksheet("Resumen"), groups, title, placeHeaderOf(center !== null, zones), event);
   for (const group of groups) {
-    fillPeopleSheet(workbook.addWorksheet(group.name), group.name, group.dwellings);
+    fillPeopleSheet(workbook.addWorksheet(group.name), group.name, group.dwellings, event);
   }
   return workbook;
 };
@@ -550,11 +631,12 @@ const fileNameOf = (today: string, placeName: string | null): string => {
 export const downloadCensusWorkbook = async (
   dwellings: IDwellingDetailResource[],
   populatedCenterId: TPopulatedCenterId | null,
+  event: ICensusEvent,
 ): Promise<void> => {
   const imported = await import("exceljs");
   /* ExcelJS es CommonJS: según cómo lo empaquete Vite, las clases llegan en `default` o sueltas. */
   const ExcelJS = ("default" in imported ? imported.default : imported) as typeof import("exceljs");
-  const workbook = buildWorkbook(ExcelJS, dwellings, populatedCenterId);
+  const workbook = buildWorkbook(ExcelJS, dwellings, populatedCenterId, event);
   const buffer = await workbook.xlsx.writeBuffer();
   downloadBlob(
     new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),

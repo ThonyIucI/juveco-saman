@@ -1,5 +1,12 @@
 import { ageOn, todayInLima } from "@juveco/shared/dates";
-import { type IDwellingInput, dwellingStatusLabels, wallMaterialText } from "@juveco/shared/dwellings";
+import {
+  type IDwellingInput,
+  dwellingStatusLabels,
+  floorMaterialText,
+  ownershipText,
+  roofMaterialText,
+  wallMaterialText,
+} from "@juveco/shared/dwellings";
 import { neighborhoodOf, populatedCenterOf } from "@juveco/shared/neighborhoods";
 import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
 
@@ -108,11 +115,24 @@ export const dwellingRowsOf = (dwelling: IDwellingInput & { neighborhoodId: stri
     ...(neighborhood && !neighborhood.isWholeCenter ? [{ key: "barrio", label: "Barrio", value: neighborhood.name }] : []),
     { key: "status", label: "Estado", value: dwellingStatusLabels[dwelling.status] },
     { key: "meter", label: "Medidor", value: dwelling.meterNumber ?? "Sin medidor" },
+    /* Las solicitudes de antes de la ficha (2026-12-01) no traen propia, techo, piso ni dirección. */
+    { key: "owned", label: "Vivienda propia", value: ownershipText(dwelling.isOwned ?? null) ?? "No indicado" },
     {
       key: "walls",
       label: "Paredes",
       value: wallMaterialText(dwelling.wallMaterial, dwelling.wallMaterialOther) ?? "No indicado",
     },
+    {
+      key: "roof",
+      label: "Techo",
+      value: roofMaterialText(dwelling.roofMaterial ?? null, dwelling.roofMaterialOther ?? null) ?? "No indicado",
+    },
+    {
+      key: "floor",
+      label: "Piso",
+      value: floorMaterialText(dwelling.floorMaterial ?? null, dwelling.floorMaterialOther ?? null) ?? "No indicado",
+    },
+    ...(dwelling.address ? [{ key: "address", label: "Dirección", value: dwelling.address }] : []),
     { key: "location", label: "Ubicación", value: isLocated ? "Marcada en el mapa" : "Sin marcar" },
     ...(dwelling.note ? [{ key: "note", label: "Nota", value: dwelling.note }] : []),
   ];

@@ -51,6 +51,7 @@ import {
   PersonDocumentField,
   PersonGenderField,
   PersonNameFields,
+  type TPersonFormApi,
 } from "./person-fields";
 
 const FORM_ID = "user-form";
@@ -260,10 +261,15 @@ export default function UserFormModal({
     },
   });
 
+  /*
+    Los campos compartidos esperan un formulario genérico. Con los arreglos (`conditions`,
+    `livelihoods`) TanStack tipa `pushFieldValue` de forma que no encaja; los nombres sí coinciden.
+  */
+  const personForm = form as unknown as TPersonFormApi;
   const isDirty = useStore(form.store, (state) => state.isDirty);
-  const { documentMatch, nameMatches } = usePersonFormMatches(form, user?.id);
+  const { documentMatch, nameMatches } = usePersonFormMatches(personForm, user?.id);
   /* Al crear: con el DNI completo se autocompleta con RENIEC (si no es de alguien ya registrado). */
-  const autofill = useDocumentAutofill(form, !isEdit && !documentMatch);
+  const autofill = useDocumentAutofill(personForm, !isEdit && !documentMatch);
 
   useEffect(() => {
     if (!open) {
@@ -329,19 +335,19 @@ export default function UserFormModal({
       >
         <div className="space-y-4">
         <p className={SECTION_TITLE_CLASS}>Principal</p>
-        <PersonNameFields form={form} />
+        <PersonNameFields form={personForm} />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <PersonDocumentField form={form} documentMatch={documentMatch} onViewMatch={viewMatch} />
+            <PersonDocumentField form={personForm} documentMatch={documentMatch} onViewMatch={viewMatch} />
             <DocumentLookupStatus isLooking={autofill.isLooking} isFilled={autofill.isFilled} />
           </div>
-          <PersonBirthDateField form={form} />
+          <PersonBirthDateField form={personForm} />
         </div>
         <NameMatchesWarning nameMatches={nameMatches} />
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <PersonGenderField form={form} />
+          <PersonGenderField form={personForm} />
           {/* Centro poblado y, en Samán, el barrio (2026-11-30). */}
           <form.Field name="neighborhoodId">
             {(field) => (
@@ -431,7 +437,7 @@ export default function UserFormModal({
         {/* Prioridad: todo opcional. Las secciones se separan con una línea fina, como el acceso. */}
         <div className="space-y-4 border-t border-border pt-4">
           <p className={SECTION_TITLE_CLASS}>Prioridad</p>
-          <PersonConditionFields form={form} />
+          <PersonConditionFields form={personForm} />
         </div>
 
         {canShowAccess && (

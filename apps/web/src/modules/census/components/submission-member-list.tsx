@@ -135,6 +135,8 @@ function MemberItem({
       documentNumber={details?.documentNumber ?? null}
       birthDate={details?.birthDate ?? null}
       conditions={details?.conditions ?? []}
+      conditionDetails={details ?? {}}
+      personalDamage={details?.personalDamage ?? null}
       phone={person.phone ?? null}
       action={actions && <RowActions actions={actions} isBordered />}
       badges={

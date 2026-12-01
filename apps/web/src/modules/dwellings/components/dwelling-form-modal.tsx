@@ -4,60 +4,79 @@ import { Textarea } from "@juveco/ui/components/textarea";
 import { cn } from "@juveco/ui/lib/utils";
 import {
   DEFAULT_DWELLING_STATUS,
+  DWELLING_ADDRESS_MAX_LENGTH,
+  DWELLING_FLOOR_MATERIAL_OTHER_REQUIRED_MESSAGE,
   DWELLING_METER_MAX_LENGTH,
   DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE,
+  DWELLING_ROOF_MATERIAL_OTHER_REQUIRED_MESSAGE,
   DWELLING_TEXT_MAX_LENGTH,
-  DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH,
   DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE,
   EDwellingStatus,
+  EFloorMaterial,
+  ERoofMaterial,
   EWallMaterial,
   type IDwellingDetailResource,
   type IDwellingInput,
   type IDwellingResource,
-  dwellingStatusLabels,
   isDwellingStatus,
+  isFloorMaterial,
+  isRoofMaterial,
   isWallMaterial,
   meterAlreadyUsedMessage,
-  wallMaterialLabels,
 } from "@juveco/shared/dwellings";
 import { type TPopulatedCenterId, wholeCenterZoneOf } from "@juveco/shared/neighborhoods";
 import { PHOTOS_MAX } from "@juveco/shared/photos";
+import { EUserRole } from "@juveco/shared/roles";
 import { useForm, useStore } from "@tanstack/react-form";
 import { ChevronLeft, ChevronRight, TriangleAlert, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import ButtonGroup from "@/common/components/button-group";
 import ConfirmModal from "@/common/components/confirm-modal";
 import FieldError from "@/common/components/field-error";
-import FieldLabel from "@/common/components/field-label";
 import FormSubmitButtons from "@/common/components/form-submit-buttons";
 import InfoTip from "@/common/components/info-tip";
 import Modal from "@/common/components/modal";
 import PhotoGrid from "@/common/components/photo-grid";
 import PlaceFields from "@/common/components/place-fields";
-import Select, { type IOption } from "@/common/components/select";
+import Select from "@/common/components/select";
 import Stepper from "@/common/components/stepper";
 import TextField from "@/common/components/text-field";
 import type { ICoordinates } from "@/common/hooks/use-current-position";
+import { useSessionRole } from "@/common/hooks/use-session-role";
 import { useLocalPhotos } from "@/common/hooks/use-local-photos";
 import DwellingPhotoManager, { type IPhotoController } from "@/modules/dwellings/components/dwelling-photo-manager";
+import MaterialField from "@/modules/dwellings/components/material-field";
 import { useDwellingPhotos } from "@/modules/dwellings/hooks/use-dwelling-photos";
 import { useFindMeterMatches } from "@/modules/dwellings/hooks/use-find-meter-matches";
 import { useGetNextDwellingCode } from "@/modules/dwellings/hooks/use-get-next-dwelling-code";
 import { useSaveDwelling } from "@/modules/dwellings/hooks/use-save-dwelling";
+import {
+  ADDRESS_HELP,
+  FLOOR_MATERIAL_HELP,
+  FLOOR_MATERIAL_OPTIONS,
+  OWNERSHIP_OPTIONS,
+  ROOF_MATERIAL_HELP,
+  ROOF_MATERIAL_OPTIONS,
+  STATUS_OPTIONS,
+  type TOwnership,
+  WALL_MATERIAL_HELP,
+  WALL_MATERIAL_OPTIONS,
+  isOwnedOf,
+  ownershipOf,
+} from "@/modules/dwellings/utils/dwelling-options";
 
 import DwellingLocationStep from "./dwelling-location-step";
 
 const FORM_ID = "dwelling-form";
 /* Se espera a que deje de escribir antes de preguntarle al servidor por el medidor. */
 const METER_MATCH_DEBOUNCE_MS = 400;
-const WALL_MATERIAL_HELP = "Elige el material de las paredes. Si hay varios, el que más predomina.";
 const METER_HELP = "Número que se encuentra escrito en el medidor de luz.";
 /* Botón de solo chevron en celular; el nombre queda en `aria-label` para el lector de pantalla. */
 const COMPACT_NAV_CLASS = "max-sm:flex-none! max-sm:px-3";
 const COMPACT_NAV_TEXT_CLASS = "hidden sm:inline";
 
-const STATUS_OPTIONS: IOption[] = Object.entries(dwellingStatusLabels).map(([value, label]) => ({ value, label }));
-const MATERIAL_OPTIONS: IOption[] = Object.entries(wallMaterialLabels).map(([value, label]) => ({ value, label }));
+const OWNERSHIP_LABEL_ID = "dwelling-ownership-label";
 
 interface IDwellingFormValues {
   neighborhoodId: string;
@@ -65,6 +84,12 @@ interface IDwellingFormValues {
   status: EDwellingStatus;
   wallMaterial: EWallMaterial | "";
   wallMaterialOther: string;
+  roofMaterial: ERoofMaterial | "";
+  roofMaterialOther: string;
+  floorMaterial: EFloorMaterial | "";
+  floorMaterialOther: string;
+  ownership: TOwnership;
+  address: string;
   position: ICoordinates | null;
   note: string;
 }
@@ -75,9 +100,20 @@ type TFieldName = keyof IDwellingFormValues;
 const STEPS: readonly { title: string; fields: readonly TFieldName[] }[] = [
   {
     title: "Vivienda",
-    fields: ["neighborhoodId", "meterNumber", "status", "wallMaterial", "wallMaterialOther"],
+    fields: [
+      "neighborhoodId",
+      "meterNumber",
+      "status",
+      "ownership",
+      "wallMaterial",
+      "wallMaterialOther",
+      "roofMaterial",
+      "roofMaterialOther",
+      "floorMaterial",
+      "floorMaterialOther",
+    ],
   },
-  { title: "Ubicación", fields: ["position"] },
+  { title: "Ubicación", fields: ["address", "position"] },
   /* Las fotos no son del formulario: se suben aparte (al crear, apenas se registra la vivienda). */
   { title: "Fotos", fields: [] },
   { title: "Nota", fields: ["note"] },
@@ -100,6 +136,12 @@ const buildDefaults = (dwelling?: TDwellingSource, defaultNeighborhoodId = ""): 
   status: dwelling?.status ?? DEFAULT_DWELLING_STATUS,
   wallMaterial: dwelling?.wallMaterial ?? "",
   wallMaterialOther: dwelling?.wallMaterialOther ?? "",
+  roofMaterial: dwelling?.roofMaterial ?? "",
+  roofMaterialOther: dwelling?.roofMaterialOther ?? "",
+  floorMaterial: dwelling?.floorMaterial ?? "",
+  floorMaterialOther: dwelling?.floorMaterialOther ?? "",
+  ownership: ownershipOf(dwelling?.isOwned),
+  address: dwelling?.address ?? "",
   position:
     dwelling && dwelling.latitude !== null && dwelling.longitude !== null
       ? { latitude: dwelling.latitude, longitude: dwelling.longitude }
@@ -108,17 +150,29 @@ const buildDefaults = (dwelling?: TDwellingSource, defaultNeighborhoodId = ""): 
 });
 
 const toPayload = (value: IDwellingFormValues): IDwellingInput => {
-  const material = isWallMaterial(value.wallMaterial) ? value.wallMaterial : null;
+  const wall = isWallMaterial(value.wallMaterial) ? value.wallMaterial : null;
+  const roof = isRoofMaterial(value.roofMaterial) ? value.roofMaterial : null;
+  const floor = isFloorMaterial(value.floorMaterial) ? value.floorMaterial : null;
   return {
     meterNumber: value.meterNumber.trim() || null,
+    address: value.address.trim() || null,
     latitude: value.position?.latitude ?? null,
     longitude: value.position?.longitude ?? null,
     status: isDwellingStatus(value.status) ? value.status : DEFAULT_DWELLING_STATUS,
-    wallMaterial: material,
-    wallMaterialOther: material === EWallMaterial.OTHER ? value.wallMaterialOther.trim() || null : null,
+    wallMaterial: wall,
+    wallMaterialOther: wall === EWallMaterial.OTHER ? value.wallMaterialOther.trim() || null : null,
+    roofMaterial: roof,
+    roofMaterialOther: roof === ERoofMaterial.OTHER ? value.roofMaterialOther.trim() || null : null,
+    floorMaterial: floor,
+    floorMaterialOther: floor === EFloorMaterial.OTHER ? value.floorMaterialOther.trim() || null : null,
+    isOwned: isOwnedOf(value.ownership),
     note: value.note.trim() || null,
   };
 };
+
+/* El texto de «Otro» se pide solo con ese material elegido. */
+const otherRequired = (material: string, text: string, message: string) =>
+  material === "OTHER" && text.trim() === "" ? { message } : undefined;
 
 const TEXTAREA_CLASS =
   "min-h-24 rounded-lg border border-field-border bg-field px-4 py-3 text-sm font-medium focus-visible:ring-4 focus-visible:ring-ring/30 md:text-sm dark:bg-field";
@@ -147,7 +201,7 @@ interface IDwellingFormModalProps {
   open: boolean;
   /** En vez de `dwelling`: corregir la de una solicitud. */
   submission?: ISubmissionDwellingEdit;
-  /** Sin vivienda: alta. Con vivienda: edición (el barrio no cambia). */
+  /** Sin vivienda: alta. Con vivienda: edición (el barrio solo lo cambia el superadmin). */
   dwelling?: IDwellingResource;
   /** El pueblo elegido en el menú: una nueva arranca ahí. `null` es «Todos». */
   populatedCenterId?: TPopulatedCenterId | null;
@@ -181,6 +235,8 @@ export default function DwellingFormModal({
   /* Al crear, las fotos esperan en el aparato hasta que exista la vivienda; al editar, van directo. */
   const NewPhotos = useLocalPhotos();
   const SavedPhotos = useDwellingPhotos();
+  /* Corregir un barrio mal llenado (Thony, 2026-12-01): cambia el código, por eso solo el superadmin. */
+  const canMovePlace = useSessionRole() === EUserRole.SUPERADMIN;
 
   const form = useForm({
     defaultValues: buildDefaults(source, defaultNeighborhoodId),
@@ -193,7 +249,11 @@ export default function DwellingFormModal({
         return;
       }
       if (dwelling) {
-        const saved = await SaveDwelling.update(dwelling.id, payload);
+        const isMoved = canMovePlace && value.neighborhoodId !== dwelling.neighborhood.id;
+        const saved = await SaveDwelling.update(
+          dwelling.id,
+          isMoved ? { ...payload, neighborhoodId: value.neighborhoodId } : payload,
+        );
         if (saved) {
           onSaved(saved);
           onClose();
@@ -224,9 +284,10 @@ export default function DwellingFormModal({
   const isDirty = useStore(form.store, (state) => state.isDirty);
   const neighborhoodId = useStore(form.store, (state) => state.values.neighborhoodId);
   const meterNumber = useStore(form.store, (state) => state.values.meterNumber);
-  const wallMaterial = useStore(form.store, (state) => state.values.wallMaterial);
   const position = useStore(form.store, (state) => state.values.position);
   const trimmedMeter = meterNumber.trim();
+  /* Una vivienda guardada que el superadmin pasa a otro barrio: recibe otro código. */
+  const isMoving = Boolean(dwelling) && canMovePlace && neighborhoodId !== dwelling?.neighborhood.id;
 
   useEffect(() => {
     if (open) {
@@ -251,9 +312,10 @@ export default function DwellingFormModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, dwelling?.id]);
 
-  /* El código que le tocará, ya al elegir el barrio. */
+  /* El código que le tocará, ya al elegir el barrio: al crear, o al pasarla a otro barrio. */
+  const isCodeShown = !isEdit || isMoving;
   useEffect(() => {
-    if (!open || isEdit || !neighborhoodId) {
+    if (!open || !isCodeShown || !neighborhoodId) {
       NextCode.clear();
       return;
     }
@@ -261,7 +323,7 @@ export default function DwellingFormModal({
     NextCode.handler(neighborhoodId, controller.signal);
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, isEdit, neighborhoodId]);
+  }, [open, isCodeShown, neighborhoodId]);
 
   /* Medidor repetido: se pregunta al dejar de escribir. */
   useEffect(() => {
@@ -341,7 +403,6 @@ export default function DwellingFormModal({
     : undefined;
 
   const isLastStep = step === LAST_STEP;
-  const isOtherMaterial = wallMaterial === EWallMaterial.OTHER;
   /* Al editar, guardar está siempre a mano; al crear, «Siguiente» hasta el último paso. */
   const showSubmit = isEdit || isLastStep;
   /*
@@ -425,25 +486,31 @@ export default function DwellingFormModal({
             <form.Field
               name="neighborhoodId"
               validators={{
-                onSubmit: ({ value }) =>
-                  !dwelling && !value ? { message: DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE } : undefined,
+                onSubmit: ({ value }) => (!value ? { message: DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE } : undefined),
               }}
             >
               {(field) => (
                 <>
                   {/*
-                    El pueblo y el barrio no cambian al editar (el código lleva sus iniciales): bloqueados.
-                    En una solicitud sí: aún no tiene código.
+                    Al editar, el pueblo y el barrio quedan bloqueados (el código lleva sus iniciales),
+                    salvo para el superadmin, que corrige uno mal llenado. En una solicitud se cambian
+                    libres: aún no tiene código.
                   */}
                   <PlaceFields
                     id={field.name}
                     defaultPopulatedCenterId={isEdit ? undefined : (populatedCenterId ?? undefined)}
-                    isDisabled={Boolean(dwelling)}
+                    isDisabled={Boolean(dwelling) && !canMovePlace}
                     value={field.state.value}
                     errors={field.state.meta.errors}
                     onBlur={field.handleBlur}
                     onChange={field.handleChange}
                   />
+                  {isMoving && NextCode.code && (
+                    <p role="status" className="flex items-start gap-1.5 text-sm font-medium text-yellow sm:col-span-2">
+                      <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+                      {`Su código pasará de ${dwelling?.code} a ${NextCode.code}. Con el anterior ya no se encuentra.`}
+                    </p>
+                  )}
                   {!isEdit && NextCode.code && (
                     <p className="text-sm text-muted-foreground sm:col-span-2">
                       Se le asignará <span className="font-mono font-semibold text-foreground">{NextCode.code}</span>
@@ -500,61 +567,136 @@ export default function DwellingFormModal({
               )}
             </form.Field>
 
-            <form.Field name="wallMaterial">
+            <form.Field name="ownership">
               {(field) => (
                 <div className="space-y-2">
-                  <FieldLabel
-                    htmlFor={field.name}
-                    isOptional
-                    action={<InfoTip label="Ayuda sobre el material de las paredes">{WALL_MATERIAL_HELP}</InfoTip>}
-                  >
-                    Material de las paredes
-                  </FieldLabel>
-                  <Select
-                    inputId={field.name}
-                    options={MATERIAL_OPTIONS}
-                    placeholder="Elige el material"
-                    isClearable
-                    isSearchable={false}
-                    value={MATERIAL_OPTIONS.find((option) => option.value === field.state.value) ?? null}
-                    onBlur={field.handleBlur}
-                    onChange={(option) => field.handleChange((option?.value ?? "") as EWallMaterial | "")}
+                  <Label id={OWNERSHIP_LABEL_ID} isOptional>
+                    Vivienda propia
+                  </Label>
+                  <ButtonGroup
+                    labelledBy={OWNERSHIP_LABEL_ID}
+                    options={OWNERSHIP_OPTIONS}
+                    value={field.state.value}
+                    onChange={(value) => field.handleChange(field.state.value === value ? "" : value)}
                   />
                 </div>
               )}
             </form.Field>
 
-            {isOtherMaterial && (
-              <form.Field
-                name="wallMaterialOther"
-                validators={{
-                  onSubmit: ({ value, fieldApi }) =>
-                    fieldApi.form.getFieldValue("wallMaterial") === EWallMaterial.OTHER && value.trim() === ""
-                      ? { message: DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE }
-                      : undefined,
-                }}
-              >
-                {(field) => (
-                  <div className="sm:col-span-2">
-                    <TextField
-                      id={field.name}
-                      label="Especifica el material"
-                      autoComplete="off"
-                      maxLength={DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH}
-                      placeholder="Ingresa el material"
-                      value={field.state.value}
-                      errors={field.state.meta.errors}
-                      onBlur={field.handleBlur}
-                      onValueChange={field.handleChange}
+            {/* Paredes, techo y piso: la lista del INEI y, con «Otro», cuál. */}
+            <form.Field name="wallMaterial">
+              {(materialField) => (
+                <form.Field
+                  name="wallMaterialOther"
+                  validators={{
+                    onSubmit: ({ value, fieldApi }) =>
+                      otherRequired(
+                        fieldApi.form.getFieldValue("wallMaterial"),
+                        value,
+                        DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE,
+                      ),
+                  }}
+                >
+                  {(otherField) => (
+                    <MaterialField
+                      id={materialField.name}
+                      label="Material de las paredes"
+                      help={WALL_MATERIAL_HELP}
+                      options={WALL_MATERIAL_OPTIONS}
+                      isOptional
+                      value={materialField.state.value}
+                      otherValue={otherField.state.value}
+                      otherErrors={otherField.state.meta.errors}
+                      onChange={(value) => materialField.handleChange(value as EWallMaterial | "")}
+                      onOtherChange={otherField.handleChange}
                     />
-                  </div>
-                )}
-              </form.Field>
-            )}
+                  )}
+                </form.Field>
+              )}
+            </form.Field>
+
+            <form.Field name="roofMaterial">
+              {(materialField) => (
+                <form.Field
+                  name="roofMaterialOther"
+                  validators={{
+                    onSubmit: ({ value, fieldApi }) =>
+                      otherRequired(
+                        fieldApi.form.getFieldValue("roofMaterial"),
+                        value,
+                        DWELLING_ROOF_MATERIAL_OTHER_REQUIRED_MESSAGE,
+                      ),
+                  }}
+                >
+                  {(otherField) => (
+                    <MaterialField
+                      id={materialField.name}
+                      label="Material del techo"
+                      help={ROOF_MATERIAL_HELP}
+                      options={ROOF_MATERIAL_OPTIONS}
+                      isOptional
+                      value={materialField.state.value}
+                      otherValue={otherField.state.value}
+                      otherErrors={otherField.state.meta.errors}
+                      onChange={(value) => materialField.handleChange(value as ERoofMaterial | "")}
+                      onOtherChange={otherField.handleChange}
+                    />
+                  )}
+                </form.Field>
+              )}
+            </form.Field>
+
+            <form.Field name="floorMaterial">
+              {(materialField) => (
+                <form.Field
+                  name="floorMaterialOther"
+                  validators={{
+                    onSubmit: ({ value, fieldApi }) =>
+                      otherRequired(
+                        fieldApi.form.getFieldValue("floorMaterial"),
+                        value,
+                        DWELLING_FLOOR_MATERIAL_OTHER_REQUIRED_MESSAGE,
+                      ),
+                  }}
+                >
+                  {(otherField) => (
+                    <MaterialField
+                      id={materialField.name}
+                      label="Material del piso"
+                      help={FLOOR_MATERIAL_HELP}
+                      options={FLOOR_MATERIAL_OPTIONS}
+                      isOptional
+                      value={materialField.state.value}
+                      otherValue={otherField.state.value}
+                      otherErrors={otherField.state.meta.errors}
+                      onChange={(value) => materialField.handleChange(value as EFloorMaterial | "")}
+                      onOtherChange={otherField.handleChange}
+                    />
+                  )}
+                </form.Field>
+              )}
+            </form.Field>
           </div>
 
           {/* Paso 2 · Ubicación. El mapa se monta solo mientras se ve: Leaflet mide su caja al nacer. */}
-          <div hidden={step !== LOCATION_STEP}>
+          <div hidden={step !== LOCATION_STEP} className="space-y-4">
+            <form.Field name="address">
+              {(field) => (
+                <TextField
+                  id={field.name}
+                  label="Dirección o referencia"
+                  labelAction={<InfoTip label="Ayuda sobre la dirección">{ADDRESS_HELP}</InfoTip>}
+                  isOptional
+                  autoComplete="off"
+                  maxLength={DWELLING_ADDRESS_MAX_LENGTH}
+                  placeholder="Ingresa la dirección o una referencia"
+                  value={field.state.value}
+                  errors={field.state.meta.errors}
+                  onBlur={field.handleBlur}
+                  onValueChange={field.handleChange}
+                />
+              )}
+            </form.Field>
             {step === LOCATION_STEP && (
               <form.Field name="position">
                 {(field) => (

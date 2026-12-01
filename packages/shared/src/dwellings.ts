@@ -13,6 +13,10 @@ import type { EUserCondition } from "./user-profiles";
 
 export const DWELLING_METER_MAX_LENGTH = 20;
 export const DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH = 120;
+/* Techo y piso: el mismo largo que el de las paredes. */
+export const DWELLING_MATERIAL_OTHER_MAX_LENGTH = DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH;
+/* Dirección o referencia: el largo de «concepto». */
+export const DWELLING_ADDRESS_MAX_LENGTH = 160;
 export const DWELLING_TEXT_MAX_LENGTH = 500;
 export const DWELLING_COORDINATE_DECIMALS = 6;
 
@@ -23,9 +27,13 @@ export const DWELLING_LONGITUDE_RANGE = { min: -180, max: 180 } as const;
 
 /* Sirve para los dos selects: sin pueblo, o en Samán sin barrio. */
 export const DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE = "Elige el centro poblado y, si tiene, el barrio.";
+export const DWELLING_NEIGHBORHOOD_SUPERADMIN_MESSAGE = "Solo el superadmin puede cambiar el barrio de una vivienda.";
 export const DWELLING_METER_LENGTH_MESSAGE = "El medidor va hasta 20 caracteres.";
 export const DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE = "Especifica el material de las paredes.";
 export const DWELLING_WALL_MATERIAL_OTHER_LENGTH_MESSAGE = "El material va hasta 120 caracteres.";
+export const DWELLING_ROOF_MATERIAL_OTHER_REQUIRED_MESSAGE = "Especifica el material del techo.";
+export const DWELLING_FLOOR_MATERIAL_OTHER_REQUIRED_MESSAGE = "Especifica el material del piso.";
+export const DWELLING_ADDRESS_LENGTH_MESSAGE = "La dirección va hasta 160 caracteres.";
 export const DWELLING_TEXT_LENGTH_MESSAGE = "El texto va hasta 500 letras.";
 export const DWELLING_LATITUDE_INVALID_MESSAGE = "La latitud va entre -90 y 90.";
 export const DWELLING_LONGITUDE_INVALID_MESSAGE = "La longitud va entre -180 y 180.";
@@ -46,19 +54,22 @@ export const meterAlreadyUsedMessage = (codes: readonly string[]): string =>
 export const formatDwellingCode = (prefix: string, sequence: number): string =>
   `${prefix}-${String(sequence).padStart(DWELLING_CODE_DIGITS, "0")}`;
 
-/** Estado actual de la vivienda; el primero es el valor por defecto. */
+/**
+ * Estado actual de la vivienda; el primero es el valor por defecto. Las de daño son las de la
+ * ficha de empadronamiento (Thony, 2026-12-01): «Muy afectada» se quitó y pasó a «Afectada».
+ */
 export enum EDwellingStatus {
   NONE = "NONE",
   AFFECTED = "AFFECTED",
-  SEVERELY_AFFECTED = "SEVERELY_AFFECTED",
   UNINHABITABLE = "UNINHABITABLE",
+  DESTROYED = "DESTROYED",
 }
 
 export const dwellingStatusLabels: Record<EDwellingStatus, string> = {
   [EDwellingStatus.NONE]: "Sin daño",
   [EDwellingStatus.AFFECTED]: "Afectada",
-  [EDwellingStatus.SEVERELY_AFFECTED]: "Muy afectada",
   [EDwellingStatus.UNINHABITABLE]: "Inhabitable",
+  [EDwellingStatus.DESTROYED]: "Destruida",
 };
 
 export const DEFAULT_DWELLING_STATUS = EDwellingStatus.NONE;
@@ -92,16 +103,81 @@ export const wallMaterialLabels: Record<EWallMaterial, string> = {
 
 export const isWallMaterial = (value: string): value is EWallMaterial => value in wallMaterialLabels;
 
-/** Lo que se muestra como material: con «Otro», lo que se especificó. */
-export const wallMaterialText = (
-  material: EWallMaterial | null,
+/** Material predominante del techo, con la lista del censo del INEI (ficha, 2026-12-01). */
+export enum ERoofMaterial {
+  CONCRETE = "CONCRETE",
+  WOOD = "WOOD",
+  TILES = "TILES",
+  CALAMINA_OR_FIBER_CEMENT = "CALAMINA_OR_FIBER_CEMENT",
+  CANE_OR_MAT_WITH_MUD = "CANE_OR_MAT_WITH_MUD",
+  PLYWOOD_OR_MAT = "PLYWOOD_OR_MAT",
+  STRAW_OR_LEAVES = "STRAW_OR_LEAVES",
+  OTHER = "OTHER",
+}
+
+export const roofMaterialLabels: Record<ERoofMaterial, string> = {
+  [ERoofMaterial.CONCRETE]: "Concreto armado",
+  [ERoofMaterial.WOOD]: "Madera",
+  [ERoofMaterial.TILES]: "Tejas",
+  [ERoofMaterial.CALAMINA_OR_FIBER_CEMENT]: "Calamina, fibrocemento o similares",
+  [ERoofMaterial.CANE_OR_MAT_WITH_MUD]: "Caña o estera con torta de barro o cemento",
+  [ERoofMaterial.PLYWOOD_OR_MAT]: "Triplay, estera o carrizo",
+  [ERoofMaterial.STRAW_OR_LEAVES]: "Paja, hojas de palmera o similares",
+  [ERoofMaterial.OTHER]: "Otro",
+};
+
+export const isRoofMaterial = (value: string): value is ERoofMaterial => value in roofMaterialLabels;
+
+/** Material predominante del piso, con la lista del censo del INEI (ficha, 2026-12-01). */
+export enum EFloorMaterial {
+  EARTH = "EARTH",
+  CEMENT = "CEMENT",
+  TILES = "TILES",
+  PARQUET = "PARQUET",
+  WOOD = "WOOD",
+  VINYL = "VINYL",
+  OTHER = "OTHER",
+}
+
+export const floorMaterialLabels: Record<EFloorMaterial, string> = {
+  [EFloorMaterial.EARTH]: "Tierra",
+  [EFloorMaterial.CEMENT]: "Cemento",
+  [EFloorMaterial.TILES]: "Losetas, terrazos o cerámicos",
+  [EFloorMaterial.PARQUET]: "Parquet o madera pulida",
+  [EFloorMaterial.WOOD]: "Madera (pona, tornillo, etc.)",
+  [EFloorMaterial.VINYL]: "Láminas asfálticas o vinílicos",
+  [EFloorMaterial.OTHER]: "Otro",
+};
+
+export const isFloorMaterial = (value: string): value is EFloorMaterial => value in floorMaterialLabels;
+
+/* Paredes, techo y piso comparten el valor «OTHER»: con él se muestra lo que se especificó. */
+const OTHER_MATERIAL: string = "OTHER";
+
+const materialText = <TMaterial extends string>(
+  labels: Record<TMaterial, string>,
+  material: TMaterial | null,
   other: string | null,
 ): string | null => {
   if (!material) {
     return null;
   }
-  return material === EWallMaterial.OTHER && other ? other : wallMaterialLabels[material];
+  return material === OTHER_MATERIAL && other ? other : labels[material];
 };
+
+/** Lo que se muestra como material de las paredes: con «Otro», lo que se especificó. */
+export const wallMaterialText = (material: EWallMaterial | null, other: string | null): string | null =>
+  materialText(wallMaterialLabels, material, other);
+
+export const roofMaterialText = (material: ERoofMaterial | null, other: string | null): string | null =>
+  materialText(roofMaterialLabels, material, other);
+
+export const floorMaterialText = (material: EFloorMaterial | null, other: string | null): string | null =>
+  materialText(floorMaterialLabels, material, other);
+
+/** «Sí» / «No» / `null` para la vivienda propia. */
+export const ownershipText = (isOwned: boolean | null): string | null =>
+  isOwned === null ? null : isOwned ? "Sí" : "No";
 
 /** El enlace de Google Maps armado con las coordenadas; `null` sin ubicación. */
 export const mapsUrlOf = (latitude: number | null, longitude: number | null): string | null =>
@@ -111,13 +187,29 @@ export const mapsUrlOf = (latitude: number | null, longitude: number | null): st
 export interface IDwellingInput {
   /** `null` = sin medidor. */
   meterNumber: string | null;
+  /** Dirección o referencia escrita (máx. 160); la ubicación exacta es el pin. */
+  address: string | null;
   latitude: number | null;
   longitude: number | null;
   status: EDwellingStatus;
   wallMaterial: EWallMaterial | null;
   /** Solo con material «Otro»: qué material es (máx. 120). */
   wallMaterialOther: string | null;
+  roofMaterial: ERoofMaterial | null;
+  roofMaterialOther: string | null;
+  floorMaterial: EFloorMaterial | null;
+  floorMaterialOther: string | null;
+  /** Vivienda propia; `null` = no se sabe. */
+  isOwned: boolean | null;
   note: string | null;
+}
+
+/**
+ * Al editar. El barrio solo lo cambia el superadmin, para corregir uno mal llenado (Thony,
+ * 2026-12-01): la vivienda recibe el código que sigue en el barrio nuevo.
+ */
+export interface IDwellingUpdateInput extends IDwellingInput {
+  neighborhoodId?: string;
 }
 
 export interface IDwellingCreateInput extends IDwellingInput {

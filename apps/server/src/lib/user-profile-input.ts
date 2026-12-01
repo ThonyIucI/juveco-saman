@@ -1,13 +1,21 @@
 import {
   BIRTH_DATE_FUTURE_MESSAGE,
   BIRTH_DATE_INVALID_MESSAGE,
+  CHRONIC_ILLNESS_LENGTH_MESSAGE,
+  CHRONIC_ILLNESS_MAX_LENGTH,
   CONDITION_INVALID_MESSAGE,
   CONDITION_NOTE_LENGTH_MESSAGE,
   CONDITION_NOTE_MAX_LENGTH,
+  DISABILITY_TYPE_INVALID_MESSAGE,
   DOCUMENT_NUMBER_INVALID_MESSAGE,
+  EDisabilityType,
   EGender,
-  type EUserCondition,
+  EPersonalDamage,
+  EUserCondition,
   GENDER_INVALID_MESSAGE,
+  GESTATION_MONTHS_INVALID_MESSAGE,
+  GESTATION_MONTHS_RANGE,
+  PERSONAL_DAMAGE_INVALID_MESSAGE,
   isGender,
   isUserCondition,
   isValidBirthDate,
@@ -57,12 +65,43 @@ const conditionNoteSchema = z
   .transform(emptyToNull)
   .nullable();
 
-export const userProfileSchema = z.object({
+/*
+  Los datos de cada condición (ficha, 2026-12-01) se guardan solo si la persona la tiene: si se le
+  quita «Gestante», sus meses se descartan. Los formularios los piden; acá son opcionales, porque
+  las personas registradas antes no los tienen.
+*/
+const profileObjectSchema = z.object({
   documentNumber: documentNumberSchema.default(null),
   birthDate: birthDateSchema.default(null),
   gender: genderSchema.default(null),
   conditions: conditionsSchema.default([]),
   conditionNote: conditionNoteSchema.default(null),
+  personalDamage: z.enum(EPersonalDamage, PERSONAL_DAMAGE_INVALID_MESSAGE).nullable().default(null),
+  gestationMonths: z
+    .number(GESTATION_MONTHS_INVALID_MESSAGE)
+    .int(GESTATION_MONTHS_INVALID_MESSAGE)
+    .min(GESTATION_MONTHS_RANGE.min, GESTATION_MONTHS_INVALID_MESSAGE)
+    .max(GESTATION_MONTHS_RANGE.max, GESTATION_MONTHS_INVALID_MESSAGE)
+    .nullable()
+    .default(null),
+  disabilityType: z.enum(EDisabilityType, DISABILITY_TYPE_INVALID_MESSAGE).nullable().default(null),
+  chronicIllness: z
+    .string(CHRONIC_ILLNESS_LENGTH_MESSAGE)
+    .trim()
+    .max(CHRONIC_ILLNESS_MAX_LENGTH, CHRONIC_ILLNESS_LENGTH_MESSAGE)
+    .transform(emptyToNull)
+    .nullable()
+    .default(null),
+});
+
+export const userProfileSchema = profileObjectSchema.transform((profile) => {
+  const has = (condition: EUserCondition) => profile.conditions.includes(condition);
+  return {
+    ...profile,
+    gestationMonths: has(EUserCondition.PREGNANT) ? profile.gestationMonths : null,
+    disabilityType: has(EUserCondition.DISABILITY) ? profile.disabilityType : null,
+    chronicIllness: has(EUserCondition.CHRONIC_ILLNESS) ? profile.chronicIllness : null,
+  };
 });
 
 export type TUserProfileBody = z.infer<typeof userProfileSchema>;

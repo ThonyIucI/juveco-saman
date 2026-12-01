@@ -27,7 +27,7 @@ const optionsOf = (labels: Record<string, string>): IOption[] =>
   El estado va en badges: solo los tres de daño. «Sin daño» es no tener ninguno: sin badge marcado,
   se ven todas (Thony, 2026-11-29).
 */
-const DAMAGE_STATUSES = [EDwellingStatus.AFFECTED, EDwellingStatus.SEVERELY_AFFECTED, EDwellingStatus.UNINHABITABLE];
+const DAMAGE_STATUSES = [EDwellingStatus.AFFECTED, EDwellingStatus.UNINHABITABLE, EDwellingStatus.DESTROYED];
 
 /** Marca o desmarca un estado en los filtros. */
 export const toggleStatusFilter = (filters: IDwellingFilters, status: EDwellingStatus): IDwellingFilters => ({

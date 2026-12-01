@@ -3,11 +3,19 @@ import { Textarea } from "@juveco/ui/components/textarea";
 import { cn } from "@juveco/ui/lib/utils";
 import { PERSON_NAME_MAX_LENGTH, fullName } from "@juveco/shared/people";
 import {
+  CHRONIC_ILLNESS_MAX_LENGTH,
+  CHRONIC_ILLNESS_REQUIRED_MESSAGE,
   CONDITION_NOTE_MAX_LENGTH,
+  DISABILITY_TYPE_INVALID_MESSAGE,
   DOCUMENT_NUMBER_LENGTH,
   EGender,
+  EUserCondition,
+  GESTATION_MONTHS_INVALID_MESSAGE,
+  GESTATION_MONTHS_RANGE,
   type IPersonMatchResource,
+  disabilityTypeLabels,
   genderLabels,
+  personalDamageLabels,
 } from "@juveco/shared/user-profiles";
 import type { ReactFormExtendedApi } from "@tanstack/react-form";
 import { CircleCheck, IdCard, Loader2, Mars, TriangleAlert, Venus } from "lucide-react";
@@ -15,6 +23,7 @@ import { CircleCheck, IdCard, Loader2, Mars, TriangleAlert, Venus } from "lucide
 import FieldError from "@/common/components/field-error";
 import InfoTip from "@/common/components/info-tip";
 import type { IOptionCard } from "@/common/components/option-cards";
+import Select, { type IOption } from "@/common/components/select";
 import TextField from "@/common/components/text-field";
 import { formatWrittenDateInput } from "@/common/utils/person-form";
 
@@ -33,6 +42,29 @@ export type TPersonFormApi = ReactFormExtendedApi<any, any, any, any, any, any, 
 const CONDITIONS_LABEL_ID = "person-conditions-label";
 const GENDER_LABEL_ID = "person-gender-label";
 const BIRTH_DATE_INPUT_LENGTH = 10;
+/* «Ninguno» va primero y es el valor vacío: casi nadie tiene daños personales. */
+const NO_DAMAGE = "";
+const DAMAGE_OPTIONS: IOption[] = [
+  { value: NO_DAMAGE, label: "Ninguno" },
+  ...Object.entries(personalDamageLabels).map(([value, label]) => ({ value, label })),
+];
+const DISABILITY_OPTIONS: IOption[] = Object.entries(disabilityTypeLabels).map(([value, label]) => ({ value, label }));
+const GESTATION_OPTIONS: IOption[] = Array.from(
+  { length: GESTATION_MONTHS_RANGE.max - GESTATION_MONTHS_RANGE.min + 1 },
+  (_, index) => {
+    const months = GESTATION_MONTHS_RANGE.min + index;
+    return { value: String(months), label: months === 1 ? "1 mes" : `${months} meses` };
+  },
+);
+
+/* El dato de una condición se pide solo si está marcada. */
+const requiredWith =
+  (condition: EUserCondition, message: string) =>
+  ({ value, fieldApi }: { value: string; fieldApi: { form: { getFieldValue: (name: "conditions") => unknown } } }) => {
+    const conditions = fieldApi.form.getFieldValue("conditions") as string[];
+    return conditions.includes(condition) && value.trim() === "" ? { message } : undefined;
+  };
+
 const GENDER_OPTIONS: IOptionCard<EGender>[] = [
   { value: EGender.FEMALE, label: genderLabels[EGender.FEMALE], icon: Venus },
   { value: EGender.MALE, label: genderLabels[EGender.MALE], icon: Mars },
@@ -283,10 +315,30 @@ export function PersonGenderField({ form }: IPersonFieldsProps) {
   );
 }
 
-/** Condiciones de prioridad (chips) y su detalle. Todo opcional. */
+/**
+ * Daños personales, condiciones de prioridad (chips) con el dato que pide cada una en la ficha de
+ * empadronamiento (meses de gestación, tipo de discapacidad, qué enfermedad) y su detalle. Las
+ * condiciones son opcionales; su dato, obligatorio si se marcó.
+ */
 export function PersonConditionFields({ form }: IPersonFieldsProps) {
   return (
     <>
+      <form.Field name="personalDamage">
+        {(field) => (
+          <div className="space-y-2 sm:max-w-[calc(50%-0.5rem)]">
+            <Label htmlFor={field.name}>Daños personales</Label>
+            <Select
+              inputId={field.name}
+              options={DAMAGE_OPTIONS}
+              isSearchable={false}
+              value={DAMAGE_OPTIONS.find((option) => option.value === field.state.value) ?? DAMAGE_OPTIONS[0]}
+              onBlur={field.handleBlur}
+              onChange={(option) => field.handleChange(option?.value ?? NO_DAMAGE)}
+            />
+          </div>
+        )}
+      </form.Field>
+
       <form.Field name="conditions">
         {(field) => (
           <div className="space-y-2">
@@ -295,6 +347,17 @@ export function PersonConditionFields({ form }: IPersonFieldsProps) {
           </div>
         )}
       </form.Field>
+
+      <form.Subscribe selector={(state: { values: { conditions: string[] } }) => state.values.conditions}>
+        {(conditions: string[]) => (
+          <ConditionDetailFields
+            form={form}
+            isPregnant={conditions.includes(EUserCondition.PREGNANT)}
+            hasDisability={conditions.includes(EUserCondition.DISABILITY)}
+            hasChronicIllness={conditions.includes(EUserCondition.CHRONIC_ILLNESS)}
+          />
+        )}
+      </form.Subscribe>
 
       <form.Field name="conditionNote">
         {(field) => (
@@ -317,5 +380,90 @@ export function PersonConditionFields({ form }: IPersonFieldsProps) {
         )}
       </form.Field>
     </>
+  );
+}
+
+interface IConditionDetailFieldsProps extends IPersonFieldsProps {
+  isPregnant: boolean;
+  hasDisability: boolean;
+  hasChronicIllness: boolean;
+}
+
+/* Lo que pide la ficha de cada condición marcada, en dos columnas. */
+function ConditionDetailFields({ form, isPregnant, hasDisability, hasChronicIllness }: IConditionDetailFieldsProps) {
+  if (!isPregnant && !hasDisability && !hasChronicIllness) {
+    return null;
+  }
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      {isPregnant && (
+        <form.Field
+          name="gestationMonths"
+          validators={{ onSubmit: requiredWith(EUserCondition.PREGNANT, GESTATION_MONTHS_INVALID_MESSAGE) }}
+        >
+          {(field) => (
+            <div className="space-y-2">
+              <Label htmlFor={field.name}>Meses de gestación</Label>
+              <Select
+                inputId={field.name}
+                options={GESTATION_OPTIONS}
+                placeholder="Elige los meses"
+                isSearchable={false}
+                isInvalid={field.state.meta.errors.length > 0}
+                value={GESTATION_OPTIONS.find((option) => option.value === field.state.value) ?? null}
+                onBlur={field.handleBlur}
+                onChange={(option) => field.handleChange(option?.value ?? "")}
+              />
+              <FieldError errors={field.state.meta.errors} />
+            </div>
+          )}
+        </form.Field>
+      )}
+
+      {hasDisability && (
+        <form.Field
+          name="disabilityType"
+          validators={{ onSubmit: requiredWith(EUserCondition.DISABILITY, DISABILITY_TYPE_INVALID_MESSAGE) }}
+        >
+          {(field) => (
+            <div className="space-y-2">
+              <Label htmlFor={field.name}>Tipo de discapacidad</Label>
+              <Select
+                inputId={field.name}
+                options={DISABILITY_OPTIONS}
+                placeholder="Elige el tipo"
+                isSearchable={false}
+                isInvalid={field.state.meta.errors.length > 0}
+                value={DISABILITY_OPTIONS.find((option) => option.value === field.state.value) ?? null}
+                onBlur={field.handleBlur}
+                onChange={(option) => field.handleChange(option?.value ?? "")}
+              />
+              <FieldError errors={field.state.meta.errors} />
+            </div>
+          )}
+        </form.Field>
+      )}
+
+      {hasChronicIllness && (
+        <form.Field
+          name="chronicIllness"
+          validators={{ onSubmit: requiredWith(EUserCondition.CHRONIC_ILLNESS, CHRONIC_ILLNESS_REQUIRED_MESSAGE) }}
+        >
+          {(field) => (
+            <TextField
+              id={field.name}
+              label="¿Qué enfermedad tiene?"
+              autoComplete="off"
+              maxLength={CHRONIC_ILLNESS_MAX_LENGTH}
+              placeholder="Ingresa la enfermedad (diabetes, hipertensión…)"
+              value={field.state.value}
+              errors={field.state.meta.errors}
+              onBlur={field.handleBlur}
+              onValueChange={field.handleChange}
+            />
+          )}
+        </form.Field>
+      )}
+    </div>
   );
 }

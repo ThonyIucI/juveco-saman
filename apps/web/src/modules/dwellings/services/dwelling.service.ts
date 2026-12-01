@@ -1,8 +1,8 @@
 import type {
   IDwellingCreateInput,
   IDwellingDetailResource,
-  IDwellingInput,
   IDwellingResource,
+  IDwellingUpdateInput,
   IMeterMatchResource,
 } from "@juveco/shared/dwellings";
 import type { IFamilyMemberSaveInput, IFamilyMemberUpdateInput } from "@juveco/shared/families";
@@ -38,7 +38,7 @@ export const findMeterMatchesRequest = (meterNumber: string, exceptId?: string, 
 export const createDwellingRequest = (payload: IDwellingCreateInput) =>
   apiRequest<IDwellingDetailResource>(DWELLINGS_PATH, { method: "POST", body: payload });
 
-export const updateDwellingRequest = (dwellingId: string, payload: IDwellingInput) =>
+export const updateDwellingRequest = (dwellingId: string, payload: IDwellingUpdateInput) =>
   apiRequest<IDwellingDetailResource>(dwellingPath(dwellingId), { method: "PATCH", body: payload });
 
 export const deleteDwellingRequest = (dwellingId: string) =>

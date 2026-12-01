@@ -7,8 +7,8 @@ type TBadgeColor = "neutral" | "yellow" | "orange" | "destructive";
 const STATUS_COLOR: Record<EDwellingStatus, TBadgeColor> = {
   [EDwellingStatus.NONE]: "neutral",
   [EDwellingStatus.AFFECTED]: "yellow",
-  [EDwellingStatus.SEVERELY_AFFECTED]: "orange",
-  [EDwellingStatus.UNINHABITABLE]: "destructive",
+  [EDwellingStatus.UNINHABITABLE]: "orange",
+  [EDwellingStatus.DESTROYED]: "destructive",
 };
 
 interface IDwellingStatusBadgeProps {

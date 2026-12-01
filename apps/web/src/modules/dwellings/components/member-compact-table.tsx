@@ -3,7 +3,7 @@ import { IconButton } from "@juveco/ui/components/icon-button";
 import { cn } from "@juveco/ui/lib/utils";
 import { type IFamilyMemberResource, type IFamilyResource, familyRelationshipLabels } from "@juveco/shared/families";
 import { formatInternationalPhone } from "@juveco/shared/phones";
-import { genderLabels, userConditionLabels } from "@juveco/shared/user-profiles";
+import { conditionLabelOf, genderLabels, personalDamageLabels } from "@juveco/shared/user-profiles";
 import { ChevronLeft, ChevronRight, Pencil, Star, UserMinus } from "lucide-react";
 import { useRef } from "react";
 
@@ -141,11 +141,12 @@ export default function MemberCompactTable({ family, onEditMember, onRemoveMembe
               <td className="truncate px-3 py-2">{ageCell(member)}</td>
               <td className="px-3 py-2">{member.gender ? genderLabels[member.gender] : EMPTY_CELL}</td>
               <td className="px-3 py-2">
-                {member.conditions.length > 0 ? (
+                {member.conditions.length > 0 || member.personalDamage ? (
                   <span className="flex flex-wrap gap-1">
+                    {member.personalDamage && <Badge color="yellow">{personalDamageLabels[member.personalDamage]}</Badge>}
                     {member.conditions.map((condition) => (
                       <Badge key={condition} color="orange">
-                        {userConditionLabels[condition]}
+                        {conditionLabelOf(condition, member)}
                       </Badge>
                     ))}
                   </span>

@@ -23,7 +23,12 @@ import {
 } from "@juveco/shared/families";
 import { type INeighborhood, neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName, shortName } from "@juveco/shared/people";
-import { type EGender, EUserCondition } from "@juveco/shared/user-profiles";
+import {
+  type EDisabilityType,
+  type EGender,
+  type EPersonalDamage,
+  EUserCondition,
+} from "@juveco/shared/user-profiles";
 import { desc, eq } from "drizzle-orm";
 
 import { notFound } from "./errors";
@@ -66,6 +71,10 @@ interface IMemberRow {
   birthDate: string | null;
   documentNumber: string | null;
   gender: EGender | null;
+  personalDamage: EPersonalDamage | null;
+  gestationMonths: number | null;
+  disabilityType: EDisabilityType | null;
+  chronicIllness: string | null;
 }
 
 /* Todos los integrantes (de una vivienda, o de todas si no se pasa `dwellingId`). */
@@ -79,6 +88,10 @@ const selectMemberRows = async (db: TDb, dwellingId?: string): Promise<IMemberRo
       birthDate: userProfiles.birthDate,
       documentNumber: userProfiles.documentNumber,
       gender: userProfiles.gender,
+      personalDamage: userProfiles.personalDamage,
+      gestationMonths: userProfiles.gestationMonths,
+      disabilityType: userProfiles.disabilityType,
+      chronicIllness: userProfiles.chronicIllness,
     })
     .from(familyMembers)
     .innerJoin(families, eq(families.id, familyMembers.familyId))
@@ -136,6 +149,10 @@ const toMemberResource = (
   birthDate: row.birthDate,
   age: row.birthDate ? ageOn(row.birthDate, today) : null,
   conditions: [...(conditions.get(row.user.id) ?? [])].sort(),
+  personalDamage: row.personalDamage,
+  gestationMonths: row.gestationMonths,
+  disabilityType: row.disabilityType,
+  chronicIllness: row.chronicIllness,
 });
 
 /** Lo que dice la lista de una vivienda, sacado de sus familias: lo que se ve y lo que se filtra. */
@@ -210,11 +227,17 @@ const toDwellingResource = (row: TDwellingRow, summary: TDwellingSummary): IDwel
   code: dwellingCodeOf(row),
   neighborhood: neighborhoodOfDwelling(row),
   meterNumber: row.meterNumber,
+  address: row.address,
   latitude: row.latitude,
   longitude: row.longitude,
   status: row.status,
   wallMaterial: row.wallMaterial,
   wallMaterialOther: row.wallMaterialOther,
+  roofMaterial: row.roofMaterial,
+  roofMaterialOther: row.roofMaterialOther,
+  floorMaterial: row.floorMaterial,
+  floorMaterialOther: row.floorMaterialOther,
+  isOwned: row.isOwned,
   note: row.note,
   photoCount: row.photoCount,
   createdAt: row.createdAt.toISOString(),
@@ -255,7 +278,10 @@ const toDwellingDetail = (
   const familyResources: IFamilyResource[] = familyRows.map((family) => ({
     id: family.id,
     dwellingId: family.dwellingId,
+    createdAt: family.createdAt.toISOString(),
     contact: toContact(family),
+    livelihoods: family.livelihoods,
+    activityType: family.activityType,
     members: (membersByFamily.get(family.id) ?? [])
       .sort(compareMembers)
       .map((member) => toMemberResource(member, conditions, today)),

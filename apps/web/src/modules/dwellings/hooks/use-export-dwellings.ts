@@ -3,6 +3,7 @@ import { toast } from "sonner";
 
 import { useRequest } from "@/common/hooks/use-request";
 import { exportDwellingsRequest } from "@/modules/dwellings/services/dwelling.service";
+import type { ICensusEvent } from "@/modules/dwellings/utils/census-event";
 import { downloadCensusWorkbook } from "@/modules/dwellings/utils/census-workbook";
 
 /**
@@ -12,10 +13,10 @@ import { downloadCensusWorkbook } from "@/modules/dwellings/utils/census-workboo
 export const useExportDwellings = () => {
   const { loading, handleRequest } = useRequest<true>();
 
-  const handler = (populatedCenterId: TPopulatedCenterId | null) =>
+  const handler = (populatedCenterId: TPopulatedCenterId | null, event: ICensusEvent) =>
     handleRequest(async () => {
       const dwellings = await exportDwellingsRequest();
-      await downloadCensusWorkbook(dwellings, populatedCenterId);
+      await downloadCensusWorkbook(dwellings, populatedCenterId, event);
       toast.success("Padrón descargado");
       return true as const;
     });

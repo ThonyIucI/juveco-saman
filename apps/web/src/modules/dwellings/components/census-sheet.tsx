@@ -1,0 +1,266 @@
+import { cn } from "@juveco/ui/lib/utils";
+import {
+  type IDwellingDetailResource,
+  dwellingStatusLabels,
+  floorMaterialText,
+  ownershipText,
+  roofMaterialText,
+  wallMaterialText,
+} from "@juveco/shared/dwellings";
+import {
+  EFamilyRelationship,
+  type IFamilyMemberResource,
+  type IFamilyResource,
+  familyNameOf,
+  livelihoodLabels,
+} from "@juveco/shared/families";
+import { ADMINISTRATIVE_LOCATION } from "@juveco/shared/neighborhoods";
+import { EPersonalDamage, EUserCondition, disabilityTypeLabels } from "@juveco/shared/user-profiles";
+import type { ReactNode } from "react";
+
+import {
+  type ICensusEvent,
+  formatEventTime,
+  formatIsoDate,
+  formatLimaDate,
+  placeLabelOf,
+} from "@/modules/dwellings/utils/census-event";
+
+/*
+  La ficha «Empadronamiento familiar y medios de vida» (Thony, 2026-12-01), una por familia y cada
+  una desde una hoja nueva. Resumida (Thony, 2026-12-01): las tablas tienen solo las filas de sus
+  personas, y lo que no tiene datos no sale (ni la tabla de discapacidad sin nadie con
+  discapacidad, ni los daños personales si nadie tiene). La franja oscura del título marca dónde
+  empieza cada familia.
+*/
+
+const MARK = "X";
+const NOT_GIVEN = "No indicado";
+const DAMAGES = [EPersonalDamage.INJURED, EPersonalDamage.MISSING, EPersonalDamage.DECEASED] as const;
+const DAMAGE_HEADERS: Record<EPersonalDamage, string> = {
+  [EPersonalDamage.INJURED]: "Lesionado",
+  [EPersonalDamage.MISSING]: "Desaparecido",
+  [EPersonalDamage.DECEASED]: "Fallecido",
+};
+
+const CELL = "border border-black px-1.5 py-1 align-middle";
+const HEAD_CELL = `${CELL} bg-neutral-100 text-center font-bold`;
+
+const surnamesOf = (member: IFamilyMemberResource): string =>
+  [member.paternalLastName, member.maternalLastName].filter(Boolean).join(" ");
+
+const monthsText = (months: number | null): string => (months ? `${months} ${months === 1 ? "mes" : "meses"}` : "");
+
+interface IDataItem {
+  label: string;
+  value: string;
+}
+
+/* Etiqueta y valor en dos columnas; solo los que tienen dato. */
+function DataGrid({ items }: { items: IDataItem[] }) {
+  return (
+    <dl className="grid grid-cols-2 gap-x-8 gap-y-1">
+      {items.map((item) => (
+        <div key={item.label} className="flex gap-2">
+          <dt className="w-48 shrink-0 font-bold">{item.label}:</dt>
+          <dd className="min-w-0 flex-1 border-b border-dotted border-neutral-400">{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function SectionTitle({ children }: { children: ReactNode }) {
+  return <h3 className="mt-4 mb-2 font-bold underline">{children}</h3>;
+}
+
+interface IExtraTableProps {
+  title: string;
+  valueHeader: string;
+  rows: { member: IFamilyMemberResource; value: string }[];
+}
+
+/* Gestantes, discapacidad y enfermedades: apellidos, nombres y el dato de cada una. Vacía, no sale. */
+function ExtraTable({ title, valueHeader, rows }: IExtraTableProps) {
+  if (rows.length === 0) {
+    return null;
+  }
+  return (
+    <table className="mb-3 w-full table-fixed border-collapse">
+      <thead>
+        <tr>
+          <th colSpan={3} className={HEAD_CELL}>
+            {title}
+          </th>
+        </tr>
+        <tr>
+          <th className={HEAD_CELL}>Apellidos</th>
+          <th className={HEAD_CELL}>Nombres</th>
+          <th className={HEAD_CELL}>{valueHeader}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.member.id}>
+            <td className={CELL}>{surnamesOf(row.member)}</td>
+            <td className={CELL}>{row.member.firstName}</td>
+            <td className={CELL}>{row.value || NOT_GIVEN}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+interface ICensusSheetProps {
+  dwelling: IDwellingDetailResource;
+  family: IFamilyResource;
+  /** Su lugar en la vivienda (0, 1…), para «Familia 2 de 3». */
+  familyIndex: number;
+  event: ICensusEvent;
+}
+
+/** La ficha de una familia. Al imprimir empieza en una hoja nueva. */
+export default function CensusSheet({ dwelling, family, familyIndex, event }: ICensusSheetProps) {
+  const { members } = family;
+  const familyCount = dwelling.families.length;
+  const head = members.find((member) => member.relationship === EFamilyRelationship.HEAD);
+  const hasDamages = members.some((member) => member.personalDamage !== null);
+  const withCondition = (condition: EUserCondition) =>
+    members.filter((member) => member.conditions.includes(condition));
+
+  const pregnantRows = withCondition(EUserCondition.PREGNANT).map((member) => ({
+    member,
+    value: monthsText(member.gestationMonths),
+  }));
+  const disabilityRows = withCondition(EUserCondition.DISABILITY).map((member) => ({
+    member,
+    value: member.disabilityType ? disabilityTypeLabels[member.disabilityType] : "",
+  }));
+  const illnessRows = withCondition(EUserCondition.CHRONIC_ILLNESS).map((member) => ({
+    member,
+    value: member.chronicIllness ?? "",
+  }));
+  const livelihoods = family.livelihoods.map((livelihood) => livelihoodLabels[livelihood]).join(", ");
+  const hasExtra =
+    pregnantRows.length + disabilityRows.length + illnessRows.length > 0 || livelihoods !== "" || family.activityType;
+
+  /* Los datos del evento y la dirección solo si se escribieron; la ubicación, siempre. */
+  const generalItems: IDataItem[] = [
+    { label: "Tipo de emergencia", value: event.emergencyType },
+    { label: "Día del evento", value: formatIsoDate(event.eventDate) },
+    { label: "Hora del evento", value: formatEventTime(event.eventTime) },
+    { label: "Fecha del empadronamiento", value: formatLimaDate(family.createdAt) },
+    { label: "Departamento", value: ADMINISTRATIVE_LOCATION.department },
+    { label: "Provincia", value: ADMINISTRATIVE_LOCATION.province },
+    { label: "Distrito", value: ADMINISTRATIVE_LOCATION.district },
+    { label: "Caserío", value: placeLabelOf(dwelling.neighborhood) },
+    { label: "Dirección", value: dwelling.address ?? "" },
+  ].filter((item) => item.value !== "");
+
+  const dwellingItems: IDataItem[] = [
+    { label: "Condición", value: dwellingStatusLabels[dwelling.status] },
+    { label: "Vivienda propia", value: ownershipText(dwelling.isOwned) ?? NOT_GIVEN },
+    { label: "Techo", value: roofMaterialText(dwelling.roofMaterial, dwelling.roofMaterialOther) ?? NOT_GIVEN },
+    { label: "Paredes", value: wallMaterialText(dwelling.wallMaterial, dwelling.wallMaterialOther) ?? NOT_GIVEN },
+    { label: "Piso", value: floorMaterialText(dwelling.floorMaterial, dwelling.floorMaterialOther) ?? NOT_GIVEN },
+  ];
+
+  const extraItems: IDataItem[] = [
+    { label: "Medios de vida", value: livelihoods },
+    { label: "Tipo de actividad", value: family.activityType ?? "" },
+  ].filter((item) => item.value !== "");
+
+  return (
+    <section className="census-sheet-page rounded-sm bg-white p-8 shadow-sm">
+      {/* La franja marca dónde empieza cada familia. */}
+      <header className="census-sheet-title mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-sm bg-[#002060] px-4 py-2.5 text-white">
+        <div>
+          <h2 className="text-sm font-bold tracking-wide">EMPADRONAMIENTO FAMILIAR Y MEDIOS DE VIDA</h2>
+          <p className="text-base font-bold">{familyNameOf(head)}</p>
+        </div>
+        <div className="flex gap-4 text-xs">
+          <span>
+            Vivienda: <span className="font-bold">{dwelling.code}</span>
+          </span>
+          {familyCount > 1 && (
+            <span>
+              Familia: <span className="font-bold">{`${familyIndex + 1} de ${familyCount}`}</span>
+            </span>
+          )}
+        </div>
+      </header>
+
+      <SectionTitle>DATOS GENERALES</SectionTitle>
+      <DataGrid items={generalItems} />
+
+      <SectionTitle>{`PERSONAS (${members.length})`}</SectionTitle>
+      <table className="w-full table-fixed border-collapse">
+        <thead>
+          <tr>
+            <th rowSpan={hasDamages ? 2 : 1} className={cn(HEAD_CELL, "w-[22%]")}>
+              Apellidos
+            </th>
+            <th rowSpan={hasDamages ? 2 : 1} className={cn(HEAD_CELL, "w-[22%]")}>
+              Nombres
+            </th>
+            <th rowSpan={hasDamages ? 2 : 1} className={cn(HEAD_CELL, "w-[11%]")}>
+              DNI
+            </th>
+            <th rowSpan={hasDamages ? 2 : 1} className={cn(HEAD_CELL, "w-[13%]")}>
+              Fecha de nacimiento
+            </th>
+            <th rowSpan={hasDamages ? 2 : 1} className={cn(HEAD_CELL, "w-[7%]")}>
+              Edad
+            </th>
+            {hasDamages && (
+              <th colSpan={DAMAGES.length} className={HEAD_CELL}>
+                Daños personales
+              </th>
+            )}
+          </tr>
+          {hasDamages && (
+            <tr>
+              {DAMAGES.map((damage) => (
+                <th key={damage} className={HEAD_CELL}>
+                  {DAMAGE_HEADERS[damage]}
+                </th>
+              ))}
+            </tr>
+          )}
+        </thead>
+        <tbody>
+          {members.map((member) => (
+            <tr key={member.id}>
+              <td className={CELL}>{surnamesOf(member)}</td>
+              <td className={CELL}>{member.firstName}</td>
+              <td className={cn(CELL, "text-center tabular-nums")}>{member.documentNumber ?? ""}</td>
+              <td className={cn(CELL, "text-center tabular-nums")}>{formatIsoDate(member.birthDate)}</td>
+              <td className={cn(CELL, "text-center tabular-nums")}>{member.age ?? ""}</td>
+              {hasDamages &&
+                DAMAGES.map((damage) => (
+                  <td key={damage} className={cn(CELL, "text-center font-bold")}>
+                    {member.personalDamage === damage ? MARK : ""}
+                  </td>
+                ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!hasDamages && <p className="mt-1">Daños personales: ninguno.</p>}
+
+      <SectionTitle>VIVIENDA</SectionTitle>
+      <DataGrid items={dwellingItems} />
+
+      {hasExtra && (
+        <>
+          <SectionTitle>INFORMACIÓN ADICIONAL DE LA FAMILIA</SectionTitle>
+          <ExtraTable title="GESTANTES" valueHeader="Tiempo de gestación" rows={pregnantRows} />
+          <ExtraTable title="PERSONAS CON DISCAPACIDAD" valueHeader="Tipo de discapacidad" rows={disabilityRows} />
+          <ExtraTable title="ENFERMEDADES CRÓNICAS" valueHeader="Tipo de enfermedad" rows={illnessRows} />
+          {extraItems.length > 0 && <DataGrid items={extraItems} />}
+        </>
+      )}
+    </section>
+  );
+}
