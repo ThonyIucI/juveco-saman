@@ -25,11 +25,17 @@ import DwellingPhotoManager from "@/modules/dwellings/components/dwelling-photo-
 import DwellingStatusBadge from "@/modules/dwellings/components/dwelling-status-badge";
 import MemberFormModal from "@/modules/dwellings/components/member-form-modal";
 import MemberList from "@/modules/dwellings/components/member-list";
-import SendSummaryModal from "@/modules/dwellings/components/send-summary-modal";
+import ShareSummaryModal from "@/modules/census/components/share-summary-modal";
+import { approvedMessageOf } from "@/modules/census/utils/summary-share";
 import { useDeleteFamily } from "@/modules/dwellings/hooks/use-delete-family";
 import { useDeleteMember } from "@/modules/dwellings/hooks/use-delete-member";
 import { useDwellingPhotos } from "@/modules/dwellings/hooks/use-dwelling-photos";
 import { useGetDwelling } from "@/modules/dwellings/hooks/use-get-dwelling";
+import {
+  dwellingOtherRecipientsOf,
+  dwellingRecipientsOf,
+  dwellingSummaryOf,
+} from "@/modules/dwellings/utils/dwelling-summary";
 import { headOf } from "@/modules/dwellings/utils/member-form";
 
 interface IDwellingSearch {
@@ -96,6 +102,9 @@ function DwellingPage() {
   */
   const isAfterApprove = search.enviar === true;
   const isSummaryOpen = showSummary.active || (isAfterApprove && dwelling !== null);
+  /* Solo con la modal abierta: si un dato raro rompe el resumen, no se cae el detalle. */
+  const shareDwelling = isSummaryOpen ? dwelling : null;
+  const summaryRecipients = shareDwelling ? dwellingRecipientsOf(shareDwelling) : [];
   const closeSummary = () => {
     showSummary.off();
     if (isAfterApprove) {
@@ -257,12 +266,19 @@ function DwellingPage() {
         onClose={closeDwellingForm}
       />
 
-      <SendSummaryModal
+      {/* Ya aprobada: el mensaje es solo la copia (la confirmación va antes, en la solicitud). */}
+      <ShareSummaryModal
         open={isSummaryOpen}
-        dwelling={dwelling}
-        /* Las de Drive si ya llegaron (pueden haber cambiado aquí); si no, las que cuenta la vivienda. */
-        hasPhotos={(DwellingPhotos.photos?.length ?? dwelling?.photoCount ?? 0) > 0}
-        isAfterApprove={isAfterApprove}
+        description={
+          isAfterApprove
+            ? `La vivienda quedó registrada como ${dwelling?.code ?? ""}. Envíale a la familia una copia de sus datos.`
+            : "Envíale a la familia una copia de sus datos como imagen."
+        }
+        fileName={dwelling?.code ?? "vivienda"}
+        summary={shareDwelling ? dwellingSummaryOf(shareDwelling) : null}
+        recipients={summaryRecipients}
+        others={shareDwelling ? dwellingOtherRecipientsOf(shareDwelling, summaryRecipients) : []}
+        messageOf={approvedMessageOf}
         onClose={closeSummary}
       />
 

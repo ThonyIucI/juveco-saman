@@ -1,0 +1,6 @@
+# Cloudflare Pages: que el navegador pregunte siempre si hay versión nueva (con ETag responde 304,
+# casi gratis). Sin esto guardaba 4 horas lo que recibía, y si durante un deploy pedía un archivo
+# que aún no estaba, guardaba la página principal en su lugar y la web quedaba rota en ese
+# navegador por horas: «Failed to fetch dynamically imported module» (Thony, 2026-11-30).
+/*
+  Cache-Control: no-cache

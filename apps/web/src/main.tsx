@@ -16,7 +16,7 @@ z.config(z.locales.es());
   una pestaña abierta durante un deploy). Se recarga una vez en vez de mostrar el error.
 */
 window.addEventListener("vite:preloadError", (event) => {
-  if (reloadForNewVersion()) {
+  if (reloadForNewVersion(event.payload)) {
     event.preventDefault();
   }
 });

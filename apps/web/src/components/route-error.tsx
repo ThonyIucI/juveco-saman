@@ -16,9 +16,9 @@ export default function RouteError({ error }: ErrorComponentProps) {
 
   useEffect(() => {
     if (isStaleVersion) {
-      setIsReloading(reloadForNewVersion());
+      setIsReloading(reloadForNewVersion(error));
     }
-  }, [isStaleVersion]);
+  }, [isStaleVersion, error]);
 
   if (isReloading) {
     return (
@@ -36,6 +36,7 @@ export default function RouteError({ error }: ErrorComponentProps) {
       icon={TriangleAlert}
       title="Algo salió mal"
       description="No pudimos mostrar esta pantalla. Recarga la página; si sigue pasando, avísanos."
+      detail={error instanceof Error ? `${error.name}: ${error.message}` : String(error)}
     >
       <Button type="button" size="lg" onClick={() => window.location.reload()}>
         <RefreshCw />

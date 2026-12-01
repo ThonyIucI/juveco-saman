@@ -1,47 +1,55 @@
 import { Badge } from "@juveco/ui/components/badge";
 import { Button } from "@juveco/ui/components/button";
 import { cn } from "@juveco/ui/lib/utils";
-import type { IDwellingDetailResource } from "@juveco/shared/dwellings";
-import { formatInternationalPhone, whatsAppUrl } from "@juveco/shared/phones";
+import { whatsAppUrl } from "@juveco/shared/phones";
 import { Loader2, Phone, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import HorizontalScroller from "@/common/components/horizontal-scroller";
 import Modal from "@/common/components/modal";
-import DwellingSummaryCard from "@/modules/dwellings/components/dwelling-summary-card";
-import { captureImage, openChat, shareImage } from "@/modules/dwellings/utils/share-image";
-import {
-  type ISummaryRecipient,
-  otherRecipientsOf,
-  summaryMessageOf,
-  summaryRecipientsOf,
-} from "@/modules/dwellings/utils/summary-recipients";
+import SummaryCard, { type ISummaryCardData } from "@/modules/census/components/summary-card";
+import { captureImage, openChat, shareImage } from "@/modules/census/utils/share-image";
+import { type ISummaryRecipient, phoneText } from "@/modules/census/utils/summary-share";
 
-interface ISendSummaryModalProps {
+interface IShareSummaryModalProps {
   open: boolean;
-  dwelling: IDwellingDetailResource | null;
-  /** Si ya tiene fotos; sin ellas, el mensaje las pide. */
-  hasPhotos: boolean;
-  /** Se abrió sola al aprobar la solicitud: el texto lo dice. */
-  isAfterApprove?: boolean;
+  description: string;
+  /** El nombre del archivo de la imagen, sin «.png». */
+  fileName: string;
+  /** `null` mientras carga. */
+  summary: ISummaryCardData | null;
+  recipients: ISummaryRecipient[];
+  /** «Ver más contactos». */
+  others: ISummaryRecipient[];
+  /** El texto que acompaña a la imagen, con el nombre de quien la recibe. */
+  messageOf: (recipientName: string | null) => string;
   onClose: () => void;
 }
 
 /* Con el motivo de por qué no copió, el aviso dura más: hay que alcanzar a leerlo. */
 const FAILURE_TOAST_MS = 15_000;
 
+/* En el celular no hay Ctrl+V: se pega manteniendo presionado donde se escribe. */
+const isTouchDevice = (): boolean => window.matchMedia("(pointer: coarse)").matches;
+
 const RESULT_MESSAGES = {
-  copied: "Imagen copiada. Pégala en el chat de WhatsApp con Ctrl+V.",
-  downloaded: "Imagen descargada. Arrástrala al chat de WhatsApp o adjúntala con el clip.",
+  copied: () =>
+    isTouchDevice()
+      ? "Imagen copiada. En el chat, mantén presionado donde se escribe y elige «Pegar»."
+      : "Imagen copiada. Pégala en el chat de WhatsApp con Ctrl+V.",
+  downloaded: () => "Imagen descargada. Arrástrala al chat de WhatsApp o adjúntala con el clip.",
 } as const;
 
-/* Armar la imagen apenas se ve la tarjeta (con sus letras ya cargadas), para compartir sin esperar al clic. */
-const usePreparedImage = (node: HTMLDivElement | null, dwelling: IDwellingDetailResource | null, open: boolean) => {
+/*
+  Armar la imagen apenas se ve la tarjeta (con sus letras ya cargadas), para compartir sin esperar
+  al clic. Se rearma si cambian los datos: `summaryKey` es la tarjeta en texto.
+*/
+const usePreparedImage = (node: HTMLDivElement | null, summaryKey: string | null, open: boolean) => {
   const [image, setImage] = useState<Blob | null>(null);
   useEffect(() => {
     setImage(null);
-    if (!open || !node || !dwelling) {
+    if (!open || !node || !summaryKey) {
       return;
     }
     let isCurrent = true;
@@ -52,12 +60,9 @@ const usePreparedImage = (node: HTMLDivElement | null, dwelling: IDwellingDetail
     return () => {
       isCurrent = false;
     };
-  }, [node, dwelling, open]);
+  }, [node, summaryKey, open]);
   return image;
 };
-
-const phoneText = (recipient: ISummaryRecipient): string =>
-  formatInternationalPhone(recipient.phone.countryPrefix, recipient.phone.number);
 
 /* El nombre con sus papeles en la misma línea (si no entran, bajan); el celular debajo, con su ícono. */
 function RecipientText({ recipient }: { recipient: ISummaryRecipient }) {
@@ -71,7 +76,7 @@ function RecipientText({ recipient }: { recipient: ISummaryRecipient }) {
       </span>
       <span className="mt-0.5 flex items-center gap-1.5 text-muted-foreground">
         <Phone aria-label="Celular" className="size-3.5 shrink-0" />
-        {phoneText(recipient)}
+        {phoneText(recipient.phone)}
       </span>
     </span>
   );
@@ -110,30 +115,32 @@ function OtherRecipients({ recipients, selectedKey, onSelect }: IOtherRecipients
 }
 
 /**
- * «Compartir resumen» (Thony, 2026-11-30): la vivienda como imagen, ordenada como el resumen de la
- * encuesta, con un texto que saluda, pide confirmar cuántos viven y, si no hay fotos, las pide. En
- * el celular abre el menú de compartir; en la computadora copia la imagen y abre el chat de la
- * persona elegida con el texto ya escrito. Primero quien llenó la encuesta, porque hay jefes cuyo
- * número no tiene WhatsApp; si ninguno sirve, «Ver más contactos».
+ * «Compartir resumen» (Thony, 2026-11-30): los datos como imagen, ordenados como el resumen de la
+ * encuesta, con un texto para quien la recibe. Sirve para la vivienda aprobada (una copia) y para
+ * la solicitud por aprobar (pide confirmar). En el celular abre el menú de compartir del teléfono;
+ * en la computadora copia la imagen y abre el chat de la persona elegida con el texto ya escrito.
+ * Primero quien llenó la encuesta, porque hay jefes cuyo número no tiene WhatsApp; si ninguno
+ * sirve, «Ver más contactos».
  */
-export default function SendSummaryModal({
+export default function ShareSummaryModal({
   open,
-  dwelling,
-  hasPhotos,
-  isAfterApprove = false,
+  description,
+  fileName,
+  summary,
+  recipients,
+  others,
+  messageOf,
   onClose,
-}: ISendSummaryModalProps) {
+}: IShareSummaryModalProps) {
   const [cardNode, setCardNode] = useState<HTMLDivElement | null>(null);
-  const image = usePreparedImage(cardNode, dwelling, open);
+  const image = usePreparedImage(cardNode, summary ? JSON.stringify(summary) : null, open);
   const [isSharing, setIsSharing] = useState(false);
 
-  const recipients = dwelling ? summaryRecipientsOf(dwelling) : [];
-  const others = dwelling ? otherRecipientsOf(dwelling, recipients) : [];
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [isShowingOthers, setIsShowingOthers] = useState(false);
   const selected =
     [...recipients, ...others].find((recipient) => recipient.key === selectedKey) ?? recipients[0] ?? null;
-  const message = dwelling ? summaryMessageOf(selected?.name ?? null, dwelling.memberCount, hasPhotos) : "";
+  const message = messageOf(selected?.name ?? null);
 
   /* Cada vez que abre: la primera opción marcada y los demás contactos guardados. */
   useEffect(() => {
@@ -145,7 +152,7 @@ export default function SendSummaryModal({
 
   /* Los botones nunca se apagan: mientras se prepara o comparte, un clic más no hace nada. */
   const share = async () => {
-    if (!dwelling || !image || isSharing) {
+    if (!image || isSharing) {
       return;
     }
     setIsSharing(true);
@@ -153,10 +160,10 @@ export default function SendSummaryModal({
       const chatUrl = selected
         ? `${whatsAppUrl(selected.phone.countryPrefix, selected.phone.number)}?text=${encodeURIComponent(message)}`
         : null;
-      const { result, isChatBlocked, copyFailure } = await shareImage(image, `${dwelling.code}.png`, message, chatUrl);
+      const { result, isChatBlocked, copyFailure } = await shareImage(image, `${fileName}.png`, message, chatUrl);
       if (result === "copied" || result === "downloaded") {
         /* Si el navegador bloqueó la pestaña, el aviso la ofrece con un clic nuevo (ese sí lo deja). */
-        toast.success(RESULT_MESSAGES[result], {
+        toast.success(RESULT_MESSAGES[result](), {
           /* Si no copió, el motivo a la vista: así se sabe qué pasa en ese navegador. */
           description: copyFailure ? `No se pudo copiar: ${copyFailure}.` : undefined,
           duration: isChatBlocked ? Infinity : copyFailure ? FAILURE_TOAST_MS : undefined,
@@ -172,10 +179,6 @@ export default function SendSummaryModal({
       setIsSharing(false);
     }
   };
-
-  const description = isAfterApprove
-    ? `La vivienda quedó registrada como ${dwelling?.code ?? ""}. Envíale a la familia una copia de sus datos.`
-    : "Envíale a la familia una copia de sus datos como imagen.";
 
   return (
     <Modal
@@ -227,7 +230,7 @@ export default function SendSummaryModal({
             ))}
         </fieldset>
 
-        {dwelling && (
+        {summary && (
           <>
             <div>
               <p className="text-sm font-semibold text-foreground">Mensaje</p>
@@ -238,7 +241,7 @@ export default function SendSummaryModal({
               <p className="text-sm font-semibold text-foreground">Imagen</p>
               {/* Lo que se ve es lo que se envía. */}
               <div className="mt-2 max-h-80 overflow-y-auto rounded-lg border border-border">
-                <DwellingSummaryCard dwelling={dwelling} ref={setCardNode} />
+                <SummaryCard data={summary} ref={setCardNode} />
               </div>
             </div>
           </>

@@ -2,10 +2,9 @@ import { domToBlob } from "modern-screenshot";
 
 /**
  * Compartir el resumen de una vivienda como imagen (Thony, 2026-11-30). Un enlace de WhatsApp
- * abre el chat de un número, pero no puede adjuntar una imagen. Por eso:
- * - En el celular se abre el menú de compartir del teléfono (WhatsApp → el contacto).
- * - En la computadora, que no tiene ese menú, la imagen se copia y se abre el chat de la persona
- *   elegida para pegarla. Si no se puede copiar, se descarga.
+ * abre el chat de un número, pero no puede adjuntar una imagen. Por eso la imagen se copia y se
+ * abre el chat de la persona elegida, con el texto ya escrito, para pegarla. Si no se puede
+ * copiar: el menú de compartir del teléfono o, sin él, la descarga.
  *
  * La imagen se prepara **antes** del clic: el navegador solo deja compartir, copiar y abrir
  * pestañas justo después de tocar un botón, y armar la imagen toma un momento.
@@ -122,15 +121,22 @@ export const shareImage = async (
   text: string,
   chatUrl: string | null,
 ): Promise<IShareOutcome> => {
-  const file = new File([blob], fileName, { type: "image/png" });
-  if (canShareFile(file)) {
-    return { result: await shareWithSystem(file, text), isChatBlocked: false, copyFailure: null };
+  /*
+    Primero copiar y abrir el chat del contacto, también en el celular (Thony, 2026-11-30): el
+    menú de compartir obliga a buscar el contacto a mano. Ese menú queda para cuando no se pudo
+    copiar; y si tampoco existe, se descarga.
+  */
+  const copyFailure = await copyImage(blob);
+  if (!copyFailure) {
+    const isChatBlocked = chatUrl !== null && !openChat(chatUrl);
+    return { result: "copied", isChatBlocked, copyFailure: null };
   }
 
-  const copyFailure = await copyImage(blob);
-  if (copyFailure) {
-    download(blob, fileName);
+  const file = new File([blob], fileName, { type: "image/png" });
+  if (canShareFile(file)) {
+    return { result: await shareWithSystem(file, text), isChatBlocked: false, copyFailure };
   }
+  download(blob, fileName);
   const isChatBlocked = chatUrl !== null && !openChat(chatUrl);
-  return { result: copyFailure ? "downloaded" : "copied", isChatBlocked, copyFailure };
+  return { result: "downloaded", isChatBlocked, copyFailure };
 };

@@ -1,4 +1,5 @@
 import { Button, buttonVariants } from "@juveco/ui/components/button";
+import { IconButton } from "@juveco/ui/components/icon-button";
 import { Skeleton } from "@juveco/ui/components/skeleton";
 import { cn } from "@juveco/ui/lib/utils";
 import {
@@ -20,6 +21,7 @@ import {
   MapPin,
   PhoneCall,
   Send,
+  Share2,
   ShieldCheck,
   X,
   Zap,
@@ -38,6 +40,13 @@ import { useBoolean } from "@/common/hooks/use-boolean";
 import { useChromeHidden } from "@/common/hooks/use-chrome-hidden";
 import { formatShortDate } from "@/common/utils/format-date";
 import RejectSubmissionModal from "@/modules/census/components/reject-submission-modal";
+import ShareSummaryModal from "@/modules/census/components/share-summary-modal";
+import {
+  submissionOtherRecipientsOf,
+  submissionRecipientsOf,
+  submissionSummaryOf,
+} from "@/modules/census/utils/submission-summary";
+import { confirmationMessageOf } from "@/modules/census/utils/summary-share";
 import SubmissionMemberList, {
   SECTION_TITLE_CLASS,
   type TMemberDecision,
@@ -292,6 +301,7 @@ function SubmissionReviewPage() {
   /* Aparte: vienen de Drive y no deben frenar la revisión. */
   const SubmissionPhotoList = useCensusSubmissionPhotos();
   const showReject = useBoolean();
+  const showShare = useBoolean();
   const [decisions, setDecisions] = useState<TMemberDecision[]>([]);
   const [hasTriedApprove, setHasTriedApprove] = useState(false);
 
@@ -311,6 +321,9 @@ function SubmissionReviewPage() {
   const { submission } = GetSubmission;
   const isLoading = GetSubmission.loading && submission === null;
   const isPending = submission?.status === ECensusSubmissionStatus.PENDING;
+  /* Solo con la modal abierta: si un dato raro rompe el resumen, no se cae la revisión. */
+  const shareSubmission = showShare.active ? submission : null;
+  const shareRecipients = shareSubmission ? submissionRecipientsOf(shareSubmission) : [];
 
   const decide = (index: number, decision: string | null) =>
     setDecisions((current) => current.map((value, position) => (position === index ? decision : value)));
@@ -354,12 +367,18 @@ function SubmissionReviewPage() {
           back={{ label: "Volver a las solicitudes", onClick: () => navigate({ to: "/viviendas/solicitudes" }) }}
           action={
             isPending && (
-              <ReviewActions
-                className="hidden md:flex"
-                isApproving={ApproveSubmission.loading}
-                onReject={showReject.on}
-                onApprove={approve}
-              />
+              <div className="flex items-center gap-2">
+                {/* Antes de aprobar, mandarle los datos a la familia para que los confirme (Thony, 2026-11-30). */}
+                <IconButton label="Compartir resumen" size="md" isBordered onClick={showShare.on}>
+                  <Share2 />
+                </IconButton>
+                <ReviewActions
+                  className="hidden md:flex"
+                  isApproving={ApproveSubmission.loading}
+                  onReject={showReject.on}
+                  onApprove={approve}
+                />
+              </div>
             )
           }
         />
@@ -415,6 +434,24 @@ function SubmissionReviewPage() {
           <ReviewActions isApproving={ApproveSubmission.loading} onReject={showReject.on} onApprove={approve} />
         </div>
       )}
+
+      {/* Por aprobar: el mensaje pide confirmar cuántos viven y, si no mandaron fotos, las pide. */}
+      <ShareSummaryModal
+        open={showShare.active}
+        description="Envíale a la familia sus datos para que los confirme antes de aprobar."
+        fileName="datos-por-confirmar"
+        summary={shareSubmission ? submissionSummaryOf(shareSubmission) : null}
+        recipients={shareRecipients}
+        others={shareSubmission ? submissionOtherRecipientsOf(shareSubmission, shareRecipients) : []}
+        messageOf={(recipientName) =>
+          confirmationMessageOf(
+            recipientName,
+            submission?.memberCount ?? 0,
+            (SubmissionPhotoList.photos?.length ?? 0) > 0,
+          )
+        }
+        onClose={showShare.off}
+      />
 
       <RejectSubmissionModal
         open={showReject.active}

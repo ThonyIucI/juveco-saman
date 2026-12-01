@@ -79,12 +79,14 @@ export const createSubmission = async (
   author: ISubmissionAuthor,
   ipHash: string | null,
 ): Promise<string> => {
-  const { captchaToken: _captchaToken, ...payload } = body;
+  const { captchaToken: _captchaToken, ...submitted } = body;
+  /* Lo validado por zod deja opcionales (`undefined`) que el tipo guardado escribe como `null`. */
+  const payload = submitted as TPayload;
   const id = newId();
   await db.insert(censusSubmissions).values({
     id,
     neighborhoodId: payload.dwelling.neighborhoodId,
-    payload: payload as TPayload,
+    payload,
     headName: headNameOf(payload),
     memberCount: payload.members.length,
     submitterName: author.name,
