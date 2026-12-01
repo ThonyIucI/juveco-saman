@@ -8,6 +8,7 @@
  */
 import type { IFamilyResource } from "./families";
 import type { INeighborhood } from "./neighborhoods";
+import type { IPhone } from "./phones";
 import type { EUserCondition } from "./user-profiles";
 
 export const DWELLING_METER_MAX_LENGTH = 20;
@@ -214,9 +215,20 @@ export interface IDwellingResource extends IDwellingInput {
   createdAt: string;
 }
 
+/**
+ * Quien llenó la encuesta pública de la que salió la vivienda. Es la primera opción para mandarle
+ * el resumen por WhatsApp: hay jefes cuyo número no tiene WhatsApp (Thony, 2026-11-30).
+ */
+export interface IDwellingSubmitter {
+  name: string;
+  phone: IPhone | null;
+}
+
 /** Una vivienda con sus familias e integrantes. */
 export interface IDwellingDetailResource extends IDwellingResource {
   families: IFamilyResource[];
+  /** `null` si se registró desde el panel, no por la encuesta pública. */
+  submitter: IDwellingSubmitter | null;
 }
 
 /** Otra vivienda que ya tiene ese medidor. */

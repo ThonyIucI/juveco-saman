@@ -9,7 +9,7 @@ import {
 import { type IFamilyMemberResource, type IFamilyResource, NEW_FAMILY, familyNameOf } from "@juveco/shared/families";
 import { fullName } from "@juveco/shared/people";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { BrickWall, Map as MapIcon, MapPin, Pencil, Zap } from "lucide-react";
+import { BrickWall, Map as MapIcon, MapPin, Pencil, Share2, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
@@ -25,13 +25,22 @@ import DwellingPhotoManager from "@/modules/dwellings/components/dwelling-photo-
 import DwellingStatusBadge from "@/modules/dwellings/components/dwelling-status-badge";
 import MemberFormModal from "@/modules/dwellings/components/member-form-modal";
 import MemberList from "@/modules/dwellings/components/member-list";
+import SendSummaryModal from "@/modules/dwellings/components/send-summary-modal";
 import { useDeleteFamily } from "@/modules/dwellings/hooks/use-delete-family";
 import { useDeleteMember } from "@/modules/dwellings/hooks/use-delete-member";
 import { useDwellingPhotos } from "@/modules/dwellings/hooks/use-dwelling-photos";
 import { useGetDwelling } from "@/modules/dwellings/hooks/use-get-dwelling";
 import { headOf } from "@/modules/dwellings/utils/member-form";
 
+interface IDwellingSearch {
+  /** Recién aprobada desde una solicitud: abre «Enviar resumen» al entrar. */
+  enviar?: boolean;
+}
+
 export const Route = createFileRoute("/_app/viviendas/$dwellingId")({
+  validateSearch: (search: Record<string, unknown>): IDwellingSearch => ({
+    enviar: search.enviar === true ? true : undefined,
+  }),
   component: DwellingPage,
 });
 
@@ -46,7 +55,10 @@ const DATA_ROWS_CLASS = "divide-y divide-border md:grid md:grid-cols-3 md:gap-x-
  */
 function DwellingPage() {
   const { dwellingId } = Route.useParams();
+  const search = Route.useSearch();
   const navigate = useNavigate();
+  const navigateHere = Route.useNavigate();
+  const showSummary = useBoolean();
   const GetDwelling = useGetDwelling();
   const DeleteFamily = useDeleteFamily();
   const DeleteMember = useDeleteMember();
@@ -77,6 +89,19 @@ function DwellingPage() {
   const { dwelling } = GetDwelling;
   const isLoading = GetDwelling.loading && dwelling === null;
   const goBack = () => navigate({ to: "/viviendas" });
+
+  /*
+    Al aprobar una solicitud se llega con `?enviar=true`: la modal sale sola una vez cargada la
+    vivienda (Thony, 2026-11-30). Al cerrarla se quita de la dirección, para que recargar no la abra.
+  */
+  const isAfterApprove = search.enviar === true;
+  const isSummaryOpen = showSummary.active || (isAfterApprove && dwelling !== null);
+  const closeSummary = () => {
+    showSummary.off();
+    if (isAfterApprove) {
+      navigateHere({ search: {}, replace: true });
+    }
+  };
 
   /* A una familia (su id) o a una nueva (`NEW_FAMILY`): lo decide el botón, no la modal. */
   const openAddMember = (familyId: string) => {
@@ -133,10 +158,16 @@ function DwellingPage() {
           subtitle={dwelling && <NeighborhoodBadge neighborhood={dwelling.neighborhood} hasIcon={false} />}
           action={
             dwelling && (
-              /* Agregar familia o integrante va en la lista; aquí solo editar la vivienda. */
-              <IconButton label="Editar vivienda" size="md" isBordered onClick={showDwellingForm.on}>
-                <Pencil />
-              </IconButton>
+              /* Agregar familia o integrante va en la lista; aquí editar la vivienda y enviar su resumen. */
+              <div className="flex items-center gap-2">
+                {/* Compartir, no el logo de WhatsApp: no debe confundirse con el chat de un contacto. */}
+                <IconButton label="Compartir resumen" size="md" isBordered onClick={showSummary.on}>
+                  <Share2 />
+                </IconButton>
+                <IconButton label="Editar vivienda" size="md" isBordered onClick={showDwellingForm.on}>
+                  <Pencil />
+                </IconButton>
+              </div>
             )
           }
         />
@@ -224,6 +255,15 @@ function DwellingPage() {
         dwelling={dwelling ?? undefined}
         onSaved={handleSaved}
         onClose={closeDwellingForm}
+      />
+
+      <SendSummaryModal
+        open={isSummaryOpen}
+        dwelling={dwelling}
+        /* Las de Drive si ya llegaron (pueden haber cambiado aquí); si no, las que cuenta la vivienda. */
+        hasPhotos={(DwellingPhotos.photos?.length ?? dwelling?.photoCount ?? 0) > 0}
+        isAfterApprove={isAfterApprove}
+        onClose={closeSummary}
       />
 
       <MemberFormModal

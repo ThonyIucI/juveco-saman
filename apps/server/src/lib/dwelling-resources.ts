@@ -1,4 +1,5 @@
 import type { createDb } from "@juveco/db";
+import { censusSubmissions } from "@juveco/db/schema/census-submissions";
 import { dwellings } from "@juveco/db/schema/dwellings";
 import { families, familyMembers } from "@juveco/db/schema/families";
 import { userConditions, userProfiles } from "@juveco/db/schema/user-profiles";
@@ -9,6 +10,7 @@ import {
   type IDwellingAgeCounts,
   type IDwellingDetailResource,
   type IDwellingResource,
+  type IDwellingSubmitter,
   ageCountKeyOf,
   ageGroupOf,
   formatDwellingCode,
@@ -22,7 +24,7 @@ import {
 import { type INeighborhood, neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName, shortName } from "@juveco/shared/people";
 import { type EGender, EUserCondition } from "@juveco/shared/user-profiles";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 
 import { notFound } from "./errors";
 import { toPhoneResource } from "./phone-input";
@@ -258,18 +260,38 @@ const toDwellingDetail = (
       .sort(compareMembers)
       .map((member) => toMemberResource(member, conditions, today)),
   }));
-  return { ...toDwellingResource(row, summarize(memberRows, conditions, today)), families: familyResources };
+  return {
+    ...toDwellingResource(row, summarize(memberRows, conditions, today)),
+    families: familyResources,
+    submitter: null,
+  };
 };
 
-/** Una vivienda con sus familias; cada familia con el jefe primero. */
+/* Quien llenó la encuesta de la que salió la vivienda (la última aprobada, si hubiera más). */
+const findSubmitter = async (db: TDb, dwellingId: string): Promise<IDwellingSubmitter | null> => {
+  const row = await db
+    .select({
+      name: censusSubmissions.submitterName,
+      countryPrefix: censusSubmissions.submitterCountryPrefix,
+      phone: censusSubmissions.submitterPhone,
+    })
+    .from(censusSubmissions)
+    .where(eq(censusSubmissions.dwellingId, dwellingId))
+    .orderBy(desc(censusSubmissions.reviewedAt))
+    .get();
+  return row ? { name: row.name, phone: toPhoneResource(row) } : null;
+};
+
+/** Una vivienda con sus familias (cada una con el jefe primero) y quien llenó su encuesta. */
 export const findDwellingDetail = async (db: TDb, id: string): Promise<IDwellingDetailResource> => {
   const row = await findDwellingRow(db, id);
-  const [familyRows, memberRows, conditions] = await Promise.all([
+  const [familyRows, memberRows, conditions, submitter] = await Promise.all([
     db.select().from(families).where(eq(families.dwellingId, id)).orderBy(families.createdAt),
     selectMemberRows(db, id),
     loadConditions(db, id),
+    findSubmitter(db, id),
   ]);
-  return toDwellingDetail(row, familyRows, memberRows, conditions, todayInLima());
+  return { ...toDwellingDetail(row, familyRows, memberRows, conditions, todayInLima()), submitter };
 };
 
 /**

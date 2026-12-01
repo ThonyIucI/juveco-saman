@@ -329,7 +329,8 @@ function SubmissionReviewPage() {
       decisions.map((decision) => decision ?? null),
     );
     if (result) {
-      navigate({ to: "/viviendas/$dwellingId", params: { dwellingId: result.dwellingId } });
+      /* Con `enviar`: al llegar se ofrece mandarle el resumen a la familia (Thony, 2026-11-30). */
+      navigate({ to: "/viviendas/$dwellingId", params: { dwellingId: result.dwellingId }, search: { enviar: true } });
     }
   };
 
