@@ -150,7 +150,9 @@ const CONDITION_COLUMNS: IColumn[] = [
   ...CONDITIONS.map((condition) => ({ header: userConditionLabels[condition], width: 14 })),
   { header: "Meses de gestación", width: 10 },
   { header: "Tipo de discapacidad", width: 20 },
-  { header: "Enfermedad crónica", width: 26 },
+  /* «Enfermedad crónica» ya es la columna «Sí» de la condición: esta dice cuál. */
+  { header: "Tipo de enfermedad", width: 26 },
+  { header: "Detalle de las condiciones", width: 40 },
 ];
 
 const PEOPLE_GROUPS: IColumnGroup[] = [
@@ -253,6 +255,7 @@ const memberValues = (member: IFamilyMemberResource | null): TValue[] => {
     member.gestationMonths,
     member.disabilityType ? disabilityTypeLabels[member.disabilityType] : null,
     member.chronicIllness,
+    member.conditionNote,
   ];
 };
 

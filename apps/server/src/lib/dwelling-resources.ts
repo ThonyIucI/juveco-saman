@@ -75,6 +75,7 @@ interface IMemberRow {
   gestationMonths: number | null;
   disabilityType: EDisabilityType | null;
   chronicIllness: string | null;
+  conditionNote: string | null;
 }
 
 /* Todos los integrantes (de una vivienda, o de todas si no se pasa `dwellingId`). */
@@ -92,6 +93,7 @@ const selectMemberRows = async (db: TDb, dwellingId?: string): Promise<IMemberRo
       gestationMonths: userProfiles.gestationMonths,
       disabilityType: userProfiles.disabilityType,
       chronicIllness: userProfiles.chronicIllness,
+      conditionNote: userProfiles.conditionNote,
     })
     .from(familyMembers)
     .innerJoin(families, eq(families.id, familyMembers.familyId))
@@ -153,6 +155,7 @@ const toMemberResource = (
   gestationMonths: row.gestationMonths,
   disabilityType: row.disabilityType,
   chronicIllness: row.chronicIllness,
+  conditionNote: row.conditionNote,
 });
 
 /** Lo que dice la lista de una vivienda, sacado de sus familias: lo que se ve y lo que se filtra. */

@@ -144,6 +144,8 @@ export interface IFamilyMemberResource extends IPersonName {
   gestationMonths: number | null;
   disabilityType: EDisabilityType | null;
   chronicIllness: string | null;
+  /** «Detalle de las condiciones»: lo importante que no tiene otro lugar (máx. 500). */
+  conditionNote: string | null;
 }
 
 /** El contacto alternativo de una familia: a quién pertenece el número. */

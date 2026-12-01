@@ -16,7 +16,12 @@ import {
 } from "@juveco/shared/families";
 import { ADMINISTRATIVE_LOCATION } from "@juveco/shared/neighborhoods";
 import type { IPhotoResource } from "@juveco/shared/photos";
-import { EPersonalDamage, EUserCondition, disabilityTypeLabels } from "@juveco/shared/user-profiles";
+import {
+  EPersonalDamage,
+  EUserCondition,
+  conditionLabelOf,
+  disabilityTypeLabels,
+} from "@juveco/shared/user-profiles";
 import type { ReactNode } from "react";
 
 import CensusEvidence from "@/modules/dwellings/components/census-evidence";
@@ -170,6 +175,16 @@ export default function CensusSheet({ dwelling, family, familyIndex, event, phot
     { label: "Piso", value: floorMaterialText(dwelling.floorMaterial, dwelling.floorMaterialOther) ?? NOT_GIVEN },
   ];
 
+  /*
+    Lo que no tiene lugar en el formato (Thony, 2026-12-01): la nota de la vivienda y, de cada
+    integrante, el detalle de sus condiciones o una condición que no tiene tabla («Dio a luz
+    recientemente»).
+  */
+  const notedMembers = members.filter(
+    (member) => member.conditionNote || member.conditions.includes(EUserCondition.POSTPARTUM),
+  );
+  const hasObservations = Boolean(dwelling.note) || notedMembers.length > 0;
+
   const extraItems: IDataItem[] = [
     { label: "Medios de vida", value: livelihoods },
     { label: "Tipo de actividad", value: family.activityType ?? "" },
@@ -263,6 +278,47 @@ export default function CensusSheet({ dwelling, family, familyIndex, event, phot
           <ExtraTable title="PERSONAS CON DISCAPACIDAD" valueHeader="Tipo de discapacidad" rows={disabilityRows} />
           <ExtraTable title="ENFERMEDADES CRÓNICAS" valueHeader="Tipo de enfermedad" rows={illnessRows} />
           {extraItems.length > 0 && <DataGrid items={extraItems} />}
+        </>
+      )}
+
+      {hasObservations && (
+        <>
+          <SectionTitle>OBSERVACIONES</SectionTitle>
+          {dwelling.note && (
+            <div className="mb-3 flex gap-2">
+              <span className="w-48 shrink-0 font-bold">De la vivienda:</span>
+              <p className="min-w-0 flex-1 whitespace-pre-line">{dwelling.note}</p>
+            </div>
+          )}
+          {notedMembers.length > 0 && (
+            <table className="mb-3 w-full table-fixed border-collapse">
+              <thead>
+                <tr>
+                  <th colSpan={4} className={HEAD_CELL}>
+                    DE LOS INTEGRANTES
+                  </th>
+                </tr>
+                <tr>
+                  <th className={cn(HEAD_CELL, "w-[20%]")}>Apellidos</th>
+                  <th className={cn(HEAD_CELL, "w-[18%]")}>Nombres</th>
+                  <th className={cn(HEAD_CELL, "w-[24%]")}>Condiciones</th>
+                  <th className={HEAD_CELL}>Observación</th>
+                </tr>
+              </thead>
+              <tbody>
+                {notedMembers.map((member) => (
+                  <tr key={member.id}>
+                    <td className={CELL}>{surnamesOf(member)}</td>
+                    <td className={CELL}>{member.firstName}</td>
+                    <td className={CELL}>
+                      {member.conditions.map((condition) => conditionLabelOf(condition, member)).join(", ")}
+                    </td>
+                    <td className={cn(CELL, "whitespace-pre-line")}>{member.conditionNote ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </>
       )}
 
