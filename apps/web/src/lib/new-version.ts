@@ -21,21 +21,34 @@ const URL_PATTERN = /https?:\/\/\S+?\.(?:js|css)/i;
 export const isStaleVersionError = (error: unknown): boolean =>
   error instanceof Error && CHUNK_ERROR_PATTERN.test(error.message);
 
+const deleteServiceWorkerCopies = async (): Promise<void> => {
+  if ("caches" in window) {
+    const keys = await caches.keys();
+    await Promise.all(keys.map((key) => caches.delete(key)));
+  }
+};
+
+const unregisterServiceWorkers = async (): Promise<void> => {
+  if ("serviceWorker" in navigator) {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(registrations.map((registration) => registration.unregister()));
+  }
+};
+
 /*
-  Bota lo guardado que pudo quedar malo: las copias del service worker, el propio service worker
-  (al recargar se instala el nuevo) y la copia del navegador del archivo que falló.
+  Bota lo guardado que pudo quedar malo, **en orden** (2026-11-30: en paralelo se volvía a leer la
+  copia mala antes de borrarla):
+  1. Las copias del service worker: si no, el paso 2 las vuelve a leer.
+  2. La copia del navegador del archivo que falló, pidiéndolo de nuevo al servidor.
+  3. El service worker: al recargar se instala el nuevo, con copias limpias.
 */
 const clearStaleCopies = async (error: unknown): Promise<void> => {
   const failedUrl = error instanceof Error ? error.message.match(URL_PATTERN)?.[0] : undefined;
-  await Promise.allSettled([
-    ...(failedUrl ? [fetch(failedUrl, { cache: "reload" })] : []),
-    "caches" in window ? caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key)))) : null,
-    "serviceWorker" in navigator
-      ? navigator.serviceWorker
-          .getRegistrations()
-          .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())))
-      : null,
-  ]);
+  await deleteServiceWorkerCopies().catch(() => undefined);
+  if (failedUrl) {
+    await fetch(failedUrl, { cache: "reload" }).catch(() => undefined);
+  }
+  await unregisterServiceWorkers().catch(() => undefined);
 };
 
 /** Recarga la página una vez, sin las copias viejas. `false` si ya se recargó hace poco (el error es otro). */
