@@ -1,6 +1,7 @@
 import { Label } from "@juveco/ui/components/label";
 import { ELivelihood, FAMILY_ACTIVITY_MAX_LENGTH, livelihoodLabels } from "@juveco/shared/families";
 
+import FieldError from "@/common/components/field-error";
 import TextField from "@/common/components/text-field";
 import ToggleChips from "@/common/components/toggle-chips";
 import type { TPersonFormApi } from "@/modules/users/components/person-fields";
@@ -28,15 +29,14 @@ export default function FamilyLivelihoodFields({ form }: IFamilyLivelihoodFields
             <form.Field name="livelihoods">
               {(field) => (
                 <div className="space-y-2">
-                  <Label id={LIVELIHOODS_LABEL_ID} isOptional>
-                    Medios de vida de la familia
-                  </Label>
+                  <Label id={LIVELIHOODS_LABEL_ID}>Medios de vida de la familia</Label>
                   <ToggleChips
                     labelledBy={LIVELIHOODS_LABEL_ID}
                     options={LIVELIHOOD_OPTIONS}
                     value={field.state.value}
                     onChange={field.handleChange}
                   />
+                  <FieldError errors={field.state.meta.errors} />
                 </div>
               )}
             </form.Field>

@@ -8,6 +8,7 @@ import {
   FORMER_HEAD_RELATIONSHIP,
   NEW_FAMILY,
   headChangeBlockedMessage,
+  headMoveBlockedMessage,
   headRemoveBlockedMessage,
   personInOtherFamilyMessage,
 } from "@juveco/shared/families";
@@ -235,14 +236,38 @@ const findMemberRow = async (db: TDb, dwellingId: string, memberId: string) => {
   return row;
 };
 
-/** Edita a la persona, su parentesco, si es jefe y el contacto de su familia. */
+type TMemberRow = Awaited<ReturnType<typeof findMemberRow>>;
+
+/** A dónde va al editar: su misma familia (no se mueve), otra de la vivienda o `null` (una nueva). */
+const resolveMoveTarget = async (
+  db: TDb,
+  dwellingId: string,
+  current: TFamilyRow,
+  familyId: string | undefined,
+): Promise<TFamilyRow | null> => {
+  if (!familyId || familyId === current.id) {
+    return current;
+  }
+  return resolveTargetFamily(db, dwellingId, familyId);
+};
+
+/** Edita a la persona, su parentesco, si es jefe y el contacto de su familia; o la mueve de familia. */
 export const updateMember = async (
   db: TDb,
   dwelling: TDwellingRow,
   memberId: string,
   body: TUpdateMemberBody,
 ): Promise<void> => {
-  const { member, family, user } = await findMemberRow(db, dwelling.id, memberId);
+  const row = await findMemberRow(db, dwelling.id, memberId);
+  const target = await resolveMoveTarget(db, dwelling.id, row.family, body.familyId);
+  if (target?.id === row.family.id) {
+    await updateInPlace(db, row, body);
+    return;
+  }
+  await moveMember(db, dwelling, row, target, body);
+};
+
+const updateInPlace = async (db: TDb, { member, family, user }: TMemberRow, body: TUpdateMemberBody) => {
   const wasHead = member.relationship === EFamilyRelationship.HEAD;
   if (wasHead && !body.isHead) {
     throw badRequest(headChangeBlockedMessage(fullName(user)));
@@ -276,6 +301,59 @@ export const updateMember = async (
         .set({ relationship: body.relationship ?? member.relationship })
         .where(eq(familyMembers.id, member.id)),
     );
+  }
+
+  await runBatch(db, statements);
+};
+
+/**
+ * La pasa a otra familia de la vivienda o a una nueva (de la que es jefe). El jefe de una familia
+ * con más integrantes no se mueve: primero otro toma su lugar. Si era el único de su familia, esa
+ * familia se borra; la persona nunca. Todo en un `db.batch`: o se mueve entera o no se mueve.
+ */
+const moveMember = async (
+  db: TDb,
+  dwelling: TDwellingRow,
+  { member, family, user }: TMemberRow,
+  target: TFamilyRow | null,
+  body: TUpdateMemberBody,
+) => {
+  const siblings = await db.select({ id: familyMembers.id }).from(familyMembers).where(eq(familyMembers.familyId, family.id));
+  const isAlone = siblings.length <= 1;
+  if (member.relationship === EFamilyRelationship.HEAD && !isAlone) {
+    throw badRequest(headMoveBlockedMessage(fullName(user)));
+  }
+
+  const person = body.person ? await updatePersonRecord(db, user, body.person) : user;
+  /* En una familia nueva, es el jefe. */
+  const isHead = body.isHead || target === null;
+  const targetId = target?.id ?? newId();
+  const contact = contactColumns(body.contact, hasPhone(person));
+  const livelihood = livelihoodColumns(isHead ? body.livelihood : undefined);
+  const statements: TStatement[] = [];
+
+  if (!target) {
+    statements.push(db.insert(families).values({ id: targetId, dwellingId: dwelling.id, ...contact, ...livelihood }));
+  } else if (isHead) {
+    const formerHead = await findCurrentHead(db, target.id);
+    if (formerHead) {
+      statements.push(
+        db.update(familyMembers).set({ relationship: FORMER_HEAD_RELATIONSHIP }).where(eq(familyMembers.id, formerHead.id)),
+      );
+    }
+    statements.push(db.update(families).set({ ...contact, ...livelihood }).where(eq(families.id, target.id)));
+  }
+  statements.push(
+    db
+      .update(familyMembers)
+      .set({
+        familyId: targetId,
+        relationship: isHead ? EFamilyRelationship.HEAD : (body.relationship ?? DEFAULT_RELATIONSHIP),
+      })
+      .where(eq(familyMembers.id, member.id)),
+  );
+  if (isAlone) {
+    statements.push(db.delete(families).where(eq(families.id, family.id)));
   }
 
   await runBatch(db, statements);

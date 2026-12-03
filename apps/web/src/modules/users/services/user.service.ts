@@ -40,10 +40,20 @@ export const listUsersRequest = (signal?: AbortSignal) =>
 export const getUserRequest = (id: string, signal?: AbortSignal) =>
   apiRequest<IUserDetailResource>(`/users/${id}`, { signal });
 
-/** Para buscar a alguien repetido: por DNI, o por nombres + apellido paterno + nacimiento. */
+/**
+ * Para buscar a alguien repetido: por DNI, por celular, o por nombres + apellido paterno (el
+ * materno y la fecha de nacimiento, si se escribieron, afinan la búsqueda).
+ */
 export type TPersonMatchQuery =
   | { documentNumber: string; exceptId?: string }
-  | { firstName: string; paternalLastName: string; birthDate: string; exceptId?: string };
+  | { countryPrefix: string; phone: string; exceptId?: string }
+  | {
+      firstName: string;
+      paternalLastName: string;
+      maternalLastName?: string;
+      birthDate?: string;
+      exceptId?: string;
+    };
 
 export const findPersonMatchesRequest = (query: TPersonMatchQuery, signal?: AbortSignal) => {
   const entries = Object.entries(query).flatMap(([key, value]) => (value ? [[key, value]] : []));

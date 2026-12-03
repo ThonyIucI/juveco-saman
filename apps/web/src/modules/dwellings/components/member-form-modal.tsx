@@ -5,6 +5,7 @@ import {
   EFamilyRelationship,
   FAMILY_CONTACT_NAME_MAX_LENGTH,
   type IFamilyMemberResource,
+  type IFamilyResource,
   NEW_FAMILY,
   familyNameOf,
   formerHeadReviewMessage,
@@ -21,8 +22,9 @@ import FormSubmitButtons from "@/common/components/form-submit-buttons";
 import FormTabs from "@/common/components/form-tabs";
 import Modal from "@/common/components/modal";
 import PhoneInput from "@/common/components/phone-input";
+import Select, { type IOption } from "@/common/components/select";
 import TextField from "@/common/components/text-field";
-import { buildPersonDefaults } from "@/common/utils/person-form";
+import { EMPTY_PHONE, buildPersonDefaults } from "@/common/utils/person-form";
 import FamilyLivelihoodFields from "@/modules/dwellings/components/family-livelihood-fields";
 import MemberFamilyFields from "@/modules/dwellings/components/member-family-fields";
 import { useSaveMember } from "@/modules/dwellings/hooks/use-save-member";
@@ -44,6 +46,7 @@ import {
   PersonDocumentField,
   PersonGenderField,
   PersonNameFields,
+  PhoneMatchWarning,
   type TPersonFormApi,
 } from "@/modules/users/components/person-fields";
 import { useDocumentAutofill } from "@/modules/users/hooks/use-document-autofill";
@@ -53,6 +56,25 @@ import { usePersonFormMatches } from "@/modules/users/hooks/use-person-form-matc
 const FORM_ID = "member-form";
 const DOCUMENT_INPUT_ID = "documentNumber";
 const HEAD_LOCKED_HINT = "Para cambiarlo, actívalo en otra persona";
+const MOVE_BLOCKED_HINT = "Para mudarlo, marca antes a otro integrante como jefe(a).";
+
+const memberCountText = (count: number) => `${count} ${count === 1 ? "integrante" : "integrantes"}`;
+
+/*
+  Las familias a las que se puede mudar: la suya (marcada «actual»), las demás de la vivienda y una
+  nueva. «Nueva familia» no sale si ya es el único de la suya: sería la misma familia con otro id.
+*/
+const moveOptionsOf = (families: IFamilyResource[], current: IFamilyResource | null): IOption[] => {
+  const options = families.map((family) => ({
+    value: family.id,
+    label:
+      family.id === current?.id
+        ? `${familyNameOf(headOf(family))} (actual)`
+        : `${familyNameOf(headOf(family))} (${memberCountText(family.members.length)})`,
+  }));
+  const isAlone = (current?.members.length ?? 0) <= 1;
+  return isAlone ? options : [...options, { value: NEW_FAMILY, label: "Nueva familia en esta vivienda" }];
+};
 
 type TTab = "main" | "extra";
 const MAIN_FIELDS = [
@@ -107,9 +129,14 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
     ? (families.find((family) => family.members.some((item) => item.id === member.id)) ?? null)
     : null;
   const isMemberHead = member?.relationship === EFamilyRelationship.HEAD;
+  /* Al editar, `familyChoice` arranca en su familia: si cambia, se muda a otra (o a una nueva). */
+  const isMoving = isEdit && memberFamily !== null && familyChoice !== memberFamily.id;
   /* Una familia sin integrantes necesita jefe: el primero lo es sí o sí. */
-  const isNewFamily = !isEdit && (families.length === 0 || familyChoice === NEW_FAMILY);
-  const isHeadLocked = isEdit ? isMemberHead : isNewFamily;
+  const isNewFamily = familyChoice === NEW_FAMILY || (!isEdit && families.length === 0);
+  const isHeadLocked = isEdit ? (isMoving ? isNewFamily : isMemberHead) : isNewFamily;
+  const familyOptions = isEdit ? moveOptionsOf(families, memberFamily) : [];
+  /* El jefe de una familia con más integrantes no se muda: primero otro toma su lugar. */
+  const isMoveBlocked = isMemberHead && (memberFamily?.members.length ?? 0) > 1;
 
   const form = useForm({
     defaultValues: EMPTY_MEMBER_PERSON,
@@ -139,7 +166,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
   const isDirty = useStore(form.store, (state) => state.isDirty);
   const documentNumber = useStore(form.store, (state) => state.values.documentNumber);
   const exceptUserId = member?.userId ?? linked?.id;
-  const { documentMatch, nameMatches } = usePersonFormMatches(personForm, exceptUserId);
+  const { documentMatch, phoneMatch, nameMatches, isChecking } = usePersonFormMatches(personForm, exceptUserId);
   /* RENIEC solo para una persona nueva: si ya está registrada (o se edita), no se consulta. */
   const autofill = useDocumentAutofill(personForm, !isEdit && !linked && !documentMatch);
 
@@ -158,7 +185,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
       return;
     }
     setLinked(null);
-    setFamilyChoice(familyId ?? "");
+    setFamilyChoice(member ? (memberFamily?.id ?? "") : (familyId ?? ""));
     if (!member) {
       resetTo(emptyValues(families.length === 0 || familyId === NEW_FAMILY));
       return;
@@ -232,11 +259,26 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
 
   /* Al pasar la jefatura a otra persona, el jefe anterior queda como «Otro pariente»: se avisa. */
   const warnFormerHead = (value: TMemberPersonValues) => {
-    const targetFamily = isEdit ? memberFamily : familyChoice ? families.find((f) => f.id === familyChoice) : families[0];
-    const formerHead = value.isHead && !isMemberHead && !isNewFamily ? headOf(targetFamily ?? null) : undefined;
+    const targetFamily = familyChoice ? families.find((f) => f.id === familyChoice) : families[0];
+    const isTakingOver = value.isHead && !isNewFamily && (isMoving || !isMemberHead);
+    const formerHead = isTakingOver ? headOf(targetFamily ?? null) : undefined;
     if (formerHead) {
       toast.info(formerHeadReviewMessage(fullName(formerHead)));
     }
+  };
+
+  /*
+    Al mudarla de familia: en una nueva es el jefe; en otra, entra como integrante (se puede marcar
+    como jefe). El contacto y los medios de vida pasan a ser los de la familia elegida.
+  */
+  const chooseFamily = (choice: string) => {
+    setFamilyChoice(choice);
+    const chosen = families.find((family) => family.id === choice) ?? null;
+    form.setFieldValue("isHead", choice === NEW_FAMILY || (choice === memberFamily?.id && isMemberHead));
+    form.setFieldValue("contactName", chosen?.contact?.name ?? "");
+    form.setFieldValue("contactPhone", chosen?.contact?.phone ?? EMPTY_PHONE);
+    form.setFieldValue("livelihoods", chosen?.livelihoods ?? []);
+    form.setFieldValue("activityType", chosen?.activityType ?? "");
   };
 
   const save = async (value: TMemberPersonValues): Promise<boolean> => {
@@ -249,6 +291,12 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
       toast.error(`«${fullName(documentMatch)}» ya tiene ese DNI.`);
       return false;
     }
+    /* El celular no se repite: el aviso ya está bajo el campo. */
+    if (phoneMatch) {
+      setTab("main");
+      toast.error(`«${fullName(phoneMatch)}» ya tiene ese celular.`);
+      return false;
+    }
     const name = fullName({
       firstName: value.firstName.trim(),
       paternalLastName: value.paternalLastName.trim() || null,
@@ -256,7 +304,12 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
     });
     const payload = toMemberUpdatePayload(value);
     const saved = member
-      ? await SaveMember.update(dwelling.id, member.id, payload, name)
+      ? await SaveMember.update(
+          dwelling.id,
+          member.id,
+          { ...payload, familyId: isMoving ? familyChoice : undefined },
+          name,
+        )
       : await SaveMember.create(
           dwelling.id,
           { ...payload, userId: linked?.id, familyId: familyChoice || undefined, contact: contactOf(value) },
@@ -293,7 +346,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
 
   return (
     <Modal
-      isDirty={isDirty}
+      isDirty={isDirty || isMoving}
       open={open}
       title={isEdit ? "Editar integrante" : isNewFamily ? "Nueva familia" : "Nuevo integrante"}
       subtitle={subtitle}
@@ -305,6 +358,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
             <FormSubmitButtons
               formId={FORM_ID}
               isSubmitting={isSubmitting}
+              isChecking={isChecking || isLinking}
               label={isEdit ? "Guardar cambios" : "Guardar"}
               continueLabel="Guardar y seguir agregando"
               onSubmitAndContinue={isEdit ? undefined : submitAndContinue}
@@ -334,7 +388,8 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
           onSubmit={(event) => {
             event.preventDefault();
             event.stopPropagation();
-            if (!form.state.isSubmitting) {
+            /* Mientras busca duplicados o trae a la persona del DNI, un Enter no guarda. */
+            if (!form.state.isSubmitting && !isChecking && !isLinking) {
               continueRef.current = false;
               form.handleSubmit();
             }
@@ -374,11 +429,12 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
                     id={field.name}
                     icon={Phone}
                     value={field.state.value}
-                    isInvalid={field.state.meta.errors.length > 0}
+                    isInvalid={field.state.meta.errors.length > 0 || phoneMatch !== null}
                     onBlur={field.handleBlur}
                     onChange={field.handleChange}
                   />
                   <FieldError errors={field.state.meta.errors} />
+                  <PhoneMatchWarning phoneMatch={phoneMatch} />
                 </div>
               )}
             </form.Field>
@@ -387,8 +443,28 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
             <MemberFamilyFields
               form={personForm}
               isHeadLocked={isHeadLocked}
-              headHint={isEdit && isMemberHead ? HEAD_LOCKED_HINT : null}
+              headHint={isEdit && isMemberHead && !isMoving ? HEAD_LOCKED_HINT : null}
             />
+
+            {/* Al editar, a qué familia de la vivienda pertenece: se puede mudar a otra o a una nueva. */}
+            {familyOptions.length > 1 && (
+              <div className="space-y-2">
+                <Label htmlFor="memberFamily">Familia</Label>
+                <Select
+                  inputId="memberFamily"
+                  options={familyOptions}
+                  isSearchable={false}
+                  isDisabled={isMoveBlocked}
+                  value={familyOptions.find((option) => option.value === familyChoice) ?? null}
+                  onChange={(option) => {
+                    if (option) {
+                      chooseFamily(option.value);
+                    }
+                  }}
+                />
+                {isMoveBlocked && <p className="text-sm text-muted-foreground">{MOVE_BLOCKED_HINT}</p>}
+              </div>
+            )}
           </div>
 
           {/* Adicionales: prioridad, contacto alternativo y, si hace falta, otra familia de la casa. */}

@@ -1,6 +1,7 @@
 import { Button } from "@juveco/ui/components/button";
 import { Loader2 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { useMediaQuery } from "@/common/hooks/use-media-query";
@@ -18,6 +19,8 @@ interface IConfirmModalProps {
   loading?: boolean;
   /** Solo avisa: un único botón (`confirmLabel`, p. ej. «Entendido»), sin cancelar. */
   hideCancel?: boolean;
+  /** Algo para elegir bajo la descripción (p. ej. una lista de personas). */
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -39,6 +42,7 @@ export default function ConfirmModal({
   variant = "default",
   loading = false,
   hideCancel = false,
+  children,
   onConfirm,
   onCancel,
 }: IConfirmModalProps) {
@@ -111,6 +115,7 @@ export default function ConfirmModal({
             <div className="hidden rounded-xl bg-card p-5 text-foreground shadow-sheet sm:block">
               <h2 className="font-heading text-base font-semibold text-foreground">{title}</h2>
               {description && <p className="mt-2 text-sm text-muted-foreground">{description}</p>}
+              {children && <div className="mt-4">{children}</div>}
 
               <div className="mt-5 flex justify-end gap-2">
                 {!hideCancel && (
@@ -133,6 +138,7 @@ export default function ConfirmModal({
                   {description && (
                     <p className="mt-2 text-sm text-muted-foreground">{description}</p>
                   )}
+                  {children && <div className="mt-4 text-left">{children}</div>}
                 </div>
                 <div className="p-3 pt-0">
                   <Button

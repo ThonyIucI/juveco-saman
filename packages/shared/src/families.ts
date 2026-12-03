@@ -35,6 +35,7 @@ export const MEMBERS_BATCH_TOO_MANY_MESSAGE = `Se pueden agregar hasta ${MEMBERS
 export const MEMBERS_BATCH_DUPLICATE_MESSAGE = "Hay una persona repetida en la lista.";
 export const MEMBERS_BATCH_ONE_HEAD_MESSAGE = "Solo una persona puede ser jefe(a) de hogar.";
 export const FAMILY_LIVELIHOOD_INVALID_MESSAGE = "Hay un medio de vida que no existe.";
+export const FAMILY_LIVELIHOOD_REQUIRED_MESSAGE = "Elige al menos un medio de vida de la familia.";
 export const FAMILY_ACTIVITY_LENGTH_MESSAGE = "El tipo de actividad va hasta 160 letras.";
 
 /** Medios de vida de una familia (ficha de empadronamiento; Thony, 2026-12-01). Se marcan varios. */
@@ -68,6 +69,8 @@ export const headRemoveBlockedMessage = (name: string): string =>
   `Marca a otro integrante como jefe antes de quitar a ${name}.`;
 export const headChangeBlockedMessage = (name: string): string =>
   `Marca a otro integrante como jefe antes de cambiar a ${name}.`;
+export const headMoveBlockedMessage = (name: string): string =>
+  `Marca a otro integrante como jefe antes de mover a ${name} a otra familia.`;
 
 /** El aviso al cambiar de jefe: los demás parentescos pueden quedar desactualizados. */
 export const formerHeadReviewMessage = (name: string): string => `Revisa el parentesco de ${name}`;
@@ -199,5 +202,8 @@ export interface IFamilyMembersBatchInput {
   contact: IFamilyContact | null;
 }
 
-/** Al editar, la persona y la familia ya están definidas. */
-export type IFamilyMemberUpdateInput = Omit<IFamilyMemberSaveInput, "userId" | "familyId">;
+/**
+ * Al editar, la persona ya está definida. `familyId` la mueve a otra familia de la misma vivienda
+ * (o a una nueva con `NEW_FAMILY`); sin él, o con el de su familia, se queda donde está.
+ */
+export type IFamilyMemberUpdateInput = Omit<IFamilyMemberSaveInput, "userId">;

@@ -7,7 +7,8 @@ import { userProfiles } from "@juveco/db/schema/user-profiles";
 import { users } from "@juveco/db/schema/users";
 import { isIsoDate } from "@juveco/shared/dates";
 import { neighborhoodOf } from "@juveco/shared/neighborhoods";
-import { fullName, upperCaseName } from "@juveco/shared/people";
+import { PERSON_NAME_MAX_LENGTH, fullName, upperCaseName } from "@juveco/shared/people";
+import { PHONE_INVALID_MESSAGE, onlyDigits, phoneError } from "@juveco/shared/phones";
 import {
   DOCUMENT_NUMBER_INVALID_MESSAGE,
   type IPersonMatchResource,
@@ -15,7 +16,7 @@ import {
 } from "@juveco/shared/user-profiles";
 import { EUserRole, type TUserRole } from "@juveco/shared/roles";
 import type { IUserDetailResource, IUserResource } from "@juveco/shared/users";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, like, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -50,7 +51,7 @@ export const USER_ROUTES = {
 
 const USER_NOT_FOUND = "No encontramos ese usuario.";
 const NO_CHANGES_MESSAGE = "No hay cambios para guardar.";
-const MATCHES_QUERY_MESSAGE = "Indica el DNI, o los nombres, el apellido paterno y la fecha de nacimiento.";
+const MATCHES_QUERY_MESSAGE = "Indica el DNI, el celular, o los nombres y el apellido paterno.";
 const MAX_MATCHES = 5;
 
 /* `access` es opcional: con él, la persona se crea ya con su login (solo el superadmin). */
@@ -116,11 +117,12 @@ const findUser = async (db: TDb, id: string) => {
   return row;
 };
 
-const toMatchResource = (row: TUserRow): IPersonMatchResource => ({
+const toMatchResource = (row: TUserRow, documentNumber: string | null): IPersonMatchResource => ({
   id: row.id,
   firstName: row.firstName,
   paternalLastName: row.paternalLastName,
   maternalLastName: row.maternalLastName,
+  documentNumber,
 });
 
 const collapseSpaces = (value: string | undefined) => (value ?? "").trim().replace(/\s+/g, " ");
@@ -128,32 +130,69 @@ const collapseSpaces = (value: string | undefined) => (value ?? "").trim().repla
 /* Quién ya tiene ese DNI: a lo sumo uno. */
 const matchesByDocument = async (db: TDb, documentNumber: string, exceptId?: string) => {
   const row = await findUserByDocument(db, documentNumber);
-  return row && row.user.id !== exceptId ? [toMatchResource(row.user)] : [];
+  return row && row.user.id !== exceptId ? [toMatchResource(row.user, documentNumber)] : [];
 };
 
-/* Quiénes tienen los mismos nombres, apellido paterno y fecha de nacimiento (sin importar mayúsculas). */
-const matchesByNameAndBirthDate = async (
-  db: TDb,
-  person: { firstName: string; paternalLastName: string; birthDate: string },
-  exceptId?: string,
-) => {
+/* Quién ya tiene ese celular: a lo sumo uno (el número no se repite). */
+const matchesByPhone = async (db: TDb, phone: { countryPrefix: string; number: string }, exceptId?: string) => {
+  const row = await db
+    .select({ user: users, documentNumber: userProfiles.documentNumber })
+    .from(users)
+    .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
+    .where(and(eq(users.countryPrefix, phone.countryPrefix), eq(users.phone, phone.number)))
+    .get();
+  return row && row.user.id !== exceptId ? [toMatchResource(row.user, row.documentNumber)] : [];
+};
+
+interface INameMatchQuery {
+  firstName: string;
+  paternalLastName: string;
+  maternalLastName: string;
+  /** «AAAA-MM-DD» o vacío. */
+  birthDate: string;
+}
+
+/* `%` y `_` son comodines de LIKE: en un nombre no van. */
+const withoutWildcards = (value: string) => value.replace(/[%_]/g, "");
+
+/*
+  Los nombres coinciden si son iguales o si uno es el primero del otro: «ROSA» y «ROSA MARIA».
+  Se guardan en mayúscula: se compara igual. `lower()` de SQLite no toca tildes ni «ñ».
+*/
+const firstNameMatches = (firstName: string) => {
+  const name = withoutWildcards(upperCaseName(firstName));
+  return or(
+    eq(users.firstName, name),
+    like(users.firstName, `${name} %`),
+    sql`${name} LIKE ${users.firstName} || ' %'`,
+  );
+};
+
+/*
+  Quiénes podrían ser la misma persona por el nombre: mismos nombres y apellido paterno. El materno
+  y la fecha de nacimiento, si se escribieron, descartan a quien tiene otro (si no los tiene, cuenta).
+*/
+const matchesByName = async (db: TDb, person: INameMatchQuery, exceptId?: string) => {
+  const maternal = person.maternalLastName ? upperCaseName(person.maternalLastName) : null;
   const rows = await db
-    .select({ user: users })
-    .from(userProfiles)
-    .innerJoin(users, eq(users.id, userProfiles.userId))
+    .select({ user: users, documentNumber: userProfiles.documentNumber })
+    .from(users)
+    .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
     .where(
       and(
-        eq(userProfiles.birthDate, person.birthDate),
-        /* Se guardan en mayúscula: se compara igual. `lower()` de SQLite no toca tildes ni «ñ». */
-        eq(users.firstName, upperCaseName(person.firstName)),
+        firstNameMatches(person.firstName),
         eq(users.paternalLastName, upperCaseName(person.paternalLastName)),
+        maternal ? or(isNull(users.maternalLastName), eq(users.maternalLastName, maternal)) : undefined,
+        person.birthDate
+          ? or(isNull(userProfiles.birthDate), eq(userProfiles.birthDate, person.birthDate))
+          : undefined,
       ),
     )
     .limit(MAX_MATCHES + 1);
   return rows
     .filter((row) => row.user.id !== exceptId)
     .slice(0, MAX_MATCHES)
-    .map((row) => toMatchResource(row.user));
+    .map((row) => toMatchResource(row.user, row.documentNumber));
 };
 
 /**
@@ -174,8 +213,9 @@ export const userRoutes = new Hono<TAppEnv>()
   })
 
   /*
-    Duplicados en el servidor: por `documentNumber`, o por `firstName` + `paternalLastName` +
-    `birthDate`. `exceptId` excluye a la persona que se está editando.
+    Duplicados en el servidor, una búsqueda a la vez: por `documentNumber`; por `countryPrefix` +
+    `phone`; o por `firstName` + `paternalLastName` (con `maternalLastName` y `birthDate` si se
+    escribieron). `exceptId` excluye a la persona que se está editando.
   */
   .get(USER_ROUTES.MATCHES, requireAuth, async (context) => {
     const db = createDb();
@@ -190,13 +230,28 @@ export const userRoutes = new Hono<TAppEnv>()
       return ok(context, await matchesByDocument(db, documentNumber, exceptId));
     }
 
+    const phone = { countryPrefix: onlyDigits(query.countryPrefix ?? ""), number: onlyDigits(query.phone ?? "") };
+    if (phone.number) {
+      if (phoneError(phone.countryPrefix, phone.number)) {
+        throw badRequest(PHONE_INVALID_MESSAGE);
+      }
+      return ok(context, await matchesByPhone(db, phone, exceptId));
+    }
+
     const firstName = collapseSpaces(query.firstName);
     const paternalLastName = collapseSpaces(query.paternalLastName);
+    const maternalLastName = collapseSpaces(query.maternalLastName);
     const birthDate = collapseSpaces(query.birthDate);
-    if (!firstName || !paternalLastName || !isIsoDate(birthDate)) {
+    const isNameTooLong = [firstName, paternalLastName, maternalLastName].some(
+      (value) => value.length > PERSON_NAME_MAX_LENGTH,
+    );
+    if (!firstName || !paternalLastName || isNameTooLong || (birthDate !== "" && !isIsoDate(birthDate))) {
       throw badRequest(MATCHES_QUERY_MESSAGE);
     }
-    return ok(context, await matchesByNameAndBirthDate(db, { firstName, paternalLastName, birthDate }, exceptId));
+    return ok(
+      context,
+      await matchesByName(db, { firstName, paternalLastName, maternalLastName, birthDate }, exceptId),
+    );
   })
 
   /* Autocompletar con el DNI (RENIEC vía id-pos). `null` si no se encontró o no está configurado. */

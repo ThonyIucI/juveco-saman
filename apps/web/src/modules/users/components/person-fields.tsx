@@ -19,6 +19,7 @@ import {
 } from "@juveco/shared/user-profiles";
 import type { ReactFormExtendedApi } from "@tanstack/react-form";
 import { CircleCheck, IdCard, Loader2, Mars, TriangleAlert, Venus } from "lucide-react";
+import { Fragment } from "react";
 
 import FieldError from "@/common/components/field-error";
 import InfoTip from "@/common/components/info-tip";
@@ -253,16 +254,74 @@ export function PersonBirthDateField({ form }: IPersonFieldsProps) {
   );
 }
 
-/** Quienes tienen el mismo nombre y fecha de nacimiento: solo avisa, se deja guardar igual. */
-export function NameMatchesWarning({ nameMatches }: { nameMatches: IPersonMatchResource[] }) {
+/* El nombre de alguien ya registrado, con su DNI si tiene; con `onView`, se abre su registro. */
+function MatchName({ match, onView }: { match: IPersonMatchResource; onView?: (id: string) => void }) {
+  const text = match.documentNumber ? `${fullName(match)} (DNI ${match.documentNumber})` : fullName(match);
+  if (!onView) {
+    return <>{text}</>;
+  }
+  return (
+    <button type="button" onClick={() => onView(match.id)} className="cursor-pointer underline underline-offset-2">
+      {text}
+    </button>
+  );
+}
+
+interface INameMatchesWarningProps {
+  nameMatches: IPersonMatchResource[];
+  /** Tocar un nombre lleva a su registro. */
+  onViewMatch?: (id: string) => void;
+}
+
+/**
+ * Quienes tienen los mismos nombres y apellido paterno (y no otro materno, otra fecha ni otro DNI):
+ * solo avisa, porque puede ser otra persona con el mismo nombre. Se deja guardar igual.
+ */
+export function NameMatchesWarning({ nameMatches, onViewMatch }: INameMatchesWarningProps) {
   if (nameMatches.length === 0) {
     return null;
   }
   return (
-    <p role="status" className="flex items-start gap-1.5 text-sm font-medium text-yellow">
+    <div role="status" className="flex items-start gap-1.5 text-sm font-medium text-yellow">
       <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-      Ya hay alguien con ese nombre y fecha de nacimiento: {nameMatches.map((match) => fullName(match)).join(", ")}.
-      Puedes guardar igual.
+      <p>
+        {nameMatches.length === 1 ? "Ya hay alguien con ese nombre: " : "Ya hay personas con ese nombre: "}
+        {nameMatches.map((match, index) => (
+          <Fragment key={match.id}>
+            {index > 0 && ", "}
+            <MatchName match={match} onView={onViewMatch} />
+          </Fragment>
+        ))}
+        . Si es otra persona, puedes guardar igual.
+      </p>
+    </div>
+  );
+}
+
+interface IPhoneMatchWarningProps {
+  /** Quien ya tiene ese celular (bloquea el guardado: el número no se repite). */
+  phoneMatch: IPersonMatchResource | null;
+  /** «Ver persona»: lleva a su registro. */
+  onViewMatch?: (id: string) => void;
+}
+
+/** Bajo el celular: quién ya lo tiene, como el aviso del DNI. */
+export function PhoneMatchWarning({ phoneMatch, onViewMatch }: IPhoneMatchWarningProps) {
+  if (!phoneMatch) {
+    return null;
+  }
+  return (
+    <p role="alert" className="text-sm font-semibold text-destructive">
+      «{fullName(phoneMatch)}» ya tiene este celular.{" "}
+      {onViewMatch && (
+        <button
+          type="button"
+          onClick={() => onViewMatch(phoneMatch.id)}
+          className="cursor-pointer underline underline-offset-2"
+        >
+          Ver persona
+        </button>
+      )}
     </p>
   );
 }

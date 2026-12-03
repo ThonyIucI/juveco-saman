@@ -7,6 +7,7 @@ import {
   FAMILY_CONTACT_NAME_MAX_LENGTH,
   FAMILY_CONTACT_NAME_REQUIRED_MESSAGE,
   FAMILY_CONTACT_PHONE_REQUIRED_MESSAGE,
+  FAMILY_LIVELIHOOD_REQUIRED_MESSAGE,
   FAMILY_RELATIONSHIP_INVALID_MESSAGE,
   type IFamilyContact,
   type IFamilyLivelihood,
@@ -53,6 +54,10 @@ export const memberPersonSchema = personFormSchema
     }
     if (isContactAsked(value)) {
       addContactIssues(value, context);
+    }
+    /* El jefe(a) responde por la familia: sus medios de vida son obligatorios (2026-12-02). */
+    if (value.isHead && value.livelihoods.length === 0) {
+      context.addIssue({ code: "custom", path: ["livelihoods"], message: FAMILY_LIVELIHOOD_REQUIRED_MESSAGE });
     }
   });
 

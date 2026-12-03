@@ -29,7 +29,9 @@ import {
   buildPersonDefaults,
   hasDetailsData,
   initialWhatsAppMode,
+  mergePersonValues,
   personFormSchema,
+  type TPersonFormValues,
   readLastNeighborhood,
   rememberNeighborhood,
   toDetailsPayload,
@@ -43,6 +45,11 @@ import { usePersonFormMatches } from "@/modules/users/hooks/use-person-form-matc
 import { useUpdateUser } from "@/modules/users/hooks/use-update-user";
 import type { IEditAccessPayload, IGrantAccessPayload } from "@/modules/users/services/user.service";
 
+import DuplicatePersonConfirm, {
+  type TDuplicateCheck,
+  type TDuplicateField,
+  duplicateCheckOf,
+} from "./duplicate-person-confirm";
 import {
   NameMatchesWarning,
   PersonBirthDateField,
@@ -51,6 +58,7 @@ import {
   PersonDocumentField,
   PersonGenderField,
   PersonNameFields,
+  PhoneMatchWarning,
   type TPersonFormApi,
 } from "./person-fields";
 
@@ -91,6 +99,7 @@ const buildFormSchema = (hasLogin: boolean) =>
     });
 
 type TAccessValues = typeof ACCESS_DEFAULTS;
+type TUserFormValues = TPersonFormValues & TAccessValues;
 
 /* Al editar, el switch arranca como está: encendido si ya entra, con su correo y su rol. */
 const buildAccessDefaults = (user?: IUserResource): TAccessValues =>
@@ -169,6 +178,10 @@ export default function UserFormModal({
     canGrantAccess && (!user || (user.role !== EUserRole.SUPERADMIN && user.id !== sessionUser.personId));
   /* «Crear y seguir creando»: guarda y deja el formulario abierto para el siguiente. */
   const keepOpenRef = useRef(false);
+  /* Al crear a alguien parecido a una persona ya registrada: qué se pregunta y lo escrito, en espera. */
+  const [duplicateCheck, setDuplicateCheck] = useState<TDuplicateCheck | null>(null);
+  const [isResolvingDuplicate, setIsResolvingDuplicate] = useState(false);
+  const pendingValuesRef = useRef<TUserFormValues | null>(null);
 
   /* El pueblo elegido en el menú (2026-11-30): una persona nueva arranca ahí. */
   const populatedCenterId = useActivePopulatedCenter();
@@ -211,43 +224,93 @@ export default function UserFormModal({
     setAreDetailsLoaded(true);
   };
 
+  /* Después de guardar (crear, editar o actualizar a quien ya existía): cerrar o dejar listo el siguiente. */
+  const finish = (saved: IUserResource) => {
+    if (!user) {
+      rememberNeighborhood(sessionUser.personId, saved.neighborhood?.id);
+    }
+    onSaved(saved);
+    if (keepOpenRef.current) {
+      /* El siguiente arranca vacío, con el barrio recién usado (no con lo del buscador). */
+      resetForm({ neighborhoodId: defaultNeighborhoodId() });
+      return;
+    }
+    onClose();
+  };
+
+  const createNew = async (value: TUserFormValues) => {
+    const access: IGrantAccessPayload | undefined =
+      canShowAccess && value.hasAccess && isAssignableRole(value.role)
+        ? { role: value.role, email: value.email.trim().toLowerCase(), password: value.password }
+        : undefined;
+    const details = hasDetailsData(value) ? toDetailsPayload(value) : undefined;
+    const saved = await CreateUser.handler({ ...toPersonPayload(value), details, access });
+    if (saved) {
+      finish(saved);
+    }
+  };
+
+  /*
+    «Es la misma persona»: en vez de crear otra, se actualiza la que ya existe con lo escrito (lo
+    vacío conserva lo suyo). El acceso solo se toca si se pidió y se puede cambiar el de esa persona.
+  */
+  const updateExisting = async (existingId: string, value: TUserFormValues) => {
+    const existing = await GetUser.handler(existingId);
+    if (!existing) {
+      return;
+    }
+    const isPlaceChosen = form.getFieldMeta("neighborhoodId")?.isDirty ?? false;
+    const merged = mergePersonValues(value, buildPersonDefaults(existing), isPlaceChosen);
+    const canTouchAccess =
+      canShowAccess &&
+      value.hasAccess &&
+      existing.role !== EUserRole.SUPERADMIN &&
+      existing.id !== sessionUser.personId;
+    const access = canTouchAccess ? toEditAccess(value, existing) : undefined;
+    const saved = await UpdateUser.handler(existing.id, {
+      ...toPersonPayload(merged),
+      details: toDetailsPayload(merged),
+      ...(access !== undefined && { access }),
+    });
+    if (saved) {
+      finish(saved);
+    }
+  };
+
   const form = useForm({
-    defaultValues: { ...buildPersonDefaults(user), ...buildAccessDefaults(user) },
+    defaultValues: { ...buildPersonDefaults(user), ...buildAccessDefaults(user) } as TUserFormValues,
     validators: { onSubmit: buildFormSchema(hasLogin) },
     onSubmit: async ({ value }) => {
-      /* Un DNI repetido no se guarda: el aviso ya está en el campo y acá se repite. */
+      if (!user) {
+        /* Al crear, si se parece a alguien ya registrado, primero se pregunta si es la misma persona. */
+        const check = duplicateCheckOf({ documentMatch, phoneMatch, nameMatches });
+        if (check) {
+          pendingValuesRef.current = value;
+          setDuplicateCheck(check);
+          return;
+        }
+        await createNew(value);
+        return;
+      }
+
+      /* Al editar, un DNI o un celular de otra persona no se guarda: el aviso ya está en el campo. */
       if (documentMatch) {
         toast.error(`«${fullName(documentMatch)}» ya tiene ese DNI.`);
         return;
       }
-      const payload = toPersonPayload(value);
-      const shouldSendDetails = isEdit ? areDetailsLoaded : hasDetailsData(value);
-      const details = shouldSendDetails ? toDetailsPayload(value) : undefined;
-      const access: IGrantAccessPayload | undefined =
-        canShowAccess && value.hasAccess && isAssignableRole(value.role)
-          ? { role: value.role, email: value.email.trim().toLowerCase(), password: value.password }
-          : undefined;
-      const saved = user
-        ? await UpdateUser.handler(user.id, {
-            ...payload,
-            details,
-            ...(canShowAccess && { access: toEditAccess(value, user) }),
-          })
-        : await CreateUser.handler({ ...payload, details, access });
-
-      if (!saved) {
+      if (phoneMatch) {
+        setWhatsappMode("phone");
+        toast.error(`«${fullName(phoneMatch)}» ya tiene ese celular.`);
         return;
       }
-      if (!user) {
-        rememberNeighborhood(sessionUser.personId, saved.neighborhood?.id);
+      const saved = await UpdateUser.handler(user.id, {
+        ...toPersonPayload(value),
+        details: areDetailsLoaded ? toDetailsPayload(value) : undefined,
+        ...(canShowAccess && { access: toEditAccess(value, user) }),
+      });
+      if (saved) {
+        finish(saved);
       }
-      onSaved(saved);
-      if (keepOpenRef.current) {
-        /* El siguiente arranca vacío, con el barrio recién usado (no con lo del buscador). */
-        resetForm({ neighborhoodId: defaultNeighborhoodId() });
-        return;
-      }
-      onClose();
     },
     /* Si el error está en el WhatsApp que no se ve, se cambia a ese para mostrarlo. */
     onSubmitInvalid: ({ formApi }) => {
@@ -267,7 +330,7 @@ export default function UserFormModal({
   */
   const personForm = form as unknown as TPersonFormApi;
   const isDirty = useStore(form.store, (state) => state.isDirty);
-  const { documentMatch, nameMatches } = usePersonFormMatches(personForm, user?.id);
+  const { documentMatch, phoneMatch, nameMatches, isChecking } = usePersonFormMatches(personForm, user?.id);
   /* Al crear: con el DNI completo se autocompleta con RENIEC (si no es de alguien ya registrado). */
   const autofill = useDocumentAutofill(personForm, !isEdit && !documentMatch);
 
@@ -292,6 +355,29 @@ export default function UserFormModal({
     navigate({ to: "/usuarios", search: { usuario: id } });
   };
 
+  /* Lo que se responde en la confirmación de persona parecida. */
+  const resolveDuplicate = async (run: (value: TUserFormValues) => Promise<void>) => {
+    const value = pendingValuesRef.current;
+    if (!value || isResolvingDuplicate) {
+      return;
+    }
+    setIsResolvingDuplicate(true);
+    await run(value);
+    setIsResolvingDuplicate(false);
+    setDuplicateCheck(null);
+    pendingValuesRef.current = null;
+  };
+
+  /* «No es la misma»: se vuelve al formulario, al dato que hay que cambiar. */
+  const fixDuplicate = (field: TDuplicateField) => {
+    setDuplicateCheck(null);
+    pendingValuesRef.current = null;
+    if (field === "phone") {
+      setWhatsappMode("phone");
+    }
+    requestAnimationFrame(() => document.getElementById(field)?.focus());
+  };
+
   return (
     <Modal
       isDirty={isDirty}
@@ -305,6 +391,7 @@ export default function UserFormModal({
             <FormSubmitButtons
               formId={FORM_ID}
               isSubmitting={isSubmitting}
+              isChecking={isChecking}
               label={isEdit ? "Guardar cambios" : "Crear"}
               onSubmitAndContinue={
                 isEdit
@@ -326,8 +413,8 @@ export default function UserFormModal({
           event.stopPropagation();
           /* Enter o el botón principal: guarda y cierra. «Crear y seguir creando» no pasa por acá. */
           keepOpenRef.current = false;
-          /* El botón nunca se apaga: un segundo clic mientras guarda no hace nada. */
-          if (!form.state.isSubmitting) {
+          /* Un segundo clic mientras guarda, o un Enter mientras busca duplicados, no hace nada. */
+          if (!form.state.isSubmitting && !isChecking) {
             form.handleSubmit();
           }
         }}
@@ -344,7 +431,7 @@ export default function UserFormModal({
           </div>
           <PersonBirthDateField form={personForm} />
         </div>
-        <NameMatchesWarning nameMatches={nameMatches} />
+        <NameMatchesWarning nameMatches={nameMatches} onViewMatch={viewMatch} />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <PersonGenderField form={personForm} />
@@ -399,11 +486,12 @@ export default function UserFormModal({
                         <PhoneInput
                           id={field.name}
                           value={field.state.value}
-                          isInvalid={field.state.meta.errors.length > 0}
+                          isInvalid={field.state.meta.errors.length > 0 || phoneMatch !== null}
                           onBlur={field.handleBlur}
                           onChange={field.handleChange}
                         />
                         <FieldError errors={field.state.meta.errors} />
+                        <PhoneMatchWarning phoneMatch={phoneMatch} onViewMatch={viewMatch} />
                       </>
                     )}
                   </form.Field>
@@ -546,6 +634,14 @@ export default function UserFormModal({
           )}
         </form.Field>
       </form>
+
+      <DuplicatePersonConfirm
+        check={duplicateCheck}
+        loading={isResolvingDuplicate}
+        onUseExisting={(id) => resolveDuplicate((value) => updateExisting(id, value))}
+        onCreateNew={() => resolveDuplicate(createNew)}
+        onFix={fixDuplicate}
+      />
     </Modal>
   );
 }

@@ -10,6 +10,11 @@ interface IFormSubmitButtonsProps {
   onSubmitAndContinue?: () => void;
   /** Texto del botón de «seguir»; por defecto «Crear y seguir creando». */
   continueLabel?: string;
+  /**
+   * Algo pendiente antes de poder guardar (p. ej. buscar si la persona ya existe): los dos botones
+   * se desactivan con su indicador, para no mandar nada que choque con lo que está por llegar.
+   */
+  isChecking?: boolean;
 }
 
 /**
@@ -22,6 +27,7 @@ export default function FormSubmitButtons({
   label,
   onSubmitAndContinue,
   continueLabel = "Crear y seguir creando",
+  isChecking = false,
 }: IFormSubmitButtonsProps) {
   return (
     <>
@@ -29,9 +35,10 @@ export default function FormSubmitButtons({
         <Button
           type="button"
           variant="outline"
+          disabled={isChecking}
           onClick={() => {
-            /* El botón nunca se apaga: un segundo clic mientras guarda no hace nada. */
-            if (!isSubmitting) {
+            /* Un segundo clic mientras guarda no hace nada. */
+            if (!isSubmitting && !isChecking) {
               onSubmitAndContinue();
             }
           }}
@@ -40,8 +47,8 @@ export default function FormSubmitButtons({
         </Button>
       )}
       {/* Ancho mínimo: un «Crear» corto no queda como un botón angosto (Thony, 2026-11-09). */}
-      <Button type="submit" form={formId} className="min-w-32">
-        {isSubmitting && <Loader2 className="animate-spin motion-reduce:animate-none" />}
+      <Button type="submit" form={formId} disabled={isChecking} aria-busy={isChecking} className="min-w-32">
+        {(isSubmitting || isChecking) && <Loader2 className="animate-spin motion-reduce:animate-none" />}
         {label}
       </Button>
     </>

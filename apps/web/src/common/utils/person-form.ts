@@ -244,6 +244,39 @@ export const toDetailsPayload = (value: TPersonFormValues): IUserProfileInput =>
   };
 };
 
+const pickText = (written: string, existing: string): string => (written.trim() !== "" ? written : existing);
+
+/**
+ * Al reconocer que quien se registra ya existe: lo escrito manda y lo que se dejó vacío conserva
+ * lo que ya tenía. El barrio del formulario nuevo suele venir solo (el último usado): reemplaza al
+ * suyo únicamente si se eligió a mano (`isPlaceChosen`) o si no tenía.
+ */
+export const mergePersonValues = (
+  written: TPersonFormValues,
+  existing: TPersonFormValues,
+  isPlaceChosen: boolean,
+): TPersonFormValues => ({
+  firstName: pickText(written.firstName, existing.firstName),
+  paternalLastName: pickText(written.paternalLastName, existing.paternalLastName),
+  maternalLastName: pickText(written.maternalLastName, existing.maternalLastName),
+  neighborhoodId:
+    isPlaceChosen || existing.neighborhoodId === ""
+      ? pickText(written.neighborhoodId, existing.neighborhoodId)
+      : existing.neighborhoodId,
+  phone: written.phone.number.trim() !== "" ? written.phone : existing.phone,
+  whatsappUsername: pickText(written.whatsappUsername, existing.whatsappUsername),
+  note: pickText(written.note, existing.note),
+  documentNumber: pickText(written.documentNumber, existing.documentNumber),
+  birthDate: pickText(written.birthDate, existing.birthDate),
+  gender: pickText(written.gender, existing.gender),
+  conditions: written.conditions.length > 0 ? written.conditions : existing.conditions,
+  conditionNote: pickText(written.conditionNote, existing.conditionNote),
+  personalDamage: pickText(written.personalDamage, existing.personalDamage),
+  gestationMonths: pickText(written.gestationMonths, existing.gestationMonths),
+  disabilityType: pickText(written.disabilityType, existing.disabilityType),
+  chronicIllness: pickText(written.chronicIllness, existing.chronicIllness),
+});
+
 /** Si se escribió algún dato del censo (al crear, solo entonces se manda `details`). */
 export const hasDetailsData = (value: TPersonFormValues): boolean =>
   value.documentNumber.trim() !== "" ||

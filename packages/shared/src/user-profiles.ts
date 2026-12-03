@@ -153,6 +153,8 @@ export const EMPTY_USER_PROFILE: IUserProfile = {
 /** Alguien que ya existe y se parece a lo que se está registrando. */
 export interface IPersonMatchResource extends IPersonName {
   id: string;
+  /** Su DNI, si tiene: con un DNI distinto al escrito, no es la misma persona. */
+  documentNumber: string | null;
 }
 
 /** Lo que devuelve la consulta de DNI (RENIEC) para autocompletar a una persona nueva. */

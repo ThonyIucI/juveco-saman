@@ -34,6 +34,7 @@ import {
   FAMILY_CONTACT_NAME_REQUIRED_MESSAGE,
   FAMILY_CONTACT_PHONE_REQUIRED_MESSAGE,
   FAMILY_LIVELIHOOD_INVALID_MESSAGE,
+  FAMILY_LIVELIHOOD_REQUIRED_MESSAGE,
   FAMILY_MEMBER_REQUIRED_MESSAGE,
   FAMILY_RELATIONSHIP_INVALID_MESSAGE,
   MEMBERS_BATCH_DUPLICATE_MESSAGE,
@@ -163,6 +164,8 @@ export const submittedDwellingSchema = z
 export const livelihoodSchema = z.object({
   livelihoods: z
     .array(z.enum(ELivelihood, FAMILY_LIVELIHOOD_INVALID_MESSAGE))
+    /* Obligatorio (Thony, 2026-12-02): hay que saber de qué vive la familia. */
+    .min(1, FAMILY_LIVELIHOOD_REQUIRED_MESSAGE)
     .transform((values) => [...new Set(values)]),
   activityType: optionalText(FAMILY_ACTIVITY_MAX_LENGTH, FAMILY_ACTIVITY_LENGTH_MESSAGE),
 });
@@ -235,7 +238,11 @@ export const createMemberSchema = z
     message: FAMILY_MEMBER_REQUIRED_MESSAGE,
   });
 
-export const updateMemberSchema = z.object(memberFields);
+export const updateMemberSchema = z.object({
+  /* Para moverlo: otra familia de la vivienda o «NEW». Sin él, se queda en la suya. */
+  familyId: z.string().min(1).optional(),
+  ...memberFields,
+});
 
 export type TCreateMemberBody = z.infer<typeof createMemberSchema>;
 export type TCreateMembersBatchBody = z.infer<typeof createMembersBatchSchema>;
