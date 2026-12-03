@@ -167,8 +167,15 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
   const documentNumber = useStore(form.store, (state) => state.values.documentNumber);
   const exceptUserId = member?.userId ?? linked?.id;
   const { documentMatch, phoneMatch, nameMatches, isChecking } = usePersonFormMatches(personForm, exceptUserId);
-  /* RENIEC solo para una persona nueva: si ya está registrada (o se edita), no se consulta. */
-  const autofill = useDocumentAutofill(personForm, !isEdit && !linked && !documentMatch);
+  /*
+    RENIEC con un DNI nuevo (al crear, o cambiado al editar); no si ya es de alguien registrado.
+    `originalDocument`: el DNI con que se abrió; `null` mientras cargan sus datos.
+  */
+  const [originalDocument, setOriginalDocument] = useState<string | null>(null);
+  const autofill = useDocumentAutofill(personForm, {
+    isEnabled: open && !linked && !documentMatch,
+    originalDocumentNumber: originalDocument,
+  });
 
   /* `keepDefaultValues`: si no, el siguiente render de `useForm` vuelve a los valores vacíos. */
   const resetTo = (values: TMemberPersonValues) => {
@@ -186,6 +193,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
     }
     setLinked(null);
     setFamilyChoice(member ? (memberFamily?.id ?? "") : (familyId ?? ""));
+    setOriginalDocument(member ? null : "");
     if (!member) {
       resetTo(emptyValues(families.length === 0 || familyId === NEW_FAMILY));
       return;
@@ -202,6 +210,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
         return;
       }
       resetTo(buildEditMemberDefaults(member, memberFamily, detailed));
+      setOriginalDocument(detailed.details.documentNumber ?? "");
     });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -3,10 +3,12 @@ import {
   ECensusSubmissionStatus,
   submissionReferenceOf,
 } from "@juveco/shared/census-submissions";
+import { Button } from "@juveco/ui/components/button";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Inbox, Search } from "lucide-react";
 import { type ChangeEvent, useEffect } from "react";
 
+import CountTabs, { type ICountTabOption } from "@/common/components/count-tabs";
 import EmptyState from "@/common/components/empty-state";
 import ListPagination, { ResultsCounter } from "@/common/components/list-pagination";
 import Loadable from "@/common/components/loadable";
@@ -54,9 +56,37 @@ const matchesTerm = (submission: ICensusSubmissionResource, term: string): boole
 const pendingLabel = (count: number) =>
   count === 0 ? "Nada por revisar" : count === 1 ? "1 por revisar" : `${count} por revisar`;
 
+/* Como los tabs de pago de los bingos: «Pendientes» siempre; las otras, solo si hay alguna. */
+const STATUS_TABS = [
+  ECensusSubmissionStatus.PENDING,
+  ECensusSubmissionStatus.APPROVED,
+  ECensusSubmissionStatus.REJECTED,
+] as const;
+
+const statusTabLabels: Record<ECensusSubmissionStatus, string> = {
+  [ECensusSubmissionStatus.PENDING]: "Pendientes",
+  [ECensusSubmissionStatus.APPROVED]: "Aprobadas",
+  [ECensusSubmissionStatus.REJECTED]: "Rechazadas",
+};
+
+/* «Nada por revisar» en pendientes sin búsqueda: es lo normal, no un lugar vacío. */
+const emptyTitle = (term: string, tab: ECensusSubmissionStatus, hasPlaceSubmissions: boolean): string => {
+  if (term) {
+    return `Sin resultados para "${term}"`;
+  }
+  if (!hasPlaceSubmissions) {
+    return "Ninguna solicitud de este lugar";
+  }
+  return tab === ECensusSubmissionStatus.PENDING ? "Nada por revisar" : `Ninguna ${statusTabLabels[tab].toLowerCase()}`;
+};
+
+const isStatusTab =(value: string | undefined): value is ECensusSubmissionStatus =>
+  STATUS_TABS.some((status) => status === value);
+
 /**
- * Solicitudes del formulario público (/censo): las pendientes arriba. Tocar una abre la revisión,
- * donde se aprueba (entra al censo como vivienda) o se rechaza con motivo.
+ * Solicitudes del formulario público (/censo), de la más antigua a la más reciente (se atienden
+ * por orden de llegada) y separadas por estado. Tocar una abre la revisión, donde se aprueba
+ * (entra al censo como vivienda) o se rechaza con motivo.
  */
 function SubmissionsPage() {
   const navigate = useNavigate();
@@ -74,9 +104,12 @@ function SubmissionsPage() {
     filtrado (2026-11-30). Un barrio de otro pueblo no cuenta.
   */
   const populatedCenterId = useActivePopulatedCenter();
-  const [filters, setFilters] = useSessionState(FILTERS_STORAGE_KEY, { neighborhoodId: "", term: "" });
+  const [filters, setFilters] = useSessionState<{ neighborhoodId: string; term?: string; status?: string }>(
+    FILTERS_STORAGE_KEY,
+    { neighborhoodId: "", term: "", status: ECensusSubmissionStatus.PENDING },
+  );
   const { neighborhoodId } = filters;
-  /* Lo guardado antes del buscador no trae `term`. */
+  /* Lo guardado antes del buscador (o de los tabs) no trae `term` ni `status`. */
   const term = filters.term ?? "";
   const barrioFilter = isInPopulatedCenter(neighborhoodId || null, populatedCenterId) ? neighborhoodId : "";
   const allSubmissions = ListSubmissions.submissions ?? [];
@@ -85,9 +118,25 @@ function SubmissionsPage() {
       isInPopulatedCenter(submission.neighborhood.id, populatedCenterId) &&
       (!barrioFilter || submission.neighborhood.id === barrioFilter),
   );
-  const submissions = placeSubmissions.filter((submission) => matchesTerm(submission, term));
+  /* Lugar y búsqueda primero: los contadores de los tabs cuentan sobre lo que queda. */
+  const matching = placeSubmissions.filter((submission) => matchesTerm(submission, term));
+  const countOf = (status: ECensusSubmissionStatus, list: ICensusSubmissionResource[]) =>
+    list.filter((submission) => submission.status === status).length;
+  const tabs = STATUS_TABS.filter(
+    (status) => status === ECensusSubmissionStatus.PENDING || countOf(status, placeSubmissions) > 0,
+  );
+  const currentTab =
+    isStatusTab(filters.status) && tabs.includes(filters.status) ? filters.status : ECensusSubmissionStatus.PENDING;
+  const submissions = matching.filter((submission) => submission.status === currentTab);
   const isLoading = ListSubmissions.loading && ListSubmissions.submissions === null;
-  const pendingCount = placeSubmissions.filter((submission) => submission.status === ECensusSubmissionStatus.PENDING).length;
+  const pendingCount = countOf(ECensusSubmissionStatus.PENDING, placeSubmissions);
+  const tabOptions: ICountTabOption<ECensusSubmissionStatus>[] = tabs.map((status) => ({
+    value: status,
+    label: statusTabLabels[status],
+    count: countOf(status, matching),
+  }));
+  /* Si en este tab no hay nada de lo buscado, el primer otro tab donde sí haya. */
+  const otherTabWithResults = tabOptions.find((option) => option.value !== currentTab && option.count > 0);
   const pager = usePagination(submissions, {
     initialPageSize: PAGE_SIZE_OPTIONS[0],
     storageKey: PAGINATION_STORAGE_KEY,
@@ -95,12 +144,17 @@ function SubmissionsPage() {
 
   /* Con otro filtro, la página actual puede no existir: se vuelve a la primera. */
   const changeNeighborhood = (next: string) => {
-    setFilters({ neighborhoodId: next, term });
+    setFilters({ ...filters, neighborhoodId: next });
     pager.resetPage();
   };
 
   const changeTerm = (event: ChangeEvent<HTMLInputElement>) => {
-    setFilters({ neighborhoodId, term: event.target.value });
+    setFilters({ ...filters, term: event.target.value });
+    pager.resetPage();
+  };
+
+  const changeTab = (status: ECensusSubmissionStatus) => {
+    setFilters({ ...filters, status });
     pager.resetPage();
   };
 
@@ -168,13 +222,30 @@ function SubmissionsPage() {
                 onNeighborhoodChange={changeNeighborhood}
                 className="md:hidden"
               />
+              {/* Con solo pendientes no hay nada que alternar. */}
+              {tabs.length > 1 && (
+                <CountTabs
+                  label="Estado de la solicitud"
+                  options={tabOptions}
+                  value={currentTab}
+                  onChange={changeTab}
+                  className="md:max-w-md"
+                />
+              )}
             </div>
           )}
 
           {!isLoading && allSubmissions.length > 0 && submissions.length === 0 && (
             <EmptyState
               icon={term.trim() ? Search : Inbox}
-              title={term.trim() ? `Sin resultados para "${term.trim()}"` : "Ninguna solicitud de este lugar"}
+              title={emptyTitle(term.trim(), currentTab, placeSubmissions.length > 0)}
+              action={
+                otherTabWithResults && (
+                  <Button type="button" variant="link" onClick={() => changeTab(otherTabWithResults.value)}>
+                    Ver {otherTabWithResults.count} en {otherTabWithResults.label}
+                  </Button>
+                )
+              }
             />
           )}
 

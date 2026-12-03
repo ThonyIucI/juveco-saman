@@ -25,6 +25,7 @@ import {
   type IPersonInitialValues,
   type TWhatsAppMode,
   USERNAME_INPUT_MAX_LENGTH,
+  addConditionDetailIssues,
   buildDetailsDefaults,
   buildPersonDefaults,
   hasDetailsData,
@@ -79,6 +80,7 @@ const buildFormSchema = (hasLogin: boolean) =>
   personFormSchema
     .extend({ hasAccess: z.boolean(), role: z.string(), email: z.string(), password: z.string() })
     .superRefine((value, context) => {
+      addConditionDetailIssues(value, context);
       if (!value.hasAccess) {
         return;
       }
@@ -170,6 +172,8 @@ export default function UserFormModal({
   const navigate = useNavigate();
   /* Al editar, los datos del censo llegan aparte: hasta entonces no se mandan (no se pisan). */
   const [areDetailsLoaded, setAreDetailsLoaded] = useState(false);
+  /* El DNI que tenía al abrir: RENIEC solo se consulta si se escribe otro. `null` mientras carga. */
+  const [originalDocument, setOriginalDocument] = useState<string | null>(null);
   const [whatsappMode, setWhatsappMode] = useState<TWhatsAppMode>("phone");
   /* El administrador con sesión: el último barrio se recuerda por cada uno. */
   const { user: sessionUser } = useRouteContext({ from: "/_app" });
@@ -221,6 +225,7 @@ export default function UserFormModal({
       return;
     }
     form.reset({ ...form.state.values, ...buildDetailsDefaults(detailed.details) }, { keepDefaultValues: true });
+    setOriginalDocument(detailed.details.documentNumber ?? "");
     setAreDetailsLoaded(true);
   };
 
@@ -331,8 +336,14 @@ export default function UserFormModal({
   const personForm = form as unknown as TPersonFormApi;
   const isDirty = useStore(form.store, (state) => state.isDirty);
   const { documentMatch, phoneMatch, nameMatches, isChecking } = usePersonFormMatches(personForm, user?.id);
-  /* Al crear: con el DNI completo se autocompleta con RENIEC (si no es de alguien ya registrado). */
-  const autofill = useDocumentAutofill(personForm, !isEdit && !documentMatch);
+  /*
+    Con un DNI nuevo (al crear, o cambiado al editar) se autocompleta con RENIEC, salvo que ya sea
+    de alguien registrado.
+  */
+  const autofill = useDocumentAutofill(personForm, {
+    isEnabled: open && !documentMatch,
+    originalDocumentNumber: originalDocument,
+  });
 
   useEffect(() => {
     if (!open) {
@@ -340,6 +351,7 @@ export default function UserFormModal({
     }
     resetForm(user ? undefined : buildCreateValues());
     setAreDetailsLoaded(false);
+    setOriginalDocument(user ? null : "");
     if (!user) {
       return;
     }

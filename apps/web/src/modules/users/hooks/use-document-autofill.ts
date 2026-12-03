@@ -1,5 +1,5 @@
 import { useStore } from "@tanstack/react-form";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 import type { TPersonFormApi } from "@/modules/users/components/person-fields";
 import { type TDocumentLookupRequest, useDocumentLookup } from "@/modules/users/hooks/use-document-lookup";
@@ -8,43 +8,42 @@ import { type TDocumentLookupRequest, useDocumentLookup } from "@/modules/users/
   La fecha de nacimiento no se llena: la consulta la devuelve errada (llegaba la de hoy) y
   quedaba como cierta (Thony, 2026-11-30). Se escribe a mano.
 */
-const AUTOFILL_FIELDS = ["firstName", "paternalLastName", "maternalLastName", "gender"] as const;
-type TAutofillField = (typeof AUTOFILL_FIELDS)[number];
+const NAME_FIELDS = ["firstName", "paternalLastName", "maternalLastName"] as const;
+
+interface IDocumentAutofillOptions {
+  /** Falso con la modal cerrada o si el DNI ya es de alguien registrado: no consulta. */
+  isEnabled: boolean;
+  /**
+   * El DNI con que se abrió el formulario («» al crear). Solo se consulta si se escribe otro: al
+   * corregir a alguien, abrir y cerrar no llena nada. `null` mientras sus datos no cargan.
+   */
+  originalDocumentNumber: string | null;
+  lookup?: TDocumentLookupRequest;
+}
 
 /**
- * Autocompletar una persona nueva con su DNI (RENIEC vía id-pos) en cualquier formulario con los
- * campos de `personFormSchema`: al completar los 8 dígitos llena nombres, apellidos y género.
- *
- * Se acuerda de lo que puso: al cambiar el DNI, lo que vino del DNI anterior se reemplaza por lo
- * del nuevo, pero lo que se escribió o corrigió a mano no se pisa. `isEnabled` en falso (editar,
- * o la persona ya está registrada) no consulta.
+ * Autocompletar con el DNI (RENIEC vía id-pos) en cualquier formulario con los campos de
+ * `personFormSchema`: al escribir un DNI distinto del que tenía, llena nombres, apellidos y género
+ * con lo que devuelve el servicio, reemplazando lo anterior: con otro DNI es otra persona
+ * (Thony, 2026-12-03). El género solo si el servicio lo trae.
  */
-export const useDocumentAutofill = (form: TPersonFormApi, isEnabled: boolean, lookup?: TDocumentLookupRequest) => {
+export const useDocumentAutofill = (
+  form: TPersonFormApi,
+  { isEnabled, originalDocumentNumber, lookup }: IDocumentAutofillOptions,
+) => {
   const documentNumber = useStore(form.store, (state) => state.values.documentNumber as string);
-  const { result, isLooking } = useDocumentLookup(documentNumber, isEnabled, lookup);
-  /* Lo último que puso el autocompletado en cada campo. */
-  const filledRef = useRef<Partial<Record<TAutofillField, string>>>({});
+  const isChanged = originalDocumentNumber !== null && documentNumber.trim() !== originalDocumentNumber.trim();
+  const { result, isLooking } = useDocumentLookup(documentNumber, isEnabled && isChanged, lookup);
 
   useEffect(() => {
     if (!result) {
       return;
     }
-    const next: Record<TAutofillField, string> = {
-      firstName: result.firstName,
-      paternalLastName: result.paternalLastName,
-      maternalLastName: result.maternalLastName,
-      gender: result.gender ?? "",
-    };
-    for (const name of AUTOFILL_FIELDS) {
-      const current = form.getFieldValue(name) as string;
-      /* Vacío, o todavía con lo que puso el DNI anterior: se reemplaza. Escrito a mano: se respeta. */
-      const isOurs = current === "" || current === filledRef.current[name];
-      if (isOurs && current !== next[name]) {
-        form.setFieldValue(name, next[name]);
-      }
-      if (isOurs) {
-        filledRef.current[name] = next[name];
-      }
+    for (const name of NAME_FIELDS) {
+      form.setFieldValue(name, result[name]);
+    }
+    if (result.gender) {
+      form.setFieldValue("gender", result.gender);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);

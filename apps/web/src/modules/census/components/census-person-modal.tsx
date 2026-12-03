@@ -233,14 +233,12 @@ export default function CensusPersonModal({
   */
   const personForm = form as unknown as TPersonFormApi;
   const isDirty = useStore(form.store, (state) => state.isDirty);
-  const documentNumber = useStore(form.store, (state) => state.values.documentNumber);
-  /* Al corregir, solo consulta si se cambió el DNI: lo ya escrito no se pisa al abrir. */
-  const isLookupEnabled = initialValues === null || documentNumber !== initialValues.documentNumber;
-  const autofill = useDocumentAutofill(
-    personForm,
-    isLookupEnabled,
-    isReview ? undefined : publicLookupDocumentRequest,
-  );
+  /* Al corregir, solo consulta si se cambió el DNI; cerrada, nunca (antes cerrarla disparaba el toast). */
+  const autofill = useDocumentAutofill(personForm, {
+    isEnabled: open,
+    originalDocumentNumber: initialValues?.documentNumber ?? "",
+    lookup: isReview ? undefined : publicLookupDocumentRequest,
+  });
 
   /* Encontró a la persona: un toast, no texto metido en el formulario. */
   useEffect(() => {

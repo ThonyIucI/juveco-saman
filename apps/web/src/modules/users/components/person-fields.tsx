@@ -4,13 +4,10 @@ import { cn } from "@juveco/ui/lib/utils";
 import { PERSON_NAME_MAX_LENGTH, fullName } from "@juveco/shared/people";
 import {
   CHRONIC_ILLNESS_MAX_LENGTH,
-  CHRONIC_ILLNESS_REQUIRED_MESSAGE,
   CONDITION_NOTE_MAX_LENGTH,
-  DISABILITY_TYPE_INVALID_MESSAGE,
   DOCUMENT_NUMBER_LENGTH,
   EGender,
   EUserCondition,
-  GESTATION_MONTHS_INVALID_MESSAGE,
   GESTATION_MONTHS_RANGE,
   type IPersonMatchResource,
   disabilityTypeLabels,
@@ -57,14 +54,6 @@ const GESTATION_OPTIONS: IOption[] = Array.from(
     return { value: String(months), label: months === 1 ? "1 mes" : `${months} meses` };
   },
 );
-
-/* El dato de una condición se pide solo si está marcada. */
-const requiredWith =
-  (condition: EUserCondition, message: string) =>
-  ({ value, fieldApi }: { value: string; fieldApi: { form: { getFieldValue: (name: "conditions") => unknown } } }) => {
-    const conditions = fieldApi.form.getFieldValue("conditions") as string[];
-    return conditions.includes(condition) && value.trim() === "" ? { message } : undefined;
-  };
 
 const GENDER_OPTIONS: IOptionCard<EGender>[] = [
   { value: EGender.FEMALE, label: genderLabels[EGender.FEMALE], icon: Venus },
@@ -456,10 +445,7 @@ function ConditionDetailFields({ form, isPregnant, hasDisability, hasChronicIlln
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       {isPregnant && (
-        <form.Field
-          name="gestationMonths"
-          validators={{ onSubmit: requiredWith(EUserCondition.PREGNANT, GESTATION_MONTHS_INVALID_MESSAGE) }}
-        >
+        <form.Field name="gestationMonths">
           {(field) => (
             <div className="space-y-2">
               <Label htmlFor={field.name}>Meses de gestación</Label>
@@ -480,10 +466,7 @@ function ConditionDetailFields({ form, isPregnant, hasDisability, hasChronicIlln
       )}
 
       {hasDisability && (
-        <form.Field
-          name="disabilityType"
-          validators={{ onSubmit: requiredWith(EUserCondition.DISABILITY, DISABILITY_TYPE_INVALID_MESSAGE) }}
-        >
+        <form.Field name="disabilityType">
           {(field) => (
             <div className="space-y-2">
               <Label htmlFor={field.name}>Tipo de discapacidad</Label>
@@ -504,10 +487,7 @@ function ConditionDetailFields({ form, isPregnant, hasDisability, hasChronicIlln
       )}
 
       {hasChronicIllness && (
-        <form.Field
-          name="chronicIllness"
-          validators={{ onSubmit: requiredWith(EUserCondition.CHRONIC_ILLNESS, CHRONIC_ILLNESS_REQUIRED_MESSAGE) }}
-        >
+        <form.Field name="chronicIllness">
           {(field) => (
             <TextField
               id={field.name}

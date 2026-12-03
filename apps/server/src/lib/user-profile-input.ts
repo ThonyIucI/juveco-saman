@@ -3,6 +3,7 @@ import {
   BIRTH_DATE_INVALID_MESSAGE,
   CHRONIC_ILLNESS_LENGTH_MESSAGE,
   CHRONIC_ILLNESS_MAX_LENGTH,
+  CHRONIC_ILLNESS_REQUIRED_MESSAGE,
   CONDITION_INVALID_MESSAGE,
   CONDITION_NOTE_LENGTH_MESSAGE,
   CONDITION_NOTE_MAX_LENGTH,
@@ -67,8 +68,8 @@ const conditionNoteSchema = z
 
 /*
   Los datos de cada condición (ficha, 2026-12-01) se guardan solo si la persona la tiene: si se le
-  quita «Gestante», sus meses se descartan. Los formularios los piden; acá son opcionales, porque
-  las personas registradas antes no los tienen.
+  quita «Gestante», sus meses se descartan. Con la condición marcada son obligatorios (abajo); las
+  personas registradas antes sin ellos se completan la próxima vez que se editen.
 */
 const profileObjectSchema = z.object({
   documentNumber: documentNumberSchema.default(null),
@@ -94,7 +95,22 @@ const profileObjectSchema = z.object({
     .default(null),
 });
 
-export const userProfileSchema = profileObjectSchema.transform((profile) => {
+/* Marcar una condición es opcional; marcada, su dato es obligatorio (Thony, 2026-12-03). */
+const CONDITION_DETAILS = [
+  { condition: EUserCondition.PREGNANT, field: "gestationMonths", message: GESTATION_MONTHS_INVALID_MESSAGE },
+  { condition: EUserCondition.DISABILITY, field: "disabilityType", message: DISABILITY_TYPE_INVALID_MESSAGE },
+  { condition: EUserCondition.CHRONIC_ILLNESS, field: "chronicIllness", message: CHRONIC_ILLNESS_REQUIRED_MESSAGE },
+] as const;
+
+export const userProfileSchema = profileObjectSchema
+  .superRefine((profile, context) => {
+    for (const { condition, field, message } of CONDITION_DETAILS) {
+      if (profile.conditions.includes(condition) && profile[field] === null) {
+        context.addIssue({ code: "custom", path: [field], message });
+      }
+    }
+  })
+  .transform((profile) => {
   const has = (condition: EUserCondition) => profile.conditions.includes(condition);
   return {
     ...profile,

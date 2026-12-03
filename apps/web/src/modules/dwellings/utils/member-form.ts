@@ -23,6 +23,7 @@ import z from "zod";
 import {
   EMPTY_PHONE,
   type IPersonInitialValues,
+  addConditionDetailIssues,
   buildPersonDefaults,
   personFormSchema,
   toDetailsPayload,
@@ -49,6 +50,7 @@ export const memberPersonSchema = personFormSchema
     activityType: z.string().trim().max(FAMILY_ACTIVITY_MAX_LENGTH, FAMILY_ACTIVITY_LENGTH_MESSAGE),
   })
   .superRefine((value, context) => {
+    addConditionDetailIssues(value, context);
     if (!value.isHead && !isNonHeadRelationship(value.relationship)) {
       context.addIssue({ code: "custom", path: ["relationship"], message: FAMILY_RELATIONSHIP_INVALID_MESSAGE });
     }

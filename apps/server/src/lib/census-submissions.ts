@@ -24,7 +24,7 @@ import { neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import type { IPhone } from "@juveco/shared/phones";
 import { type IPhotoResource, PHOTO_NOT_FOUND_MESSAGE } from "@juveco/shared/photos";
-import { and, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 
 import { findCandidates, mergedPersonBody } from "./census-candidates";
@@ -176,11 +176,13 @@ export const findSubmitterName = async (db: TDb, phone: IPhone): Promise<ICensus
   return row ? { name: row.name } : null;
 };
 
-/** Las solicitudes, las pendientes primero y las más nuevas arriba. */
+/**
+ * Las solicitudes, de la más antigua a la más reciente: se atienden por orden de llegada (Thony,
+ * 2026-12-03). El panel las separa por estado en tabs.
+ */
 export const listSubmissions = async (db: TDb): Promise<ICensusSubmissionResource[]> => {
-  const rows = await db.select().from(censusSubmissions).orderBy(desc(censusSubmissions.createdAt));
-  const isPending = (row: TSubmissionRow) => row.status === ECensusSubmissionStatus.PENDING;
-  return [...rows.filter(isPending), ...rows.filter((row) => !isPending(row))].map(toResource);
+  const rows = await db.select().from(censusSubmissions).orderBy(asc(censusSubmissions.createdAt));
+  return rows.map(toResource);
 };
 
 const findSubmissionRow = async (db: TDb, id: string): Promise<TSubmissionRow> => {

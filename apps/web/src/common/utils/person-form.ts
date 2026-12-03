@@ -14,11 +14,14 @@ import {
   BIRTH_DATE_INVALID_MESSAGE,
   CHRONIC_ILLNESS_LENGTH_MESSAGE,
   CHRONIC_ILLNESS_MAX_LENGTH,
+  CHRONIC_ILLNESS_REQUIRED_MESSAGE,
   CONDITION_NOTE_LENGTH_MESSAGE,
   CONDITION_NOTE_MAX_LENGTH,
+  DISABILITY_TYPE_INVALID_MESSAGE,
   DOCUMENT_NUMBER_INVALID_MESSAGE,
   type EGender,
   GENDER_INVALID_MESSAGE,
+  GESTATION_MONTHS_INVALID_MESSAGE,
   EUserCondition,
   type IUserProfile,
   type IUserProfileInput,
@@ -136,6 +139,28 @@ export const personFormSchema = z.object({
 });
 
 export type TPersonFormValues = z.input<typeof personFormSchema>;
+
+/* El dato que pide cada condición: marcarla es opcional, pero marcada, su dato es obligatorio. */
+const CONDITION_DETAILS = [
+  { condition: EUserCondition.PREGNANT, field: "gestationMonths", message: GESTATION_MONTHS_INVALID_MESSAGE },
+  { condition: EUserCondition.DISABILITY, field: "disabilityType", message: DISABILITY_TYPE_INVALID_MESSAGE },
+  { condition: EUserCondition.CHRONIC_ILLNESS, field: "chronicIllness", message: CHRONIC_ILLNESS_REQUIRED_MESSAGE },
+] as const;
+
+/**
+ * Para el `superRefine` de cada formulario de persona. Va en el esquema del formulario y no en el
+ * campo: así se exige aunque la pestaña con las condiciones no esté abierta al guardar.
+ */
+export const addConditionDetailIssues = (
+  value: Pick<TPersonFormValues, "conditions" | "gestationMonths" | "disabilityType" | "chronicIllness">,
+  context: z.RefinementCtx,
+): void => {
+  for (const { condition, field, message } of CONDITION_DETAILS) {
+    if (value.conditions.includes(condition) && value[field].trim() === "") {
+      context.addIssue({ code: "custom", path: [field], message });
+    }
+  }
+};
 
 /** Lo que llega ya escrito al crear desde un buscador («Crear «Ana»»), o el último barrio. */
 export interface IPersonInitialValues {
