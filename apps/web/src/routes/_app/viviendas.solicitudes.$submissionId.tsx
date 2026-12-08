@@ -18,6 +18,7 @@ import {
   ownershipText,
   roofMaterialText,
   wallMaterialText,
+  waterSourceText,
 } from "@juveco/shared/dwellings";
 import { neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
@@ -26,6 +27,7 @@ import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   BrickWall,
   Check,
+  Droplet,
   House,
   KeyRound,
   Layers,
@@ -197,8 +199,13 @@ function DwellingData({ submission, onEdit }: IDwellingDataProps) {
         <DataRow icon={ShieldCheck} label="Estado">
           <DwellingStatusBadge status={dwelling.status} />
         </DataRow>
+        {/* Las solicitudes de antes del campo (2026-12-08) no lo traen: cuentan con luz. */}
         <DataRow icon={Zap} label="Medidor">
-          {dwelling.meterNumber ?? <Missing>Sin medidor</Missing>}
+          {dwelling.hasElectricity === false ? (
+            <Missing>No tiene luz propia</Missing>
+          ) : (
+            (dwelling.meterNumber ?? <Missing>Sin medidor</Missing>)
+          )}
         </DataRow>
         <DataRow icon={KeyRound} label="Vivienda propia">
           {ownershipText(dwelling.isOwned ?? null) ?? <Missing>No indicado</Missing>}
@@ -214,6 +221,9 @@ function DwellingData({ submission, onEdit }: IDwellingDataProps) {
           {floorMaterialText(dwelling.floorMaterial ?? null, dwelling.floorMaterialOther ?? null) ?? (
             <Missing>No indicado</Missing>
           )}
+        </DataRow>
+        <DataRow icon={Droplet} label="Agua">
+          {waterSourceText(dwelling.waterSource ?? null, dwelling.waterSourceOther ?? null) ?? <Missing>No indicado</Missing>}
         </DataRow>
         <DataRow icon={Signpost} label="Dirección">
           {dwelling.address ?? <Missing>Sin dirección</Missing>}
@@ -625,7 +635,7 @@ function SubmissionReviewPage() {
         </div>
       )}
 
-      {/* Por aprobar: el mensaje pide confirmar cuántos viven y, si no mandaron fotos, las pide. */}
+      {/* Por aprobar: el mensaje pide confirmar quiénes viven y lista todo lo que falta. */}
       <ShareSummaryModal
         open={showShare.active}
         description="Envíale a la familia sus datos para que los confirme antes de aprobar."
@@ -634,11 +644,14 @@ function SubmissionReviewPage() {
         recipients={shareRecipients}
         others={shareSubmission ? submissionOtherRecipientsOf(shareSubmission, shareRecipients) : []}
         messageOf={(recipientName) =>
-          confirmationMessageOf(recipientName, {
-            reference: reference ?? "",
-            memberCount: submission?.memberCount ?? 0,
-            hasPhotos: (SubmissionPhotoList.photos?.length ?? 0) > 0,
-          })
+          submission
+            ? confirmationMessageOf(recipientName, {
+                reference: reference ?? "",
+                members: submission.payload.members,
+                dwelling: submission.payload.dwelling,
+                hasPhotos: (SubmissionPhotoList.photos?.length ?? 0) > 0,
+              })
+            : ""
         }
         onClose={showShare.off}
       />

@@ -95,7 +95,29 @@ export default function CensusEvidence({ dwellingId, dwellingCode, photoCount, p
 
   return (
     <div className="census-evidence mt-4">
-      <div className="mb-2 flex items-center justify-between gap-3">
+      {/*
+        Impresa, cada evidencia ocupa su propia hoja para que se vea bien (Thony, 2026-12-08); la
+        grilla de miniaturas queda solo en pantalla.
+      */}
+      {photos && (
+        <div className="hidden print:block">
+          {items.map((item, index) => (
+            <figure key={item.key} className="census-evidence-page">
+              <figcaption className="mb-2 flex gap-4 text-xs">
+                <span>
+                  Vivienda: <span className="font-bold">{dwellingCode}</span>
+                </span>
+                <span>
+                  Evidencia: <span className="font-bold">{`${index + 1} de ${items.length}`}</span>
+                </span>
+              </figcaption>
+              <img src={item.src} alt={`Evidencia ${index + 1}`} loading="eager" className="census-evidence-image" />
+            </figure>
+          ))}
+        </div>
+      )}
+
+      <div className="mb-2 flex items-center justify-between gap-3 print:hidden">
         <h3 className="font-bold underline">{`EVIDENCIAS (${photos?.length ?? photoCount})`}</h3>
         {photos && (
           <Button
@@ -112,7 +134,7 @@ export default function CensusEvidence({ dwellingId, dwellingCode, photoCount, p
         )}
       </div>
 
-      <ul className="grid grid-cols-4 gap-2">
+      <ul className="grid grid-cols-4 gap-2 print:hidden">
         {photos
           ? items.map((item, index) => (
               <li key={item.key} className="relative h-40 overflow-hidden rounded-sm border border-neutral-300 break-inside-avoid">

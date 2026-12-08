@@ -1,6 +1,12 @@
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-import type { EDwellingStatus, EFloorMaterial, ERoofMaterial, EWallMaterial } from "@juveco/shared/dwellings";
+import type {
+  EDwellingStatus,
+  EFloorMaterial,
+  ERoofMaterial,
+  EWallMaterial,
+  EWaterSource,
+} from "@juveco/shared/dwellings";
 
 import { timestamps } from "./columns";
 import { neighborhoods } from "./neighborhoods";
@@ -20,6 +26,12 @@ export const dwellings = sqliteTable(
       .references(() => neighborhoods.id),
     /* Máx. 20 en la validación. Nulable y repetible. */
     meterNumber: text("meter_number"),
+    /* «No tiene luz propia» = `false`, y entonces sin medidor. Las de antes quedan con luz. */
+    hasElectricity: integer("has_electricity", { mode: "boolean" }).default(true).notNull(),
+    /* De dónde sacan el agua; `null` = no se sabe. */
+    waterSource: text("water_source").$type<EWaterSource>(),
+    /* Solo con OTHER; máx. 120. */
+    waterSourceOther: text("water_source_other"),
     /* Dirección o referencia escrita; máx. 160 en la validación. */
     address: text("address"),
     /* Correlativo dentro del barrio, desde 1. */

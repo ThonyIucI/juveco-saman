@@ -49,6 +49,9 @@ const PRINT_CSS = `
   .census-sheet-page:first-child { break-before: auto; }
   .census-sheet-page tr { break-inside: avoid; }
   .census-sheet-title { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* Cada evidencia en su hoja: 190 mm de alto útil (210 − 2 × 10 de margen), un poco menos por el pie. */
+  .census-evidence-page { break-before: page; break-inside: avoid; display: flex; flex-direction: column; height: 185mm; margin: 0; }
+  .census-evidence-image { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: contain; }
 }
 `;
 

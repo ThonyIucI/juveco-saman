@@ -1,10 +1,12 @@
 import { ageOn, todayInLima } from "@juveco/shared/dates";
 import {
   dwellingStatusLabels,
+  electricityText,
   floorMaterialText,
   ownershipText,
   roofMaterialText,
   wallMaterialText,
+  waterSourceText,
 } from "@juveco/shared/dwellings";
 import { type EFamilyRelationship, familyRelationshipLabels } from "@juveco/shared/families";
 import { neighborhoodOf, populatedCenterOf } from "@juveco/shared/neighborhoods";
@@ -88,6 +90,7 @@ export default function CensusSummary({ draft, photoUrls, submitterLabel }: ICen
   const walls = wallMaterialText(dwelling.wallMaterial || null, dwelling.wallMaterialOther) ?? NOT_GIVEN;
   const roof = roofMaterialText(dwelling.roofMaterial || null, dwelling.roofMaterialOther) ?? NOT_GIVEN;
   const floor = floorMaterialText(dwelling.floorMaterial || null, dwelling.floorMaterialOther) ?? NOT_GIVEN;
+  const water = waterSourceText(dwelling.waterSource || null, dwelling.waterSourceOther) ?? NOT_GIVEN;
   const contactNumber = draft.contactPhone.number.trim();
 
   return (
@@ -98,11 +101,16 @@ export default function CensusSummary({ draft, photoUrls, submitterLabel }: ICen
           <SummaryRow label="Centro poblado">{populatedCenter?.name ?? "—"}</SummaryRow>
           {neighborhood && !neighborhood.isWholeCenter && <SummaryRow label="Barrio">{neighborhood.name}</SummaryRow>}
           <SummaryRow label="Estado">{dwellingStatusLabels[dwelling.status]}</SummaryRow>
-          <SummaryRow label="Medidor">{dwelling.meterNumber.trim() || "Sin medidor"}</SummaryRow>
+          <SummaryRow label="Luz propia">{electricityText(dwelling.hasElectricity)}</SummaryRow>
+          {/* Sin luz propia no hay medidor: la fila sobra. */}
+          {dwelling.hasElectricity && (
+            <SummaryRow label="Medidor">{dwelling.meterNumber.trim() || "Sin medidor"}</SummaryRow>
+          )}
           <SummaryRow label="Vivienda propia">{ownershipText(isOwnedOf(dwelling.ownership)) ?? NOT_GIVEN}</SummaryRow>
           <SummaryRow label="Paredes">{walls}</SummaryRow>
           <SummaryRow label="Techo">{roof}</SummaryRow>
           <SummaryRow label="Piso">{floor}</SummaryRow>
+          <SummaryRow label="Agua">{water}</SummaryRow>
           {dwelling.address.trim() && <SummaryRow label="Dirección">{dwelling.address.trim()}</SummaryRow>}
           <SummaryRow label="Ubicación">{dwelling.position ? "Marcada en el mapa" : "Sin marcar"}</SummaryRow>
           {dwelling.note.trim() && <SummaryRow label="Nota">{dwelling.note.trim()}</SummaryRow>}

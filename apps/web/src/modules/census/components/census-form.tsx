@@ -15,6 +15,7 @@ import {
   EFloorMaterial,
   ERoofMaterial,
   EWallMaterial,
+  EWaterSource,
   dwellingStatusLabels,
 } from "@juveco/shared/dwellings";
 import {
@@ -62,6 +63,7 @@ import {
 } from "@/modules/census/utils/census-draft";
 import DwellingLocationStep from "@/modules/dwellings/components/dwelling-location-step";
 import MaterialField from "@/modules/dwellings/components/material-field";
+import NoElectricityField from "@/modules/dwellings/components/no-electricity-field";
 import {
   ADDRESS_HELP,
   FLOOR_MATERIAL_HELP,
@@ -71,6 +73,8 @@ import {
   ROOF_MATERIAL_OPTIONS,
   WALL_MATERIAL_HELP,
   WALL_MATERIAL_OPTIONS,
+  WATER_SOURCE_HELP,
+  WATER_SOURCE_OPTIONS,
   isOwnedOf,
 } from "@/modules/dwellings/utils/dwelling-options";
 import { STATUS_SELECTED_CLASS } from "@/modules/dwellings/utils/dwelling-status-styles";
@@ -201,6 +205,12 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
           dwelling.floorMaterialOther,
           "Escribe de qué material es el piso.",
         ),
+        waterSource: dwelling.waterSource ? undefined : "Elige de dónde sacan el agua.",
+        waterSourceOther: otherMissing(
+          dwelling.waterSource,
+          dwelling.waterSourceOther,
+          "Escribe de dónde sacan el agua.",
+        ),
       };
     }
     if (index === PEOPLE_STEP) {
@@ -325,7 +335,10 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
     const payload: ICensusSubmissionInput = {
       dwelling: {
         neighborhoodId: dwelling.neighborhoodId,
-        meterNumber: dwelling.meterNumber.trim() || null,
+        meterNumber: dwelling.hasElectricity ? dwelling.meterNumber.trim() || null : null,
+        hasElectricity: dwelling.hasElectricity,
+        waterSource: dwelling.waterSource || null,
+        waterSourceOther: dwelling.waterSource === EWaterSource.OTHER ? dwelling.waterSourceOther.trim() : null,
         address: dwelling.address.trim() || null,
         latitude: dwelling.position?.latitude ?? null,
         longitude: dwelling.position?.longitude ?? null,
@@ -411,7 +424,7 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
 
         {step === DWELLING_STEP && (
           <div className="space-y-5">
-            <StepHelp>¿Después de las lluvias recientes, en qué estado quedó tu vivienda? Elige también si es propia y de qué material son las paredes, el techo y el piso. El medidor, si no lo sabes, déjalo vacío.</StepHelp>
+            <StepHelp>¿Después de las lluvias recientes, en qué estado quedó tu vivienda? Elige también si es propia, de qué material son las paredes, el techo y el piso, y de dónde sacan el agua. El medidor, si no lo sabes, déjalo vacío.</StepHelp>
 
             <p className="flex items-center gap-2 text-sm text-muted-foreground">
               <MapPin aria-hidden className="size-4 text-primary" />
@@ -448,13 +461,23 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
                   inputMode="numeric"
                   autoComplete="off"
                   maxLength={DWELLING_METER_MAX_LENGTH}
-                  placeholder="Ingresa el número del medidor"
+                  placeholder={dwelling.hasElectricity ? "Ingresa el número del medidor" : "Sin luz propia"}
+                  disabled={!dwelling.hasElectricity}
                   value={dwelling.meterNumber}
                   errors={[]}
                   onValueChange={(meterNumber) => patchDwelling({ meterNumber })}
                 />
                 <p className="text-xs text-muted-foreground">Está impreso en el medidor. Si la casa no tiene, déjalo vacío.</p>
               </div>
+
+              {/* Al lado del medidor: sin luz propia no hay medidor que escribir. */}
+              <NoElectricityField
+                id="census-no-electricity"
+                hasElectricity={dwelling.hasElectricity}
+                onChange={(hasElectricity) =>
+                  patchDwelling(hasElectricity ? { hasElectricity } : { hasElectricity, meterNumber: "" })
+                }
+              />
 
               <div className="space-y-2">
                 <Label id="census-ownership">¿La vivienda es propia?</Label>
@@ -516,6 +539,25 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
                   clearError("floorMaterial");
                 }}
                 onOtherChange={(floorMaterialOther) => patchDwelling({ floorMaterialOther })}
+              />
+
+              <MaterialField
+                id="census-water-source"
+                label="Agua"
+                help={WATER_SOURCE_HELP}
+                options={WATER_SOURCE_OPTIONS}
+                placeholder="Elige de dónde sacan el agua"
+                otherLabel="Especifica de dónde sacan el agua"
+                otherPlaceholder="Ingresa de dónde sacan el agua"
+                value={dwelling.waterSource}
+                otherValue={dwelling.waterSourceOther}
+                errors={errorsOf(errors.waterSource)}
+                otherErrors={errorsOf(errors.waterSourceOther)}
+                onChange={(value) => {
+                  patchDwelling({ waterSource: value as EWaterSource | "" });
+                  clearError("waterSource");
+                }}
+                onOtherChange={(waterSourceOther) => patchDwelling({ waterSourceOther })}
               />
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { type ICensusMemberInput, familyIndexOf } from "@juveco/shared/census-submissions";
 import { ageOn, todayInLima } from "@juveco/shared/dates";
 import {
   type IDwellingInput,
@@ -6,8 +7,11 @@ import {
   ownershipText,
   roofMaterialText,
   wallMaterialText,
+  waterSourceText,
 } from "@juveco/shared/dwellings";
 import { neighborhoodOf, populatedCenterOf } from "@juveco/shared/neighborhoods";
+import { fullName } from "@juveco/shared/people";
+import { EDisabilityType, EUserCondition, type IUserProfileInput } from "@juveco/shared/user-profiles";
 import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
 
 import { formatShortDate } from "@/common/utils/format-date";
@@ -83,20 +87,110 @@ export const approvedMessageOf = (recipientName: string | null, dwellingCode: st
 interface IConfirmationMessage {
   /** El código corto de la solicitud («S-4F2A9C»): aún no hay código de vivienda. */
   reference: string;
-  memberCount: number;
+  members: ICensusMemberInput[];
+  dwelling: IDwellingInput;
   hasPhotos: boolean;
 }
 
-/** Solicitud por aprobar: se pide confirmar cuántos viven y, si no mandaron fotos, las fotos. */
+/** «a», «a y b», «a, b y c». */
+const joinWithAnd = (items: string[]): string =>
+  items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} y ${items[items.length - 1]}`;
+
+/* Los apellidos que faltan: los dos juntos o el que falte. */
+const lastNamesMissingOf = (person: ICensusMemberInput["person"]): string[] => {
+  if (!person.paternalLastName && !person.maternalLastName) {
+    return ["sus apellidos"];
+  }
+  return [
+    ...(person.paternalLastName ? [] : ["su apellido paterno"]),
+    ...(person.maternalLastName ? [] : ["su apellido materno"]),
+  ];
+};
+
+/*
+  El dato de cada condición que marcó y no se escribió (las solicitudes de antes de que fuera
+  obligatorio pueden no traerlo).
+*/
+const conditionMissingOf = (details: IUserProfileInput): string[] => {
+  const has = (condition: EUserCondition) => details.conditions.includes(condition);
+  const isOtherWithoutText = details.disabilityType === EDisabilityType.OTHER && !details.disabilityOther;
+  return [
+    ...(has(EUserCondition.PREGNANT) && !details.gestationMonths ? ["cuántos meses de gestación tiene"] : []),
+    ...(has(EUserCondition.DISABILITY) && (!details.disabilityType || isOtherWithoutText)
+      ? ["qué tipo de discapacidad tiene"]
+      : []),
+    ...(has(EUserCondition.CHRONIC_ILLNESS) && !details.chronicIllness ? ["qué enfermedad crónica tiene"] : []),
+  ];
+};
+
+/* Todo lo que le falta a una persona, en una sola línea, dicho como se le pide a la familia. */
+const memberMissingOf = (member: ICensusMemberInput): string | null => {
+  const { person } = member;
+  const details = person.details;
+  const items = [
+    ...lastNamesMissingOf(person),
+    ...(details?.documentNumber ? [] : ["su número de DNI"]),
+    ...(details?.birthDate ? [] : ["su fecha de nacimiento"]),
+    ...(details?.gender ? [] : ["si es hombre o mujer"]),
+    ...(member.isHead || member.relationship ? [] : ["qué relación tiene con el jefe(a) de hogar"]),
+    ...(details ? conditionMissingOf(details) : []),
+  ];
+  return items.length > 0 ? `${fullName(person)}: ${joinWithAnd(items)}.` : null;
+};
+
+/* De qué vive cada familia: falta si no marcaron medios de vida o no dijeron a qué se dedican. */
+const livelihoodMissingOf = (members: ICensusMemberInput[]): string[] => {
+  const heads = members.filter((member) => member.isHead);
+  const hasSeveralFamilies = new Set(members.map(familyIndexOf)).size > 1;
+  return heads
+    .filter((head) => !head.livelihood?.livelihoods.length || !head.livelihood.activityType)
+    .map((head) => {
+      const family = hasSeveralFamilies ? ` de la familia de ${fullName(head.person)}` : " de la familia";
+      return `¿Cuál es el sustento económico${family}? ¿A qué se dedican? (por ejemplo: venta de abarrotes, cultivo de arroz, mototaxi)`;
+    });
+};
+
+/* Lo que falta de la vivienda. Las solicitudes de antes de la ficha (2026-12-01) no traen estos datos. */
+const dwellingMissingOf = (dwelling: IDwellingInput, hasPhotos: boolean): string[] => {
+  const materials = [
+    ...(dwelling.wallMaterial == null ? ["las paredes"] : []),
+    ...(dwelling.roofMaterial == null ? ["el techo"] : []),
+    ...(dwelling.floorMaterial == null ? ["el piso"] : []),
+  ];
+  const isLocated = dwelling.latitude != null && dwelling.longitude != null;
+  return [
+    ...(dwelling.address?.trim() ? [] : ["La dirección de la vivienda (calle y número, o una referencia para llegar)."]),
+    ...(dwelling.isOwned == null ? ["¿La vivienda es propia?"] : []),
+    ...(materials.length > 0 ? [`¿De qué material son ${joinWithAnd(materials)} de la vivienda?`] : []),
+    ...(dwelling.waterSource == null ? ["¿De dónde sacan el agua? (red de la JASS, EPS Grau, cisterna, pozo…)"] : []),
+    ...(isLocated ? [] : ["La ubicación de la vivienda (puede enviarla por aquí desde WhatsApp)."]),
+    ...(hasPhotos ? [] : ["Fotos de la vivienda que sirvan como evidencia."]),
+  ];
+};
+
+/**
+ * Solicitud por aprobar: se pide confirmar si viven solo esas personas y, de una vez, todo lo que
+ * falta en una lista, para no escribirlo a mano (Thony, 2026-12-08).
+ */
 export const confirmationMessageOf = (
   recipientName: string | null,
-  { reference, memberCount, hasPhotos }: IConfirmationMessage,
+  { reference, members, dwelling, hasPhotos }: IConfirmationMessage,
 ): string => {
-  const people = memberCount === 1 ? "1 persona" : `${memberCount} personas`;
+  const headcountQuestion =
+    members.length === 1
+      ? "¿Nos confirma si en la vivienda vive una sola persona o falta alguien?"
+      : `¿Nos confirma si en la vivienda viven solo estas ${members.length} personas o falta alguien?`;
+  const missing = [
+    ...members.map(memberMissingOf).filter((item): item is string => item !== null),
+    ...livelihoodMissingOf(members),
+    ...dwellingMissingOf(dwelling, hasPhotos),
+  ];
   return [
     `${greetingOf(recipientName)} Esta es una copia de los datos registrados en el padrón de viviendas.`,
-    `¿Nos confirma si en la vivienda solo viven ${people}?`,
-    ...(hasPhotos ? [] : ["También necesitamos fotos de la vivienda que sirvan como evidencia. ¿Nos las puede enviar por aquí?"]),
+    `${headcountQuestion} Si falta alguien, envíenos su nombre completo, número de DNI, fecha de nacimiento y qué relación tiene con el jefe(a) de hogar.`,
+    ...(missing.length > 0
+      ? [`Para completar el registro, también nos falta:\n${missing.map((item) => `• ${item}`).join("\n")}`]
+      : []),
     `Código de solicitud: ${reference}`,
   ].join("\n\n");
 };
@@ -114,7 +208,12 @@ export const dwellingRowsOf = (dwelling: IDwellingInput & { neighborhoodId: stri
     { key: "center", label: "Centro poblado", value: populatedCenter?.name ?? neighborhood?.name ?? "—" },
     ...(neighborhood && !neighborhood.isWholeCenter ? [{ key: "barrio", label: "Barrio", value: neighborhood.name }] : []),
     { key: "status", label: "Estado", value: dwellingStatusLabels[dwelling.status] },
-    { key: "meter", label: "Medidor", value: dwelling.meterNumber ?? "Sin medidor" },
+    /* Las solicitudes de antes del campo (2026-12-08) no lo traen: cuentan con luz. */
+    {
+      key: "meter",
+      label: "Medidor",
+      value: dwelling.hasElectricity === false ? "No tiene luz propia" : (dwelling.meterNumber ?? "Sin medidor"),
+    },
     /* Las solicitudes de antes de la ficha (2026-12-01) no traen propia, techo, piso ni dirección. */
     { key: "owned", label: "Vivienda propia", value: ownershipText(dwelling.isOwned ?? null) ?? "No indicado" },
     {
@@ -131,6 +230,11 @@ export const dwellingRowsOf = (dwelling: IDwellingInput & { neighborhoodId: stri
       key: "floor",
       label: "Piso",
       value: floorMaterialText(dwelling.floorMaterial ?? null, dwelling.floorMaterialOther ?? null) ?? "No indicado",
+    },
+    {
+      key: "water",
+      label: "Agua",
+      value: waterSourceText(dwelling.waterSource ?? null, dwelling.waterSourceOther ?? null) ?? "No indicado",
     },
     ...(dwelling.address ? [{ key: "address", label: "Dirección", value: dwelling.address }] : []),
     { key: "location", label: "Ubicación", value: isLocated ? "Marcada en el mapa" : "Sin marcar" },

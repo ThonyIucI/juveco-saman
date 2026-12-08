@@ -8,11 +8,12 @@ import {
   ownershipText,
   roofMaterialText,
   wallMaterialText,
+  waterSourceText,
 } from "@juveco/shared/dwellings";
 import { type IFamilyMemberResource, type IFamilyResource, NEW_FAMILY, familyNameOf } from "@juveco/shared/families";
 import { fullName } from "@juveco/shared/people";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { BrickWall, House, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Share2, Signpost, Zap } from "lucide-react";
+import { BrickWall, Droplet, House, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Share2, Signpost, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
@@ -217,8 +218,13 @@ function DwellingPage() {
                   Datos
                 </SectionTitle>
                 <div className={DATA_ROWS_CLASS}>
+                  {/* Sin luz propia, eso dice el medidor (Thony, 2026-12-08). */}
                   <DataRow icon={Zap} label="Medidor">
-                    {dwelling.meterNumber ?? <MissingValue>Sin medidor</MissingValue>}
+                    {dwelling.hasElectricity ? (
+                      (dwelling.meterNumber ?? <MissingValue>Sin medidor</MissingValue>)
+                    ) : (
+                      <MissingValue>No tiene luz propia</MissingValue>
+                    )}
                   </DataRow>
                   <DataRow icon={KeyRound} label="Vivienda propia">
                     {ownershipText(dwelling.isOwned) ?? <MissingValue>No indicado</MissingValue>}
@@ -231,6 +237,9 @@ function DwellingPage() {
                   </DataRow>
                   <DataRow icon={Layers} label="Piso">
                     {floorMaterialText(dwelling.floorMaterial, dwelling.floorMaterialOther) ?? <MissingValue>No indicado</MissingValue>}
+                  </DataRow>
+                  <DataRow icon={Droplet} label="Agua">
+                    {waterSourceText(dwelling.waterSource, dwelling.waterSourceOther) ?? <MissingValue>No indicado</MissingValue>}
                   </DataRow>
                   <DataRow icon={Signpost} label="Dirección">
                     {dwelling.address ?? <MissingValue>Sin dirección</MissingValue>}

@@ -6,7 +6,7 @@ import InfoTip from "@/common/components/info-tip";
 import Select, { type IOption } from "@/common/components/select";
 import TextField from "@/common/components/text-field";
 
-/* Paredes, techo y piso comparten el valor «OTHER»: con él se pide cuál. */
+/* Paredes, techo, piso y agua comparten el valor «OTHER»: con él se pide cuál. */
 const OTHER_MATERIAL = "OTHER";
 
 type TErrors = readonly ({ message?: string } | undefined)[];
@@ -20,6 +20,10 @@ interface IMaterialFieldProps {
   value: string;
   otherValue: string;
   isOptional?: boolean;
+  /** Los textos de la lista y del «Otro»; por defecto, los de un material. El agua pone los suyos. */
+  placeholder?: string;
+  otherLabel?: string;
+  otherPlaceholder?: string;
   errors?: TErrors;
   otherErrors?: TErrors;
   onChange: (value: string) => void;
@@ -38,6 +42,9 @@ export default function MaterialField({
   value,
   otherValue,
   isOptional = false,
+  placeholder = "Elige el material",
+  otherLabel = "Especifica el material",
+  otherPlaceholder = "Ingresa el material",
   errors = [],
   otherErrors = [],
   onChange,
@@ -52,7 +59,7 @@ export default function MaterialField({
         <Select
           inputId={id}
           options={options}
-          placeholder="Elige el material"
+          placeholder={placeholder}
           isClearable={isOptional}
           isSearchable={false}
           isInvalid={errors.length > 0}
@@ -66,10 +73,10 @@ export default function MaterialField({
         <div className="sm:col-span-2">
           <TextField
             id={`${id}-other`}
-            label="Especifica el material"
+            label={otherLabel}
             autoComplete="off"
             maxLength={DWELLING_MATERIAL_OTHER_MAX_LENGTH}
-            placeholder="Ingresa el material"
+            placeholder={otherPlaceholder}
             value={otherValue}
             errors={otherErrors}
             onValueChange={onOtherChange}

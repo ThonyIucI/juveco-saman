@@ -4,6 +4,7 @@ import {
   type EFloorMaterial,
   type ERoofMaterial,
   type EWallMaterial,
+  type EWaterSource,
   isDwellingStatus,
 } from "@juveco/shared/dwellings";
 import type { IPhone } from "@juveco/shared/phones";
@@ -45,6 +46,10 @@ export const familyLabelOf = (familyPeople: IPersonDraft[], position: number): s
 export interface IDwellingDraft {
   neighborhoodId: string;
   meterNumber: string;
+  /** «No tiene luz propia» marcado = `false`. */
+  hasElectricity: boolean;
+  waterSource: EWaterSource | "";
+  waterSourceOther: string;
   status: EDwellingStatus;
   wallMaterial: EWallMaterial | "";
   wallMaterialOther: string;
@@ -75,6 +80,9 @@ export interface ISubmitterDraft {
 export const EMPTY_DWELLING: IDwellingDraft = {
   neighborhoodId: "",
   meterNumber: "",
+  hasElectricity: true,
+  waterSource: "",
+  waterSourceOther: "",
   status: DEFAULT_DWELLING_STATUS,
   wallMaterial: "",
   wallMaterialOther: "",

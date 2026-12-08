@@ -23,6 +23,9 @@ import {
   EFloorMaterial,
   ERoofMaterial,
   EWallMaterial,
+  EWaterSource,
+  DWELLING_WATER_SOURCE_INVALID_MESSAGE,
+  DWELLING_WATER_SOURCE_OTHER_REQUIRED_MESSAGE,
 } from "@juveco/shared/dwellings";
 import {
   EFamilyRelationship,
@@ -64,6 +67,13 @@ export const neighborhoodRequiredSchema = z
 
 const dwellingInputShape = {
   meterNumber: optionalText(DWELLING_METER_MAX_LENGTH, DWELLING_METER_LENGTH_MESSAGE),
+  /* Luz y agua: nuevos (Thony, 2026-12-08). Las solicitudes viejas no los traen. */
+  hasElectricity: z.boolean().default(true),
+  waterSource: z.enum(EWaterSource, DWELLING_WATER_SOURCE_INVALID_MESSAGE).nullable().default(null),
+  waterSourceOther: optionalText(
+    DWELLING_WALL_MATERIAL_OTHER_MAX_LENGTH,
+    DWELLING_WALL_MATERIAL_OTHER_LENGTH_MESSAGE,
+  ).default(null),
   latitude: z
     .number(DWELLING_LATITUDE_INVALID_MESSAGE)
     .min(DWELLING_LATITUDE_RANGE.min, DWELLING_LATITUDE_INVALID_MESSAGE)
@@ -106,9 +116,13 @@ interface IMaterials {
   roofMaterialOther: string | null;
   floorMaterial: EFloorMaterial | null;
   floorMaterialOther: string | null;
+  waterSource: EWaterSource | null;
+  waterSourceOther: string | null;
+  hasElectricity: boolean;
+  meterNumber: string | null;
 }
 
-/* Paredes, techo y piso comparten el valor «OTHER». */
+/* Paredes, techo, piso y agua comparten el valor «OTHER». */
 const OTHER_MATERIAL: string = "OTHER";
 
 /* Con «Otro» hay que decir cuál; con cualquier otro material, el texto sobra y se descarta. */
@@ -116,6 +130,7 @@ const MATERIAL_OTHER_RULES = [
   { material: "wallMaterial", other: "wallMaterialOther", message: DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE },
   { material: "roofMaterial", other: "roofMaterialOther", message: DWELLING_ROOF_MATERIAL_OTHER_REQUIRED_MESSAGE },
   { material: "floorMaterial", other: "floorMaterialOther", message: DWELLING_FLOOR_MATERIAL_OTHER_REQUIRED_MESSAGE },
+  { material: "waterSource", other: "waterSourceOther", message: DWELLING_WATER_SOURCE_OTHER_REQUIRED_MESSAGE },
 ] as const;
 
 const addMaterialIssues = (value: IMaterials & { latitude: number | null; longitude: number | null }, context: z.RefinementCtx) => {
@@ -134,6 +149,9 @@ const withoutStaleOtherMaterial = <TValue extends IMaterials>(value: TValue): TV
   wallMaterialOther: value.wallMaterial === EWallMaterial.OTHER ? value.wallMaterialOther : null,
   roofMaterialOther: value.roofMaterial === ERoofMaterial.OTHER ? value.roofMaterialOther : null,
   floorMaterialOther: value.floorMaterial === EFloorMaterial.OTHER ? value.floorMaterialOther : null,
+  waterSourceOther: value.waterSource === EWaterSource.OTHER ? value.waterSourceOther : null,
+  /* Sin luz propia no hay medidor. */
+  meterNumber: value.hasElectricity ? value.meterNumber : null,
 });
 
 /* El barrio es opcional: solo viaja cuando el superadmin lo corrige (lo controla la ruta). */

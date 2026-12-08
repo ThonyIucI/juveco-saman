@@ -1,7 +1,6 @@
 import {
   type ICensusSubmissionResource,
   ECensusSubmissionStatus,
-  isOpenSubmissionStatus,
   submissionReferenceOf,
 } from "@juveco/shared/census-submissions";
 import { Button } from "@juveco/ui/components/button";
@@ -61,8 +60,10 @@ const pendingLabel = (count: number) =>
   count === 0 ? "Nada por revisar" : count === 1 ? "1 por revisar" : `${count} por revisar`;
 
 /* Como los tabs de pago de los bingos: «Pendientes» siempre; las otras, solo si hay alguna. */
+/* «En revisión» con su propio tab (Thony, 2026-12-08): ya se le escribió a la familia y se espera su respuesta. */
 const STATUS_TABS = [
   ECensusSubmissionStatus.PENDING,
+  ECensusSubmissionStatus.IN_REVIEW,
   ECensusSubmissionStatus.APPROVED,
   ECensusSubmissionStatus.REJECTED,
 ] as const;
@@ -70,22 +71,10 @@ type TStatusTab = (typeof STATUS_TABS)[number];
 
 const statusTabLabels: Record<TStatusTab, string> = {
   [ECensusSubmissionStatus.PENDING]: "Pendientes",
+  [ECensusSubmissionStatus.IN_REVIEW]: "En revisión",
   [ECensusSubmissionStatus.APPROVED]: "Aprobadas",
   [ECensusSubmissionStatus.REJECTED]: "Rechazadas",
 };
-
-/* Las en revisión siguen en «Pendientes» (Thony, 2026-12-03): todavía falta aprobarlas o rechazarlas. */
-const tabOf = (status: ECensusSubmissionStatus): TStatusTab =>
-  isOpenSubmissionStatus(status)
-    ? ECensusSubmissionStatus.PENDING
-    : (status as ECensusSubmissionStatus.APPROVED | ECensusSubmissionStatus.REJECTED);
-
-/*
-  Dentro de «Pendientes», las que nadie ha visto antes que las que esperan respuesta de la familia;
-  cada grupo por orden de llegada (`sort` es estable y la lista ya viene de la más antigua).
-*/
-const unseenFirst = (first: ICensusSubmissionResource, second: ICensusSubmissionResource): number =>
-  Number(first.status === ECensusSubmissionStatus.IN_REVIEW) - Number(second.status === ECensusSubmissionStatus.IN_REVIEW);
 
 /* «Nada por revisar» en pendientes sin búsqueda: es lo normal, no un lugar vacío. */
 const emptyTitle = (term: string, tab: TStatusTab, hasPlaceSubmissions: boolean): string => {
@@ -139,16 +128,14 @@ function SubmissionsPage() {
   /* Lugar y búsqueda primero: los contadores de los tabs cuentan sobre lo que queda. */
   const matching = placeSubmissions.filter((submission) => matchesTerm(submission, term));
   const countOf = (tab: TStatusTab, list: ICensusSubmissionResource[]) =>
-    list.filter((submission) => tabOf(submission.status) === tab).length;
+    list.filter((submission) => submission.status === tab).length;
   const tabs = STATUS_TABS.filter(
     (status) => status === ECensusSubmissionStatus.PENDING || countOf(status, placeSubmissions) > 0,
   );
   const currentTab: TStatusTab =
     isStatusTab(filters.status) && tabs.includes(filters.status) ? filters.status : ECensusSubmissionStatus.PENDING;
   const isPendingTab = currentTab === ECensusSubmissionStatus.PENDING;
-  const submissions = matching
-    .filter((submission) => tabOf(submission.status) === currentTab)
-    .sort(unseenFirst);
+  const submissions = matching.filter((submission) => submission.status === currentTab);
   const isLoading = ListSubmissions.loading && ListSubmissions.submissions === null;
   /* «Por revisar»: las que nadie ha visto (las en revisión ya se atendieron y esperan a la familia). */
   const pendingCount = placeSubmissions.filter(

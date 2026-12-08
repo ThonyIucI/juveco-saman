@@ -151,7 +151,43 @@ export const floorMaterialLabels: Record<EFloorMaterial, string> = {
 
 export const isFloorMaterial = (value: string): value is EFloorMaterial => value in floorMaterialLabels;
 
-/* Paredes, techo y piso comparten el valor «OTHER»: con él se muestra lo que se especificó. */
+/**
+ * De dónde saca el agua la vivienda (Thony, 2026-12-08). Basada en «abastecimiento de agua» del
+ * censo del INEI, con lo de la zona: la red de la JASS del caserío, la de EPS Grau y la compra
+ * a cisterna.
+ */
+export enum EWaterSource {
+  JASS_NETWORK = "JASS_NETWORK",
+  EPS_NETWORK = "EPS_NETWORK",
+  PUBLIC_TAP = "PUBLIC_TAP",
+  TANKER = "TANKER",
+  WELL = "WELL",
+  RIVER = "RIVER",
+  NEIGHBOR = "NEIGHBOR",
+  OTHER = "OTHER",
+}
+
+export const waterSourceLabels: Record<EWaterSource, string> = {
+  [EWaterSource.JASS_NETWORK]: "Red de la JASS",
+  [EWaterSource.EPS_NETWORK]: "Red pública de EPS Grau",
+  [EWaterSource.PUBLIC_TAP]: "Pilón o pileta de uso público",
+  [EWaterSource.TANKER]: "Compra a camión cisterna",
+  [EWaterSource.WELL]: "Pozo",
+  [EWaterSource.RIVER]: "Río, canal, acequia o manantial",
+  [EWaterSource.NEIGHBOR]: "Del vecino",
+  [EWaterSource.OTHER]: "Otro",
+};
+
+export const isWaterSource = (value: string): value is EWaterSource => value in waterSourceLabels;
+
+export const DWELLING_WATER_SOURCE_INVALID_MESSAGE = "Elige de dónde sacan el agua.";
+export const DWELLING_WATER_SOURCE_OTHER_REQUIRED_MESSAGE = "Especifica de dónde sacan el agua.";
+
+/** «Sí» / «No» para la luz propia; las solicitudes de antes del campo (2026-12-08) no lo traen. */
+export const electricityText = (hasElectricity: boolean | undefined): string | null =>
+  hasElectricity === undefined ? null : hasElectricity ? "Sí" : "No";
+
+/* Paredes, techo, piso y agua comparten el valor «OTHER»: con él se muestra lo que se especificó. */
 const OTHER_MATERIAL: string = "OTHER";
 
 const materialText = <TMaterial extends string>(
@@ -175,6 +211,9 @@ export const roofMaterialText = (material: ERoofMaterial | null, other: string |
 export const floorMaterialText = (material: EFloorMaterial | null, other: string | null): string | null =>
   materialText(floorMaterialLabels, material, other);
 
+export const waterSourceText = (source: EWaterSource | null, other: string | null): string | null =>
+  materialText(waterSourceLabels, source, other);
+
 /** «Sí» / «No» / `null` para la vivienda propia. */
 export const ownershipText = (isOwned: boolean | null): string | null =>
   isOwned === null ? null : isOwned ? "Sí" : "No";
@@ -187,6 +226,15 @@ export const mapsUrlOf = (latitude: number | null, longitude: number | null): st
 export interface IDwellingInput {
   /** `null` = sin medidor. */
   meterNumber: string | null;
+  /**
+   * `false` = «No tiene luz propia» (Thony, 2026-12-08): entonces no hay medidor. Las solicitudes
+   * de antes no lo traen.
+   */
+  hasElectricity: boolean;
+  /** De dónde sacan el agua; `null` = no se sabe. */
+  waterSource: EWaterSource | null;
+  /** Solo con «Otro» (máx. 120). */
+  waterSourceOther: string | null;
   /** Dirección o referencia escrita (máx. 160); la ubicación exacta es el pin. */
   address: string | null;
   latitude: number | null;

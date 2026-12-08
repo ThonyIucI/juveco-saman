@@ -6,6 +6,7 @@ import {
   ownershipText,
   roofMaterialText,
   wallMaterialText,
+  waterSourceText,
 } from "@juveco/shared/dwellings";
 import {
   EFamilyRelationship,
@@ -25,6 +26,7 @@ import {
 import type { ReactNode } from "react";
 
 import CensusEvidence from "@/modules/dwellings/components/census-evidence";
+import { STATUS_SOLID_CLASS } from "@/modules/dwellings/utils/dwelling-status-styles";
 import {
   type ICensusEvent,
   formatEventTime,
@@ -173,6 +175,8 @@ export default function CensusSheet({ dwelling, family, familyIndex, event, phot
     { label: "Techo", value: roofMaterialText(dwelling.roofMaterial, dwelling.roofMaterialOther) ?? NOT_GIVEN },
     { label: "Paredes", value: wallMaterialText(dwelling.wallMaterial, dwelling.wallMaterialOther) ?? NOT_GIVEN },
     { label: "Piso", value: floorMaterialText(dwelling.floorMaterial, dwelling.floorMaterialOther) ?? NOT_GIVEN },
+    { label: "Agua", value: waterSourceText(dwelling.waterSource, dwelling.waterSourceOther) ?? NOT_GIVEN },
+    { label: "Luz propia", value: dwelling.hasElectricity ? "Sí" : "No" },
   ];
 
   /*
@@ -198,15 +202,23 @@ export default function CensusSheet({ dwelling, family, familyIndex, event, phot
           <h2 className="text-sm font-bold tracking-wide">EMPADRONAMIENTO FAMILIAR Y MEDIOS DE VIDA</h2>
           <p className="text-base font-bold">{familyNameOf(head)}</p>
         </div>
-        <div className="flex gap-4 text-xs">
-          <span>
-            Vivienda: <span className="font-bold">{dwelling.code}</span>
-          </span>
+        <div className="flex items-center gap-4 text-xs">
           {familyCount > 1 && (
             <span>
               Familia: <span className="font-bold">{`${familyIndex + 1} de ${familyCount}`}</span>
             </span>
           )}
+          {/* El código y, debajo, el estado, en un recuadro del color del estado (Thony, 2026-12-08). */}
+          <dl className={cn("rounded-sm px-3 py-1.5 leading-snug", STATUS_SOLID_CLASS[dwelling.status])}>
+            <div className="flex gap-1">
+              <dt>Vivienda:</dt>
+              <dd className="font-bold">{dwelling.code}</dd>
+            </div>
+            <div className="flex gap-1">
+              <dt>Estado:</dt>
+              <dd className="font-bold">{dwellingStatusLabels[dwelling.status]}</dd>
+            </div>
+          </dl>
         </div>
       </header>
 

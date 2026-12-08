@@ -11,10 +11,12 @@ import {
   DWELLING_ROOF_MATERIAL_OTHER_REQUIRED_MESSAGE,
   DWELLING_TEXT_MAX_LENGTH,
   DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE,
+  DWELLING_WATER_SOURCE_OTHER_REQUIRED_MESSAGE,
   EDwellingStatus,
   EFloorMaterial,
   ERoofMaterial,
   EWallMaterial,
+  EWaterSource,
   type IDwellingDetailResource,
   type IDwellingInput,
   type IDwellingResource,
@@ -22,6 +24,7 @@ import {
   isFloorMaterial,
   isRoofMaterial,
   isWallMaterial,
+  isWaterSource,
   meterAlreadyUsedMessage,
 } from "@juveco/shared/dwellings";
 import { type TPopulatedCenterId, wholeCenterZoneOf } from "@juveco/shared/neighborhoods";
@@ -47,6 +50,7 @@ import { useSessionRole } from "@/common/hooks/use-session-role";
 import { useLocalPhotos } from "@/common/hooks/use-local-photos";
 import DwellingPhotoManager, { type IPhotoController } from "@/modules/dwellings/components/dwelling-photo-manager";
 import MaterialField from "@/modules/dwellings/components/material-field";
+import NoElectricityField from "@/modules/dwellings/components/no-electricity-field";
 import { useDwellingPhotos } from "@/modules/dwellings/hooks/use-dwelling-photos";
 import { useFindMeterMatches } from "@/modules/dwellings/hooks/use-find-meter-matches";
 import { useGetNextDwellingCode } from "@/modules/dwellings/hooks/use-get-next-dwelling-code";
@@ -62,6 +66,8 @@ import {
   type TOwnership,
   WALL_MATERIAL_HELP,
   WALL_MATERIAL_OPTIONS,
+  WATER_SOURCE_HELP,
+  WATER_SOURCE_OPTIONS,
   isOwnedOf,
   ownershipOf,
 } from "@/modules/dwellings/utils/dwelling-options";
@@ -81,6 +87,9 @@ const OWNERSHIP_LABEL_ID = "dwelling-ownership-label";
 interface IDwellingFormValues {
   neighborhoodId: string;
   meterNumber: string;
+  hasElectricity: boolean;
+  waterSource: EWaterSource | "";
+  waterSourceOther: string;
   status: EDwellingStatus;
   wallMaterial: EWallMaterial | "";
   wallMaterialOther: string;
@@ -103,6 +112,7 @@ const STEPS: readonly { title: string; fields: readonly TFieldName[] }[] = [
     fields: [
       "neighborhoodId",
       "meterNumber",
+      "hasElectricity",
       "status",
       "ownership",
       "wallMaterial",
@@ -111,6 +121,8 @@ const STEPS: readonly { title: string; fields: readonly TFieldName[] }[] = [
       "roofMaterialOther",
       "floorMaterial",
       "floorMaterialOther",
+      "waterSource",
+      "waterSourceOther",
     ],
   },
   { title: "Ubicación", fields: ["address", "position"] },
@@ -133,6 +145,10 @@ const sourceOf = (dwelling: IDwellingResource): TDwellingSource => ({ ...dwellin
 const buildDefaults = (dwelling?: TDwellingSource, defaultNeighborhoodId = ""): IDwellingFormValues => ({
   neighborhoodId: dwelling?.neighborhoodId ?? defaultNeighborhoodId,
   meterNumber: dwelling?.meterNumber ?? "",
+  /* Una solicitud de antes del campo (2026-12-08) no lo trae: con luz. */
+  hasElectricity: dwelling?.hasElectricity ?? true,
+  waterSource: dwelling?.waterSource ?? "",
+  waterSourceOther: dwelling?.waterSourceOther ?? "",
   status: dwelling?.status ?? DEFAULT_DWELLING_STATUS,
   wallMaterial: dwelling?.wallMaterial ?? "",
   wallMaterialOther: dwelling?.wallMaterialOther ?? "",
@@ -153,8 +169,12 @@ const toPayload = (value: IDwellingFormValues): IDwellingInput => {
   const wall = isWallMaterial(value.wallMaterial) ? value.wallMaterial : null;
   const roof = isRoofMaterial(value.roofMaterial) ? value.roofMaterial : null;
   const floor = isFloorMaterial(value.floorMaterial) ? value.floorMaterial : null;
+  const water = isWaterSource(value.waterSource) ? value.waterSource : null;
   return {
-    meterNumber: value.meterNumber.trim() || null,
+    meterNumber: value.hasElectricity ? value.meterNumber.trim() || null : null,
+    hasElectricity: value.hasElectricity,
+    waterSource: water,
+    waterSourceOther: water === EWaterSource.OTHER ? value.waterSourceOther.trim() || null : null,
     address: value.address.trim() || null,
     latitude: value.position?.latitude ?? null,
     longitude: value.position?.longitude ?? null,
@@ -284,6 +304,7 @@ export default function DwellingFormModal({
   const isDirty = useStore(form.store, (state) => state.isDirty);
   const neighborhoodId = useStore(form.store, (state) => state.values.neighborhoodId);
   const meterNumber = useStore(form.store, (state) => state.values.meterNumber);
+  const hasElectricity = useStore(form.store, (state) => state.values.hasElectricity);
   const position = useStore(form.store, (state) => state.values.position);
   const trimmedMeter = meterNumber.trim();
   /* Una vivienda guardada que el superadmin pasa a otro barrio: recibe otro código. */
@@ -397,7 +418,7 @@ export default function DwellingFormModal({
   };
 
   const confirmDescription = pending
-    ? pending.payload.meterNumber
+    ? pending.payload.meterNumber || !pending.payload.hasElectricity
       ? `Se le asignará el código ${pending.code}.`
       : `Esta vivienda no tiene medidor. Se le asignará el código ${pending.code}.`
     : undefined;
@@ -532,7 +553,8 @@ export default function DwellingFormModal({
                     inputMode="numeric"
                     autoComplete="off"
                     maxLength={DWELLING_METER_MAX_LENGTH}
-                    placeholder="Ingresa el número de medidor"
+                    placeholder={hasElectricity ? "Ingresa el número de medidor" : "Sin luz propia"}
+                    disabled={!hasElectricity}
                     value={field.state.value}
                     errors={field.state.meta.errors}
                     onBlur={field.handleBlur}
@@ -546,6 +568,22 @@ export default function DwellingFormModal({
                     </p>
                   )}
                 </div>
+              )}
+            </form.Field>
+
+            {/* Al lado del medidor: sin luz propia, el medidor se vacía (Thony, 2026-12-08). */}
+            <form.Field name="hasElectricity">
+              {(field) => (
+                <NoElectricityField
+                  id={field.name}
+                  hasElectricity={field.state.value}
+                  onChange={(value) => {
+                    field.handleChange(value);
+                    if (!value) {
+                      form.setFieldValue("meterNumber", "");
+                    }
+                  }}
+                />
               )}
             </form.Field>
 
@@ -670,6 +708,41 @@ export default function DwellingFormModal({
                       otherValue={otherField.state.value}
                       otherErrors={otherField.state.meta.errors}
                       onChange={(value) => materialField.handleChange(value as EFloorMaterial | "")}
+                      onOtherChange={otherField.handleChange}
+                    />
+                  )}
+                </form.Field>
+              )}
+            </form.Field>
+
+            {/* De dónde sacan el agua (Thony, 2026-12-08): la misma forma que los materiales. */}
+            <form.Field name="waterSource">
+              {(sourceField) => (
+                <form.Field
+                  name="waterSourceOther"
+                  validators={{
+                    onSubmit: ({ value, fieldApi }) =>
+                      otherRequired(
+                        fieldApi.form.getFieldValue("waterSource"),
+                        value,
+                        DWELLING_WATER_SOURCE_OTHER_REQUIRED_MESSAGE,
+                      ),
+                  }}
+                >
+                  {(otherField) => (
+                    <MaterialField
+                      id={sourceField.name}
+                      label="Agua"
+                      help={WATER_SOURCE_HELP}
+                      options={WATER_SOURCE_OPTIONS}
+                      isOptional
+                      placeholder="Elige de dónde sacan el agua"
+                      otherLabel="Especifica de dónde sacan el agua"
+                      otherPlaceholder="Ingresa de dónde sacan el agua"
+                      value={sourceField.state.value}
+                      otherValue={otherField.state.value}
+                      otherErrors={otherField.state.meta.errors}
+                      onChange={(value) => sourceField.handleChange(value as EWaterSource | "")}
                       onOtherChange={otherField.handleChange}
                     />
                   )}
