@@ -1,11 +1,12 @@
 import { Badge } from "@juveco/ui/components/badge";
 import { ECensusSubmissionStatus, censusSubmissionStatusLabels } from "@juveco/shared/census-submissions";
 
-type TBadgeColor = "yellow" | "success" | "neutral";
+type TBadgeColor = "yellow" | "primary" | "success" | "neutral";
 
-/* Pendiente resalta; lo ya revisado queda tranquilo. El texto va siempre. */
+/* Pendiente resalta; en revisión (esperando a la familia), en el color de marca; lo ya revisado queda tranquilo. */
 const STATUS_COLOR: Record<ECensusSubmissionStatus, TBadgeColor> = {
   [ECensusSubmissionStatus.PENDING]: "yellow",
+  [ECensusSubmissionStatus.IN_REVIEW]: "primary",
   [ECensusSubmissionStatus.APPROVED]: "success",
   [ECensusSubmissionStatus.REJECTED]: "neutral",
 };

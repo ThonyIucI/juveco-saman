@@ -15,6 +15,7 @@ import InfoTip from "@/common/components/info-tip";
 import Modal from "@/common/components/modal";
 import PhoneInput from "@/common/components/phone-input";
 import Select, { type IOption } from "@/common/components/select";
+import { clearFormSubmitErrors } from "@/common/utils/form-errors";
 import { publicLookupDocumentRequest } from "@/modules/census/services/census.service";
 import FamilyLivelihoodFields from "@/modules/dwellings/components/family-livelihood-fields";
 import { RELATIONSHIP_OPTIONS } from "@/modules/dwellings/components/member-family-fields";
@@ -272,6 +273,7 @@ export default function CensusPersonModal({
 
   const submit = (isContinue: boolean) => {
     setShouldContinue(isContinue);
+    clearFormSubmitErrors(form);
     form.handleSubmit();
   };
 

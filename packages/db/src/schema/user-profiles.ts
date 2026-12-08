@@ -29,6 +29,8 @@ export const userProfiles = sqliteTable(
     gestationMonths: integer("gestation_months"),
     /* Solo con discapacidad. */
     disabilityType: text("disability_type").$type<EDisabilityType>(),
+    /* Solo con el tipo «Otra»: cuál es; máx. 160 en la validación. */
+    disabilityOther: text("disability_other"),
     /* Solo con enfermedad crónica: cuál; máx. 160 en la validación. */
     chronicIllness: text("chronic_illness"),
     ...timestamps(),

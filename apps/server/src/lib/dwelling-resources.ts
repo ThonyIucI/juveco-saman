@@ -74,6 +74,7 @@ interface IMemberRow {
   personalDamage: EPersonalDamage | null;
   gestationMonths: number | null;
   disabilityType: EDisabilityType | null;
+  disabilityOther: string | null;
   chronicIllness: string | null;
   conditionNote: string | null;
 }
@@ -92,6 +93,7 @@ const selectMemberRows = async (db: TDb, dwellingId?: string): Promise<IMemberRo
       personalDamage: userProfiles.personalDamage,
       gestationMonths: userProfiles.gestationMonths,
       disabilityType: userProfiles.disabilityType,
+      disabilityOther: userProfiles.disabilityOther,
       chronicIllness: userProfiles.chronicIllness,
       conditionNote: userProfiles.conditionNote,
     })
@@ -154,6 +156,7 @@ const toMemberResource = (
   personalDamage: row.personalDamage,
   gestationMonths: row.gestationMonths,
   disabilityType: row.disabilityType,
+  disabilityOther: row.disabilityOther,
   chronicIllness: row.chronicIllness,
   conditionNote: row.conditionNote,
 });

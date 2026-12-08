@@ -5,7 +5,9 @@ import { PERSON_NAME_MAX_LENGTH, fullName } from "@juveco/shared/people";
 import {
   CHRONIC_ILLNESS_MAX_LENGTH,
   CONDITION_NOTE_MAX_LENGTH,
+  DISABILITY_OTHER_MAX_LENGTH,
   DOCUMENT_NUMBER_LENGTH,
+  EDisabilityType,
   EGender,
   EUserCondition,
   GESTATION_MONTHS_RANGE,
@@ -484,6 +486,31 @@ function ConditionDetailFields({ form, isPregnant, hasDisability, hasChronicIlln
             </div>
           )}
         </form.Field>
+      )}
+
+      {/* «Otra»: hay que decir cuál, al lado del tipo. */}
+      {hasDisability && (
+        <form.Subscribe selector={(state: { values: { disabilityType: string } }) => state.values.disabilityType}>
+          {(disabilityType: string) =>
+            disabilityType === EDisabilityType.OTHER && (
+              <form.Field name="disabilityOther">
+                {(field) => (
+                  <TextField
+                    id={field.name}
+                    label="¿Qué discapacidad tiene?"
+                    autoComplete="off"
+                    maxLength={DISABILITY_OTHER_MAX_LENGTH}
+                    placeholder="Ingresa la discapacidad"
+                    value={field.state.value}
+                    errors={field.state.meta.errors}
+                    onBlur={field.handleBlur}
+                    onValueChange={field.handleChange}
+                  />
+                )}
+              </form.Field>
+            )
+          }
+        </form.Subscribe>
       )}
 
       {hasChronicIllness && (

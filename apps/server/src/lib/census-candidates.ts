@@ -169,6 +169,7 @@ export const mergedPersonBody = (
       personalDamage: details ? details.personalDamage : profile.personalDamage,
       gestationMonths: details ? details.gestationMonths : profile.gestationMonths,
       disabilityType: details ? details.disabilityType : profile.disabilityType,
+      disabilityOther: details ? details.disabilityOther : profile.disabilityOther,
       chronicIllness: details ? details.chronicIllness : profile.chronicIllness,
     },
   };

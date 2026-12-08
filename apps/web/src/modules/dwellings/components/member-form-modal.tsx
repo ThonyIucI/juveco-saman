@@ -24,6 +24,7 @@ import Modal from "@/common/components/modal";
 import PhoneInput from "@/common/components/phone-input";
 import Select, { type IOption } from "@/common/components/select";
 import TextField from "@/common/components/text-field";
+import { clearFormSubmitErrors } from "@/common/utils/form-errors";
 import { EMPTY_PHONE, buildPersonDefaults } from "@/common/utils/person-form";
 import FamilyLivelihoodFields from "@/modules/dwellings/components/family-livelihood-fields";
 import MemberFamilyFields from "@/modules/dwellings/components/member-family-fields";
@@ -346,6 +347,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
 
   const submitAndContinue = () => {
     continueRef.current = true;
+    clearFormSubmitErrors(form);
     form.handleSubmit();
   };
 
@@ -400,6 +402,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
             /* Mientras busca duplicados o trae a la persona del DNI, un Enter no guarda. */
             if (!form.state.isSubmitting && !isChecking && !isLinking) {
               continueRef.current = false;
+              clearFormSubmitErrors(form);
               form.handleSubmit();
             }
           }}

@@ -18,6 +18,7 @@ import {
   type ICensusSubmitterLookup,
   censusMemberTakenMessage,
   familyIndexOf,
+  isOpenSubmissionStatus,
 } from "@juveco/shared/census-submissions";
 import { EFamilyRelationship } from "@juveco/shared/families";
 import { neighborhoodOf } from "@juveco/shared/neighborhoods";
@@ -178,11 +179,13 @@ export const findSubmitterName = async (db: TDb, phone: IPhone): Promise<ICensus
 
 /**
  * Las solicitudes, de la más antigua a la más reciente: se atienden por orden de llegada (Thony,
- * 2026-12-03). El panel las separa por estado en tabs.
+ * 2026-12-03). Las pendientes sin ver van antes que las en revisión (que esperan respuesta de la
+ * familia). El panel las separa por estado en tabs.
  */
 export const listSubmissions = async (db: TDb): Promise<ICensusSubmissionResource[]> => {
   const rows = await db.select().from(censusSubmissions).orderBy(asc(censusSubmissions.createdAt));
-  return rows.map(toResource);
+  const isUnseen = (row: TSubmissionRow) => row.status === ECensusSubmissionStatus.PENDING;
+  return [...rows.filter(isUnseen), ...rows.filter((row) => !isUnseen(row))].map(toResource);
 };
 
 const findSubmissionRow = async (db: TDb, id: string): Promise<TSubmissionRow> => {
@@ -237,7 +240,7 @@ const candidatesOf = (db: TDb, payload: TPayload, matches: (ICensusMemberMatch |
 
 export const findSubmissionDetail = async (db: TDb, id: string): Promise<ICensusSubmissionDetailResource> => {
   const row = await findSubmissionRow(db, id);
-  const isPending = row.status === ECensusSubmissionStatus.PENDING;
+  const isPending = isOpenSubmissionStatus(row.status);
   const matches = await findMatches(db, row.payload);
   return {
     ...toResource(row),
@@ -255,10 +258,27 @@ export const findSubmissionDetail = async (db: TDb, id: string): Promise<ICensus
   };
 };
 
+/* Pendiente o en revisión: todavía se puede corregir, aprobar o rechazar. */
 const assertPending = (row: TSubmissionRow) => {
-  if (row.status !== ECensusSubmissionStatus.PENDING) {
+  if (!isOpenSubmissionStatus(row.status)) {
     throw conflict(CENSUS_NOT_PENDING_MESSAGE);
   }
+};
+
+/**
+ * Ya se le mandó a la familia el mensaje para que confirme sus datos: pasa a «En revisión» hasta
+ * que se apruebe o se rechace. Si ya lo estaba, no cambia nada.
+ */
+export const markSubmissionNotified = async (db: TDb, id: string): Promise<void> => {
+  const row = await findSubmissionRow(db, id);
+  assertPending(row);
+  if (row.status === ECensusSubmissionStatus.IN_REVIEW) {
+    return;
+  }
+  await db
+    .update(censusSubmissions)
+    .set({ status: ECensusSubmissionStatus.IN_REVIEW })
+    .where(and(eq(censusSubmissions.id, id), eq(censusSubmissions.status, ECensusSubmissionStatus.PENDING)));
 };
 
 /*

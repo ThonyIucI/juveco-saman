@@ -28,6 +28,8 @@ import {
   EFamilyRelationship,
   ELivelihood,
   FAMILY_ACTIVITY_LENGTH_MESSAGE,
+  FAMILY_ACTIVITY_OTHER_REQUIRED_MESSAGE,
+  isActivityTypeRequired,
   FAMILY_ACTIVITY_MAX_LENGTH,
   FAMILY_CONTACT_NAME_LENGTH_MESSAGE,
   FAMILY_CONTACT_NAME_MAX_LENGTH,
@@ -167,8 +169,13 @@ export const livelihoodSchema = z.object({
     /* Obligatorio (Thony, 2026-12-02): hay que saber de qué vive la familia. */
     .min(1, FAMILY_LIVELIHOOD_REQUIRED_MESSAGE)
     .transform((values) => [...new Set(values)]),
-  activityType: optionalText(FAMILY_ACTIVITY_MAX_LENGTH, FAMILY_ACTIVITY_LENGTH_MESSAGE),
-});
+    activityType: optionalText(FAMILY_ACTIVITY_MAX_LENGTH, FAMILY_ACTIVITY_LENGTH_MESSAGE),
+  })
+  .superRefine((value, context) => {
+    if (isActivityTypeRequired(value.livelihoods) && !value.activityType) {
+      context.addIssue({ code: "custom", path: ["activityType"], message: FAMILY_ACTIVITY_OTHER_REQUIRED_MESSAGE });
+    }
+  });
 
 export const contactSchema = z
   .object({

@@ -28,6 +28,7 @@ export const loadUserProfile = async (db: TDb, userId: string): Promise<IUserPro
     personalDamage: row?.personalDamage ?? null,
     gestationMonths: row?.gestationMonths ?? null,
     disabilityType: row?.disabilityType ?? null,
+    disabilityOther: row?.disabilityOther ?? null,
     chronicIllness: row?.chronicIllness ?? null,
     conditions: conditionRows.map((conditionRow) => conditionRow.condition),
   };
@@ -47,6 +48,7 @@ export const profileStatements = (db: TDb, userId: string, details: TUserProfile
     personalDamage: details.personalDamage ?? null,
     gestationMonths: details.gestationMonths ?? null,
     disabilityType: details.disabilityType ?? null,
+    disabilityOther: details.disabilityOther ?? null,
     chronicIllness: details.chronicIllness ?? null,
   };
   const hasColumnsData = Object.values(columns).some((value) => value !== null);

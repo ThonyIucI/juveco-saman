@@ -10,17 +10,29 @@ import type { IUserProfileInput } from "./user-profiles";
  * formulario público. No toca usuarios ni viviendas hasta que un admin lo aprueba.
  */
 
+/**
+ * - `PENDING`: llegó y nadie la ha visto.
+ * - `IN_REVIEW`: ya se le mandó a la familia el mensaje para que confirme sus datos y se espera su
+ *   respuesta (Thony, 2026-12-03). Se sigue corrigiendo, aprobando o rechazando como una pendiente.
+ * - `APPROVED` / `REJECTED`: ya decidida.
+ */
 export enum ECensusSubmissionStatus {
   PENDING = "PENDING",
+  IN_REVIEW = "IN_REVIEW",
   APPROVED = "APPROVED",
   REJECTED = "REJECTED",
 }
 
 export const censusSubmissionStatusLabels: Record<ECensusSubmissionStatus, string> = {
   [ECensusSubmissionStatus.PENDING]: "Pendiente",
+  [ECensusSubmissionStatus.IN_REVIEW]: "En revisión",
   [ECensusSubmissionStatus.APPROVED]: "Aprobada",
   [ECensusSubmissionStatus.REJECTED]: "Rechazada",
 };
+
+/** Todavía sin decidir (pendiente o en revisión): se corrige, se aprueba o se rechaza. */
+export const isOpenSubmissionStatus = (status: ECensusSubmissionStatus): boolean =>
+  status === ECensusSubmissionStatus.PENDING || status === ECensusSubmissionStatus.IN_REVIEW;
 
 export const CENSUS_MEMBERS_MAX = 20;
 /* Envíos por IP en una hora: de sobra para un voluntario que censa casa por casa. */

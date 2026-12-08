@@ -17,8 +17,12 @@ import {
   CHRONIC_ILLNESS_REQUIRED_MESSAGE,
   CONDITION_NOTE_LENGTH_MESSAGE,
   CONDITION_NOTE_MAX_LENGTH,
+  DISABILITY_OTHER_LENGTH_MESSAGE,
+  DISABILITY_OTHER_MAX_LENGTH,
+  DISABILITY_OTHER_REQUIRED_MESSAGE,
   DISABILITY_TYPE_INVALID_MESSAGE,
   DOCUMENT_NUMBER_INVALID_MESSAGE,
+  EDisabilityType,
   type EGender,
   GENDER_INVALID_MESSAGE,
   GESTATION_MONTHS_INVALID_MESSAGE,
@@ -135,6 +139,7 @@ export const personFormSchema = z.object({
   personalDamage: z.string(),
   gestationMonths: z.string(),
   disabilityType: z.string(),
+  disabilityOther: z.string().max(DISABILITY_OTHER_MAX_LENGTH, DISABILITY_OTHER_LENGTH_MESSAGE),
   chronicIllness: z.string().max(CHRONIC_ILLNESS_MAX_LENGTH, CHRONIC_ILLNESS_LENGTH_MESSAGE),
 });
 
@@ -152,7 +157,10 @@ const CONDITION_DETAILS = [
  * campo: así se exige aunque la pestaña con las condiciones no esté abierta al guardar.
  */
 export const addConditionDetailIssues = (
-  value: Pick<TPersonFormValues, "conditions" | "gestationMonths" | "disabilityType" | "chronicIllness">,
+  value: Pick<
+    TPersonFormValues,
+    "conditions" | "gestationMonths" | "disabilityType" | "disabilityOther" | "chronicIllness"
+  >,
   context: z.RefinementCtx,
 ): void => {
   for (const { condition, field, message } of CONDITION_DETAILS) {
@@ -160,8 +168,15 @@ export const addConditionDetailIssues = (
       context.addIssue({ code: "custom", path: [field], message });
     }
   }
+  /* Con discapacidad «Otra», hay que decir cuál (Thony, 2026-12-08). */
+  if (isOtherDisability(value) && value.disabilityOther.trim() === "") {
+    context.addIssue({ code: "custom", path: ["disabilityOther"], message: DISABILITY_OTHER_REQUIRED_MESSAGE });
+  }
 };
 
+/** Marcó «Con discapacidad» y eligió el tipo «Otra». */
+export const isOtherDisability = (value: Pick<TPersonFormValues, "conditions" | "disabilityType">): boolean =>
+  value.conditions.includes(EUserCondition.DISABILITY) && value.disabilityType === EDisabilityType.OTHER;
 /** Lo que llega ya escrito al crear desde un buscador («Crear «Ana»»), o el último barrio. */
 export interface IPersonInitialValues {
   firstName?: string;
@@ -210,6 +225,7 @@ export const buildDetailsDefaults = (details?: IUserProfile) => ({
   personalDamage: details?.personalDamage ?? "",
   gestationMonths: details?.gestationMonths ? String(details.gestationMonths) : "",
   disabilityType: details?.disabilityType ?? "",
+  disabilityOther: details?.disabilityOther ?? "",
   chronicIllness: details?.chronicIllness ?? "",
 });
 
@@ -265,6 +281,7 @@ export const toDetailsPayload = (value: TPersonFormValues): IUserProfileInput =>
     gestationMonths: has(EUserCondition.PREGNANT) && Number.isInteger(months) && months > 0 ? months : null,
     disabilityType:
       has(EUserCondition.DISABILITY) && isDisabilityType(value.disabilityType) ? value.disabilityType : null,
+    disabilityOther: isOtherDisability(value) ? value.disabilityOther.trim() || null : null,
     chronicIllness: has(EUserCondition.CHRONIC_ILLNESS) ? value.chronicIllness.trim() || null : null,
   };
 };
@@ -299,6 +316,7 @@ export const mergePersonValues = (
   personalDamage: pickText(written.personalDamage, existing.personalDamage),
   gestationMonths: pickText(written.gestationMonths, existing.gestationMonths),
   disabilityType: pickText(written.disabilityType, existing.disabilityType),
+  disabilityOther: pickText(written.disabilityOther, existing.disabilityOther),
   chronicIllness: pickText(written.chronicIllness, existing.chronicIllness),
 });
 

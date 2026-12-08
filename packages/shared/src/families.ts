@@ -37,6 +37,7 @@ export const MEMBERS_BATCH_ONE_HEAD_MESSAGE = "Solo una persona puede ser jefe(a
 export const FAMILY_LIVELIHOOD_INVALID_MESSAGE = "Hay un medio de vida que no existe.";
 export const FAMILY_LIVELIHOOD_REQUIRED_MESSAGE = "Elige al menos un medio de vida de la familia.";
 export const FAMILY_ACTIVITY_LENGTH_MESSAGE = "El tipo de actividad va hasta 160 letras.";
+export const FAMILY_ACTIVITY_OTHER_REQUIRED_MESSAGE = "Marcaste «Otros»: escribe a qué se dedican.";
 
 /** Medios de vida de una familia (ficha de empadronamiento; Thony, 2026-12-01). Se marcan varios. */
 export enum ELivelihood {
@@ -54,6 +55,10 @@ export const livelihoodLabels: Record<ELivelihood, string> = {
 };
 
 export const isLivelihood = (value: string): value is ELivelihood => value in livelihoodLabels;
+
+/** Con «Otros», el tipo de actividad es obligatorio: ahí se dice cuál es (Thony, 2026-12-08). */
+export const isActivityTypeRequired = (livelihoods: readonly string[]): boolean =>
+  livelihoods.includes(ELivelihood.OTHER);
 
 /** Los medios de vida de la familia y a qué se dedica. Se escriben en la ficha de su jefe(a). */
 export interface IFamilyLivelihood {
@@ -146,6 +151,8 @@ export interface IFamilyMemberResource extends IPersonName {
   personalDamage: EPersonalDamage | null;
   gestationMonths: number | null;
   disabilityType: EDisabilityType | null;
+  /** Con el tipo «Otra»: cuál es. */
+  disabilityOther: string | null;
   chronicIllness: string | null;
   /** «Detalle de las condiciones»: lo importante que no tiene otro lugar (máx. 500). */
   conditionNote: string | null;

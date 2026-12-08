@@ -1,4 +1,5 @@
 import type {
+  ECensusSubmissionStatus,
   ICensusMemberInput,
   ICensusSubmissionDetailResource,
   ICensusSubmissionInput,
@@ -14,6 +15,7 @@ import {
   getCensusSubmissionRequest,
   listCensusSubmissionPhotosRequest,
   listCensusSubmissionsRequest,
+  markCensusSubmissionNotifiedRequest,
   rejectCensusSubmissionRequest,
   removeCensusSubmissionPhotoRequest,
   submitCensusRequest,
@@ -73,11 +75,28 @@ export const useCensusSubmissionPhotos = () => {
   return { photos: list.data, loading: list.loading, isSaving: write.loading, handler, add, remove };
 };
 
-/** Las solicitudes, pendientes primero. */
+/** Las solicitudes, de la más antigua a la más reciente; las pendientes sin ver primero. */
 export const useListCensusSubmissions = () => {
   const request = useRequest<ICensusSubmissionResource[]>();
   const handler = (signal?: AbortSignal) => request.handleRequest(() => listCensusSubmissionsRequest(signal));
-  return { submissions: request.data, loading: request.loading, handler };
+  /* Tras cambiarle el estado desde la lista, sin volver a pedirlas todas. */
+  const onStatusChange = (id: string, status: ECensusSubmissionStatus) =>
+    request.setData((current) =>
+      current ? current.map((submission) => (submission.id === id ? { ...submission, status } : submission)) : current,
+    );
+  return { submissions: request.data, loading: request.loading, handler, onStatusChange };
+};
+
+/** Marca que ya se le mandó a la familia el mensaje de confirmación: queda «En revisión». */
+export const useMarkCensusSubmissionNotified = () => {
+  const { loading, handleRequest } = useRequest<ICensusSubmissionDetailResource>();
+  const handler = (id: string) =>
+    handleRequest(async () => {
+      const result = await markCensusSubmissionNotifiedRequest(id);
+      toast.success("Solicitud en revisión: se espera la respuesta de la familia");
+      return result;
+    });
+  return { loading, handler };
 };
 
 /** Una solicitud con lo enviado y quién ya está registrado por su DNI. */

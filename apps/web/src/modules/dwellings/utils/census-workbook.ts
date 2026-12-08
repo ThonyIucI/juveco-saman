@@ -30,7 +30,7 @@ import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
 import {
   EPersonalDamage,
   EUserCondition,
-  disabilityTypeLabels,
+  disabilityLabelOf,
   genderLabels,
   personalDamageLabels,
   userConditionLabels,
@@ -253,7 +253,7 @@ const memberValues = (member: IFamilyMemberResource | null): TValue[] => {
     member.personalDamage ? personalDamageLabels[member.personalDamage] : null,
     ...CONDITIONS.map((condition) => (member.conditions.includes(condition) ? YES : null)),
     member.gestationMonths,
-    member.disabilityType ? disabilityTypeLabels[member.disabilityType] : null,
+    disabilityLabelOf(member),
     member.chronicIllness,
     member.conditionNote,
   ];

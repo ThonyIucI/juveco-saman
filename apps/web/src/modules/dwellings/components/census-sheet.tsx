@@ -20,7 +20,7 @@ import {
   EPersonalDamage,
   EUserCondition,
   conditionLabelOf,
-  disabilityTypeLabels,
+  disabilityLabelOf,
 } from "@juveco/shared/user-profiles";
 import type { ReactNode } from "react";
 
@@ -144,7 +144,7 @@ export default function CensusSheet({ dwelling, family, familyIndex, event, phot
   }));
   const disabilityRows = withCondition(EUserCondition.DISABILITY).map((member) => ({
     member,
-    value: member.disabilityType ? disabilityTypeLabels[member.disabilityType] : "",
+    value: disabilityLabelOf(member) ?? "",
   }));
   const illnessRows = withCondition(EUserCondition.CHRONIC_ILLNESS).map((member) => ({
     member,

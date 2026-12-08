@@ -3,6 +3,7 @@ import {
   type ELivelihood,
   FAMILY_ACTIVITY_LENGTH_MESSAGE,
   FAMILY_ACTIVITY_MAX_LENGTH,
+  FAMILY_ACTIVITY_OTHER_REQUIRED_MESSAGE,
   FAMILY_CONTACT_NAME_LENGTH_MESSAGE,
   FAMILY_CONTACT_NAME_MAX_LENGTH,
   FAMILY_CONTACT_NAME_REQUIRED_MESSAGE,
@@ -14,6 +15,7 @@ import {
   type IFamilyMemberResource,
   type IFamilyMemberUpdateInput,
   type IFamilyResource,
+  isActivityTypeRequired,
   isFamilyRelationship,
 } from "@juveco/shared/families";
 import { type IPhone, phoneError } from "@juveco/shared/phones";
@@ -60,6 +62,10 @@ export const memberPersonSchema = personFormSchema
     /* El jefe(a) responde por la familia: sus medios de vida son obligatorios (2026-12-02). */
     if (value.isHead && value.livelihoods.length === 0) {
       context.addIssue({ code: "custom", path: ["livelihoods"], message: FAMILY_LIVELIHOOD_REQUIRED_MESSAGE });
+    }
+    /* Con «Otros», el tipo de actividad dice cuál es (2026-12-08). */
+    if (value.isHead && isActivityTypeRequired(value.livelihoods) && value.activityType.trim() === "") {
+      context.addIssue({ code: "custom", path: ["activityType"], message: FAMILY_ACTIVITY_OTHER_REQUIRED_MESSAGE });
     }
   });
 

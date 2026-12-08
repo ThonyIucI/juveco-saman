@@ -21,6 +21,7 @@ import PlaceFields from "@/common/components/place-fields";
 import SegmentedTabs, { type ISegmentedTabOption } from "@/common/components/segmented-tabs";
 import Select, { type IOption } from "@/common/components/select";
 import TextField from "@/common/components/text-field";
+import { clearFormSubmitErrors } from "@/common/utils/form-errors";
 import {
   type IPersonInitialValues,
   type TWhatsAppMode,
@@ -410,6 +411,7 @@ export default function UserFormModal({
                   ? undefined
                   : () => {
                       keepOpenRef.current = true;
+                      clearFormSubmitErrors(form);
                       form.handleSubmit();
                     }
               }
@@ -427,6 +429,7 @@ export default function UserFormModal({
           keepOpenRef.current = false;
           /* Un segundo clic mientras guarda, o un Enter mientras busca duplicados, no hace nada. */
           if (!form.state.isSubmitting && !isChecking) {
+            clearFormSubmitErrors(form);
             form.handleSubmit();
           }
         }}

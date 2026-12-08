@@ -11,6 +11,8 @@ export const CONDITION_NOTE_MAX_LENGTH = 500;
 /* El tipo de enfermedad: el largo de «concepto». */
 export const CHRONIC_ILLNESS_MAX_LENGTH = 160;
 export const GESTATION_MONTHS_RANGE = { min: 1, max: 9 } as const;
+/* Cuál es la discapacidad cuando se elige «Otra»: el largo de «concepto». */
+export const DISABILITY_OTHER_MAX_LENGTH = 160;
 
 export const DOCUMENT_NUMBER_INVALID_MESSAGE = "El DNI tiene 8 dígitos.";
 export const BIRTH_DATE_INVALID_MESSAGE = "Elige una fecha de nacimiento válida.";
@@ -20,6 +22,8 @@ export const CONDITION_INVALID_MESSAGE = "Hay una condición que no existe.";
 export const CONDITION_NOTE_LENGTH_MESSAGE = "El detalle va hasta 500 letras.";
 export const GESTATION_MONTHS_INVALID_MESSAGE = "Elige los meses de gestación (1 a 9).";
 export const DISABILITY_TYPE_INVALID_MESSAGE = "Elige el tipo de discapacidad.";
+export const DISABILITY_OTHER_REQUIRED_MESSAGE = "Escribe qué discapacidad tiene.";
+export const DISABILITY_OTHER_LENGTH_MESSAGE = "La discapacidad va hasta 160 letras.";
 export const CHRONIC_ILLNESS_REQUIRED_MESSAGE = "Escribe qué enfermedad tiene.";
 export const CHRONIC_ILLNESS_LENGTH_MESSAGE = "La enfermedad va hasta 160 letras.";
 export const PERSONAL_DAMAGE_INVALID_MESSAGE = "Elige un daño de la lista.";
@@ -65,6 +69,8 @@ export enum EDisabilityType {
   INTELLECTUAL = "INTELLECTUAL",
   PSYCHOSOCIAL = "PSYCHOSOCIAL",
   MULTIPLE = "MULTIPLE",
+  /* Con ella se escribe cuál es (`disabilityOther`). */
+  OTHER = "OTHER",
 }
 
 export const disabilityTypeLabels: Record<EDisabilityType, string> = {
@@ -74,6 +80,19 @@ export const disabilityTypeLabels: Record<EDisabilityType, string> = {
   [EDisabilityType.INTELLECTUAL]: "Intelectual",
   [EDisabilityType.PSYCHOSOCIAL]: "Psicosocial o mental",
   [EDisabilityType.MULTIPLE]: "Múltiple",
+  [EDisabilityType.OTHER]: "Otra",
+};
+
+/** «Visual»; con «Otra», lo que se escribió. */
+export const disabilityLabelOf = (
+  details: Partial<Pick<IUserProfileInput, "disabilityType" | "disabilityOther">>,
+): string | null => {
+  if (!details.disabilityType) {
+    return null;
+  }
+  return details.disabilityType === EDisabilityType.OTHER && details.disabilityOther
+    ? details.disabilityOther
+    : disabilityTypeLabels[details.disabilityType];
 };
 
 export const isDisabilityType = (value: string): value is EDisabilityType => value in disabilityTypeLabels;
@@ -114,12 +133,17 @@ export interface IUserProfileInput {
   gestationMonths: number | null;
   /** Con «Con discapacidad». */
   disabilityType: EDisabilityType | null;
+  /** Con el tipo «Otra»: cuál es (máx. 160). */
+  disabilityOther: string | null;
   /** Con «Enfermedad crónica»: cuál (máx. 160). */
   chronicIllness: string | null;
 }
 
 /** Lo que acompaña a cada condición en la ficha. */
-export type TConditionDetails = Pick<IUserProfileInput, "gestationMonths" | "disabilityType" | "chronicIllness">;
+export type TConditionDetails = Pick<
+  IUserProfileInput,
+  "gestationMonths" | "disabilityType" | "disabilityOther" | "chronicIllness"
+>;
 
 /** «Gestante (5 meses)», «Con discapacidad (visual)», «Enfermedad crónica (diabetes)»; sin dato, solo la etiqueta. */
 export const conditionLabelOf = (condition: EUserCondition, details: Partial<TConditionDetails>): string => {
@@ -128,7 +152,9 @@ export const conditionLabelOf = (condition: EUserCondition, details: Partial<TCo
     condition === EUserCondition.PREGNANT && details.gestationMonths
       ? `${details.gestationMonths} ${details.gestationMonths === 1 ? "mes" : "meses"}`
       : condition === EUserCondition.DISABILITY && details.disabilityType
-        ? disabilityTypeLabels[details.disabilityType].toLowerCase()
+        ? details.disabilityType === EDisabilityType.OTHER && details.disabilityOther
+          ? details.disabilityOther
+          : disabilityTypeLabels[details.disabilityType].toLowerCase()
         : condition === EUserCondition.CHRONIC_ILLNESS && details.chronicIllness
           ? details.chronicIllness
           : null;
@@ -147,6 +173,7 @@ export const EMPTY_USER_PROFILE: IUserProfile = {
   personalDamage: null,
   gestationMonths: null,
   disabilityType: null,
+  disabilityOther: null,
   chronicIllness: null,
 };
 

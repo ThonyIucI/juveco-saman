@@ -1,12 +1,13 @@
 import {
   type ICensusSubmissionResource,
   ECensusSubmissionStatus,
+  isOpenSubmissionStatus,
   submissionReferenceOf,
 } from "@juveco/shared/census-submissions";
 import { Button } from "@juveco/ui/components/button";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Inbox, Search } from "lucide-react";
-import { type ChangeEvent, useEffect } from "react";
+import { type ChangeEvent, useEffect, useState } from "react";
 
 import CountTabs, { type ICountTabOption } from "@/common/components/count-tabs";
 import EmptyState from "@/common/components/empty-state";
@@ -21,7 +22,10 @@ import { isInPopulatedCenter, useActivePopulatedCenter } from "@/common/hooks/us
 import { usePagination } from "@/common/hooks/use-pagination";
 import { useSessionState } from "@/common/hooks/use-session-state";
 import { SubmissionCardList, SubmissionTable } from "@/modules/census/components/submission-list";
-import { useListCensusSubmissions } from "@/modules/census/hooks/use-census-submissions";
+import {
+  useListCensusSubmissions,
+  useMarkCensusSubmissionNotified,
+} from "@/modules/census/hooks/use-census-submissions";
 
 export const Route = createFileRoute("/_app/viviendas/solicitudes/")({
   component: SubmissionsPage,
@@ -62,15 +66,29 @@ const STATUS_TABS = [
   ECensusSubmissionStatus.APPROVED,
   ECensusSubmissionStatus.REJECTED,
 ] as const;
+type TStatusTab = (typeof STATUS_TABS)[number];
 
-const statusTabLabels: Record<ECensusSubmissionStatus, string> = {
+const statusTabLabels: Record<TStatusTab, string> = {
   [ECensusSubmissionStatus.PENDING]: "Pendientes",
   [ECensusSubmissionStatus.APPROVED]: "Aprobadas",
   [ECensusSubmissionStatus.REJECTED]: "Rechazadas",
 };
 
+/* Las en revisión siguen en «Pendientes» (Thony, 2026-12-03): todavía falta aprobarlas o rechazarlas. */
+const tabOf = (status: ECensusSubmissionStatus): TStatusTab =>
+  isOpenSubmissionStatus(status)
+    ? ECensusSubmissionStatus.PENDING
+    : (status as ECensusSubmissionStatus.APPROVED | ECensusSubmissionStatus.REJECTED);
+
+/*
+  Dentro de «Pendientes», las que nadie ha visto antes que las que esperan respuesta de la familia;
+  cada grupo por orden de llegada (`sort` es estable y la lista ya viene de la más antigua).
+*/
+const unseenFirst = (first: ICensusSubmissionResource, second: ICensusSubmissionResource): number =>
+  Number(first.status === ECensusSubmissionStatus.IN_REVIEW) - Number(second.status === ECensusSubmissionStatus.IN_REVIEW);
+
 /* «Nada por revisar» en pendientes sin búsqueda: es lo normal, no un lugar vacío. */
-const emptyTitle = (term: string, tab: ECensusSubmissionStatus, hasPlaceSubmissions: boolean): string => {
+const emptyTitle = (term: string, tab: TStatusTab, hasPlaceSubmissions: boolean): string => {
   if (term) {
     return `Sin resultados para "${term}"`;
   }
@@ -80,7 +98,7 @@ const emptyTitle = (term: string, tab: ECensusSubmissionStatus, hasPlaceSubmissi
   return tab === ECensusSubmissionStatus.PENDING ? "Nada por revisar" : `Ninguna ${statusTabLabels[tab].toLowerCase()}`;
 };
 
-const isStatusTab =(value: string | undefined): value is ECensusSubmissionStatus =>
+const isStatusTab = (value: string | undefined): value is TStatusTab =>
   STATUS_TABS.some((status) => status === value);
 
 /**
@@ -120,17 +138,23 @@ function SubmissionsPage() {
   );
   /* Lugar y búsqueda primero: los contadores de los tabs cuentan sobre lo que queda. */
   const matching = placeSubmissions.filter((submission) => matchesTerm(submission, term));
-  const countOf = (status: ECensusSubmissionStatus, list: ICensusSubmissionResource[]) =>
-    list.filter((submission) => submission.status === status).length;
+  const countOf = (tab: TStatusTab, list: ICensusSubmissionResource[]) =>
+    list.filter((submission) => tabOf(submission.status) === tab).length;
   const tabs = STATUS_TABS.filter(
     (status) => status === ECensusSubmissionStatus.PENDING || countOf(status, placeSubmissions) > 0,
   );
-  const currentTab =
+  const currentTab: TStatusTab =
     isStatusTab(filters.status) && tabs.includes(filters.status) ? filters.status : ECensusSubmissionStatus.PENDING;
-  const submissions = matching.filter((submission) => submission.status === currentTab);
+  const isPendingTab = currentTab === ECensusSubmissionStatus.PENDING;
+  const submissions = matching
+    .filter((submission) => tabOf(submission.status) === currentTab)
+    .sort(unseenFirst);
   const isLoading = ListSubmissions.loading && ListSubmissions.submissions === null;
-  const pendingCount = countOf(ECensusSubmissionStatus.PENDING, placeSubmissions);
-  const tabOptions: ICountTabOption<ECensusSubmissionStatus>[] = tabs.map((status) => ({
+  /* «Por revisar»: las que nadie ha visto (las en revisión ya se atendieron y esperan a la familia). */
+  const pendingCount = placeSubmissions.filter(
+    (submission) => submission.status === ECensusSubmissionStatus.PENDING,
+  ).length;
+  const tabOptions: ICountTabOption<TStatusTab>[] = tabs.map((status) => ({
     value: status,
     label: statusTabLabels[status],
     count: countOf(status, matching),
@@ -153,13 +177,29 @@ function SubmissionsPage() {
     pager.resetPage();
   };
 
-  const changeTab = (status: ECensusSubmissionStatus) => {
+  const changeTab = (status: TStatusTab) => {
     setFilters({ ...filters, status });
     pager.resetPage();
   };
 
   const openReview = (submission: ICensusSubmissionResource) =>
     navigate({ to: "/viviendas/solicitudes/$submissionId", params: { submissionId: submission.id } });
+
+  /* Ya se le mandó a la familia el mensaje de confirmación: pasa a «En revisión», detrás de las sin ver. */
+  const MarkNotified = useMarkCensusSubmissionNotified();
+  const [notifyingId, setNotifyingId] = useState<string | null>(null);
+  const markNotified = async (submission: ICensusSubmissionResource) => {
+    if (notifyingId) {
+      return;
+    }
+    setNotifyingId(submission.id);
+    const updated = await MarkNotified.handler(submission.id);
+    setNotifyingId(null);
+    if (updated) {
+      ListSubmissions.onStatusChange(submission.id, updated.status);
+    }
+  };
+  const listActions = isPendingTab ? { onMarkNotified: markNotified, notifyingId } : {};
 
   const pagination = (
     <ListPagination
@@ -200,14 +240,15 @@ function SubmissionsPage() {
           skeleton={
             <div className="space-y-1.5">
               <ResultsCounter from={0} to={0} total={0} isLoading className="text-xs" />
-              <SubmissionTable submissions={[]} isLoading onOpen={openReview} />
+              <SubmissionTable submissions={[]} isLoading onOpen={openReview} {...listActions} />
               <SubmissionCardList submissions={[]} isLoading onOpen={openReview} />
             </div>
           }
         >
           {!isLoading && allSubmissions.length > 0 && (
-            <div className="mb-4 space-y-3">
-              <div className="md:max-w-sm">
+            /* Escritorio: el buscador a la izquierda y los tabs a su lado, a la derecha (como en bingos). */
+            <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <div className="md:w-full md:max-w-sm">
                 <SearchInput
                   isCompact
                   placeholder="Buscar solicitud…"
@@ -229,7 +270,7 @@ function SubmissionsPage() {
                   options={tabOptions}
                   value={currentTab}
                   onChange={changeTab}
-                  className="md:max-w-md"
+                  className="md:shrink-0"
                 />
               )}
             </div>
@@ -260,8 +301,13 @@ function SubmissionsPage() {
           {!isLoading && submissions.length > 0 && (
             <div className="space-y-1.5">
               <ResultsCounter from={pager.rangeStart} to={pager.rangeEnd} total={pager.totalItems} className="text-xs" />
-              <SubmissionTable submissions={pager.pagedItems} isLoading={false} onOpen={openReview} />
-              <SubmissionCardList submissions={pager.pagedItems} isLoading={false} onOpen={openReview} />
+              <SubmissionTable submissions={pager.pagedItems} isLoading={false} onOpen={openReview} {...listActions} />
+              <SubmissionCardList
+                submissions={pager.pagedItems}
+                isLoading={false}
+                onOpen={openReview}
+                {...listActions}
+              />
               <div className="rounded-xl bg-card px-4 py-3 shadow-card">{pagination}</div>
             </div>
           )}

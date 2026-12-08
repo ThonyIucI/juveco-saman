@@ -32,6 +32,7 @@ import {
   findSubmitterName,
   listSubmissionPhotos,
   listSubmissions,
+  markSubmissionNotified,
   rejectSubmission,
   removeSubmissionPhoto,
   submissionPhotoResponse,
@@ -56,6 +57,7 @@ export const CENSUS_ROUTES = {
   SUBMISSION: "/census-submissions/:id",
   APPROVE: "/census-submissions/:id/approve",
   REJECT: "/census-submissions/:id/reject",
+  NOTIFIED: "/census-submissions/:id/notified",
   MEMBERS: "/census-submissions/:id/members",
   DWELLING: "/census-submissions/:id/dwelling",
   PHOTOS: "/census-submissions/:id/photos",
@@ -212,6 +214,14 @@ export const censusSubmissionRoutes = new Hono<TAppEnv>()
     const db = createDb();
     const id = context.req.param("id");
     await updateSubmissionMembers(db, id, members);
+    return ok(context, await findSubmissionDetail(db, id));
+  })
+
+  /* Ya se le mandó a la familia el mensaje de confirmación: pasa a «En revisión». */
+  .post(CENSUS_ROUTES.NOTIFIED, requireAuth, async (context) => {
+    const db = createDb();
+    const id = context.req.param("id");
+    await markSubmissionNotified(db, id);
     return ok(context, await findSubmissionDetail(db, id));
   })
 

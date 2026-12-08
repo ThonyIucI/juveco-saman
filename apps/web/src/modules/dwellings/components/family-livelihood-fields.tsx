@@ -1,5 +1,10 @@
 import { Label } from "@juveco/ui/components/label";
-import { ELivelihood, FAMILY_ACTIVITY_MAX_LENGTH, livelihoodLabels } from "@juveco/shared/families";
+import {
+  ELivelihood,
+  FAMILY_ACTIVITY_MAX_LENGTH,
+  isActivityTypeRequired,
+  livelihoodLabels,
+} from "@juveco/shared/families";
 
 import FieldError from "@/common/components/field-error";
 import TextField from "@/common/components/text-field";
@@ -40,22 +45,27 @@ export default function FamilyLivelihoodFields({ form }: IFamilyLivelihoodFields
                 </div>
               )}
             </form.Field>
-            <form.Field name="activityType">
-              {(field) => (
-                <TextField
-                  id={field.name}
-                  label="Tipo de actividad"
-                  isOptional
-                  autoComplete="off"
-                  maxLength={FAMILY_ACTIVITY_MAX_LENGTH}
-                  placeholder="Ingresa a qué se dedican (venta de abarrotes, cultivo de arroz…)"
-                  value={field.state.value}
-                  errors={field.state.meta.errors}
-                  onBlur={field.handleBlur}
-                  onValueChange={field.handleChange}
-                />
+            {/* Con «Otros» deja de ser opcional: ahí se dice cuál es. */}
+            <form.Subscribe selector={(state: { values: { livelihoods: string[] } }) => state.values.livelihoods}>
+              {(livelihoods: string[]) => (
+                <form.Field name="activityType">
+                  {(field) => (
+                    <TextField
+                      id={field.name}
+                      label="Tipo de actividad"
+                      isOptional={!isActivityTypeRequired(livelihoods)}
+                      autoComplete="off"
+                      maxLength={FAMILY_ACTIVITY_MAX_LENGTH}
+                      placeholder="Ingresa a qué se dedican (venta de abarrotes, cultivo de arroz…)"
+                      value={field.state.value}
+                      errors={field.state.meta.errors}
+                      onBlur={field.handleBlur}
+                      onValueChange={field.handleChange}
+                    />
+                  )}
+                </form.Field>
               )}
-            </form.Field>
+            </form.Subscribe>
           </div>
         )
       }

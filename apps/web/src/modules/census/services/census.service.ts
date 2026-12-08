@@ -81,5 +81,9 @@ export const updateCensusSubmissionMembersRequest = (id: string, members: ICensu
 export const updateCensusSubmissionDwellingRequest = (id: string, dwelling: ICensusSubmissionInput["dwelling"]) =>
   apiRequest<ICensusSubmissionDetailResource>(`${submissionPath(id)}/dwelling`, { method: "PUT", body: { dwelling } });
 
-export const rejectCensusSubmissionRequest = (id: string, payload: ICensusRejectInput) =>
+/** Ya se le mandó a la familia el mensaje de confirmación: pasa a «En revisión». */
+export const markCensusSubmissionNotifiedRequest = (id: string) =>
+  apiRequest<ICensusSubmissionDetailResource>(`${submissionPath(id)}/notified`, { method: "POST" });
+
+export const rejectCensusSubmissionRequest =(id: string, payload: ICensusRejectInput) =>
   apiRequest<ICensusSubmissionDetailResource>(`${submissionPath(id)}/reject`, { method: "POST", body: payload });

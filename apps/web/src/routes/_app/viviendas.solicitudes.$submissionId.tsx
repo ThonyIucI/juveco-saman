@@ -8,6 +8,7 @@ import {
   type ICensusSubmissionInput,
   type ICensusSubmissionDetailResource,
   familyIndexOf,
+  isOpenSubmissionStatus,
   submissionReferenceOf,
 } from "@juveco/shared/census-submissions";
 import {
@@ -409,7 +410,8 @@ function SubmissionReviewPage() {
 
   const { submission } = GetSubmission;
   const isLoading = GetSubmission.loading && submission === null;
-  const isPending = submission?.status === ECensusSubmissionStatus.PENDING;
+  /* Pendiente o en revisión (esperando a la familia): todavía se corrige, se aprueba o se rechaza. */
+  const isPending = submission ? isOpenSubmissionStatus(submission.status) : false;
   const reference = submission ? submissionReferenceOf(submission.id) : null;
   /* Solo con la modal abierta: si un dato raro rompe el resumen, no se cae la revisión. */
   const shareSubmission = showShare.active ? submission : null;

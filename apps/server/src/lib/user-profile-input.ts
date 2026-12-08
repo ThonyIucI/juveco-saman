@@ -7,6 +7,9 @@ import {
   CONDITION_INVALID_MESSAGE,
   CONDITION_NOTE_LENGTH_MESSAGE,
   CONDITION_NOTE_MAX_LENGTH,
+  DISABILITY_OTHER_LENGTH_MESSAGE,
+  DISABILITY_OTHER_MAX_LENGTH,
+  DISABILITY_OTHER_REQUIRED_MESSAGE,
   DISABILITY_TYPE_INVALID_MESSAGE,
   DOCUMENT_NUMBER_INVALID_MESSAGE,
   EDisabilityType,
@@ -86,6 +89,13 @@ const profileObjectSchema = z.object({
     .nullable()
     .default(null),
   disabilityType: z.enum(EDisabilityType, DISABILITY_TYPE_INVALID_MESSAGE).nullable().default(null),
+  disabilityOther: z
+    .string(DISABILITY_OTHER_LENGTH_MESSAGE)
+    .trim()
+    .max(DISABILITY_OTHER_MAX_LENGTH, DISABILITY_OTHER_LENGTH_MESSAGE)
+    .transform(emptyToNull)
+    .nullable()
+    .default(null),
   chronicIllness: z
     .string(CHRONIC_ILLNESS_LENGTH_MESSAGE)
     .trim()
@@ -102,12 +112,19 @@ const CONDITION_DETAILS = [
   { condition: EUserCondition.CHRONIC_ILLNESS, field: "chronicIllness", message: CHRONIC_ILLNESS_REQUIRED_MESSAGE },
 ] as const;
 
+const isOtherDisability = (profile: Pick<z.infer<typeof profileObjectSchema>, "conditions" | "disabilityType">) =>
+  profile.conditions.includes(EUserCondition.DISABILITY) && profile.disabilityType === EDisabilityType.OTHER;
+
 export const userProfileSchema = profileObjectSchema
   .superRefine((profile, context) => {
     for (const { condition, field, message } of CONDITION_DETAILS) {
       if (profile.conditions.includes(condition) && profile[field] === null) {
         context.addIssue({ code: "custom", path: [field], message });
       }
+    }
+    /* Con discapacidad «Otra», hay que decir cuál (Thony, 2026-12-08). */
+    if (isOtherDisability(profile) && profile.disabilityOther === null) {
+      context.addIssue({ code: "custom", path: ["disabilityOther"], message: DISABILITY_OTHER_REQUIRED_MESSAGE });
     }
   })
   .transform((profile) => {
@@ -116,6 +133,7 @@ export const userProfileSchema = profileObjectSchema
     ...profile,
     gestationMonths: has(EUserCondition.PREGNANT) ? profile.gestationMonths : null,
     disabilityType: has(EUserCondition.DISABILITY) ? profile.disabilityType : null,
+    disabilityOther: isOtherDisability(profile) ? profile.disabilityOther : null,
     chronicIllness: has(EUserCondition.CHRONIC_ILLNESS) ? profile.chronicIllness : null,
   };
 });
