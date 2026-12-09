@@ -1,7 +1,6 @@
 import { IconButton } from "@juveco/ui/components/icon-button";
 import type { IUserResource } from "@juveco/shared/users";
 import { fullName } from "@juveco/shared/people";
-import { DEFAULT_COUNTRY, DEFAULT_COUNTRY_PREFIX, type IPhone, onlyDigits, parseFullPhone } from "@juveco/shared/phones";
 import { Plus, UserRound, X } from "lucide-react";
 import { type KeyboardEvent, useId, useState } from "react";
 
@@ -10,20 +9,12 @@ import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import SearchInput from "@/common/components/search-input";
 import type { IPersonInitialValues } from "@/common/utils/person-form";
 import { useDocumentUserIds } from "@/modules/users/hooks/use-document-user-ids";
-import { looksLikeDocumentNumber, looksLikePhone, matchesUserSearch } from "@/modules/users/utils/user-search";
+import { matchesUserSearch, personValuesOfTyped } from "@/modules/users/utils/user-search";
 
 import UserFormModal from "./user-form-modal";
 
 /* Más resultados no ayudan: si no está entre los primeros, se escribe más. */
 const MAX_RESULTS = 6;
-
-/* «+51 987 654 321» se separa en prefijo y número, como al pegarlo en el campo. */
-const phoneOfTyped = (typed: string): IPhone => {
-  const parsed = parseFullPhone(typed, DEFAULT_COUNTRY);
-  return parsed
-    ? { countryPrefix: parsed.countryPrefix, number: parsed.number }
-    : { countryPrefix: DEFAULT_COUNTRY_PREFIX, number: onlyDigits(typed) };
-};
 
 interface IUserSearchProps {
   /** Para que un `<Label htmlFor>` apunte al buscador. */
@@ -152,13 +143,7 @@ export default function UserSearch({
   };
 
   const openCreate = () => {
-    const typed = term.trim();
-    /* Ocho dígitos es un DNI: se pregunta antes que el teléfono, que también son dígitos. */
-    const values: IPersonInitialValues = looksLikeDocumentNumber(typed)
-      ? { documentNumber: typed }
-      : looksLikePhone(typed)
-        ? { phone: phoneOfTyped(typed) }
-        : { firstName: typed };
+    const values = personValuesOfTyped(term);
     setIsOpen(false);
     if (onStartCreate) {
       setTerm("");

@@ -218,6 +218,13 @@
       "when": 1796791689722,
       "tag": "0030_seed_el_yucal_zone",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1796828150480,
+      "tag": "0031_long_bloodaxe",
+      "breakpoints": true
     }
   ]
 }

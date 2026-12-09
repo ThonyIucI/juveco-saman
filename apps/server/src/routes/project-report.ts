@@ -11,6 +11,7 @@ import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 
 import type { TAppEnv } from "../lib/app-env";
+import { loadProjectContributionMoney } from "../lib/contribution-money";
 import { ok } from "../lib/response";
 import { requireAdmin } from "../middleware/require-role";
 
@@ -23,6 +24,8 @@ export const PROJECT_REPORT_ROUTES = {
   REPORT: "/projects/:id/report",
 } as const;
 
+const CONTRIBUTIONS_LABEL = "Aportes en dinero";
+
 interface IActivityRow {
   activityId: string;
   concept: string;
@@ -33,6 +36,10 @@ const byActivity = <TRow extends { activityId: string }>(rows: TRow[], activityI
   rows.filter((row) => row.activityId === activityId);
 
 const toLines = (rows: IActivityRow[]): IReportLine[] => rows.map(({ concept, amount }) => ({ label: concept, amount }));
+
+/* El dinero de los aportes a la actividad va en un renglón propio de sus ingresos. */
+const withContributions = (lines: IReportLine[], contributions: number): IReportLine[] =>
+  contributions > 0 ? [...lines, { label: CONTRIBUTIONS_LABEL, amount: contributions }] : lines;
 
 const loadRows = async (db: TDb, ids: string[]) => {
   if (ids.length === 0) {
@@ -72,12 +79,13 @@ export const projectReportRoutes = new Hono<TAppEnv>().get(PROJECT_REPORT_ROUTES
     .where(eq(activities.projectId, project.id))
     .orderBy(asc(activities.eventDate), asc(activities.createdAt));
 
-  const [balances, loaded] = await Promise.all([
+  const [balances, loaded, projectContributions] = await Promise.all([
     Promise.all(rows.map((row) => buildBalance(db, row.id))),
     loadRows(
       db,
       rows.map((row) => row.id),
     ),
+    loadProjectContributionMoney(db, project.id),
   ]);
 
   const reportActivities = rows.map((row, index): IReportActivity => ({
@@ -86,7 +94,10 @@ export const projectReportRoutes = new Hono<TAppEnv>().get(PROJECT_REPORT_ROUTES
     type: row.type,
     eventDate: row.eventDate,
     balance: balances[index] as IActivityBalance,
-    incomes: toLines(byActivity(loaded.incomes, row.id)),
+    incomes: withContributions(
+      toLines(byActivity(loaded.incomes, row.id)),
+      (balances[index] as IActivityBalance).contributions,
+    ),
     expenses: toLines(byActivity(loaded.expenses, row.id)),
     deliveries: byActivity(loaded.deliveries, row.id)
       .map(({ amount, person }) => ({
@@ -99,11 +110,13 @@ export const projectReportRoutes = new Hono<TAppEnv>().get(PROJECT_REPORT_ROUTES
 
   const report: IProjectReport = {
     project: toProjectResource(project, activityCount),
-    progress: sumBalances(balances),
+    progress: sumBalances(balances, projectContributions),
+    projectContributions,
     accounts: buildAccounts(
       loaded.incomes,
       loaded.expenses,
       rows.map((row, index) => ({ type: row.type, balance: balances[index] as IActivityBalance })),
+      projectContributions,
     ),
     activities: reportActivities,
   };

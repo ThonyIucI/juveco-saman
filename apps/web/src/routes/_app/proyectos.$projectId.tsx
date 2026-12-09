@@ -5,8 +5,8 @@ import { activityTypeLabels } from "@juveco/shared/activities";
 import { formatSoles } from "@juveco/shared/money";
 import { EUserRole } from "@juveco/shared/roles";
 import { createFileRoute } from "@tanstack/react-router";
-import { CalendarDays, Eye, FileCheck, FolderKanban, Lock, LockOpen, Pencil } from "lucide-react";
-import { useEffect } from "react";
+import { CalendarDays, Eye, FileCheck, FolderKanban, HandHeart, Lock, LockOpen, Pencil } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
 import EmptyState from "@/common/components/empty-state";
@@ -15,7 +15,9 @@ import PageBox from "@/common/components/page-box";
 import PageContainer from "@/common/components/page-container";
 import PageHeader from "@/common/components/page-header";
 import DownloadIcon from "@/common/components/icons/download-icon";
+import SegmentedTabs, { type ISegmentedTabOption } from "@/common/components/segmented-tabs";
 import { useBoolean } from "@/common/hooks/use-boolean";
+import ContributionsSection from "@/modules/contributions/components/contributions-section";
 import { formatDayMonth, formatShortDate } from "@/common/utils/format-date";
 import ProjectFormModal from "@/modules/projects/components/project-form-modal";
 import ProjectProgressCard from "@/modules/projects/components/project-progress-card";
@@ -24,6 +26,17 @@ import { ProjectDetailSkeleton } from "@/modules/projects/components/project-ske
 import ProjectStatusBadge from "@/modules/projects/components/project-status-badge";
 import { useGetProject } from "@/modules/projects/hooks/use-get-project";
 import { useSetProjectClosed } from "@/modules/projects/hooks/use-set-project-closed";
+
+enum ESection {
+  ACTIVITIES = "ACTIVITIES",
+  CONTRIBUTIONS = "CONTRIBUTIONS",
+}
+
+/* Lo del proyecto en sí va en su propia pestaña, sin mezclarse con las actividades (Thony, 2026-12-09). */
+const SECTION_OPTIONS: ISegmentedTabOption<ESection>[] = [
+  { value: ESection.ACTIVITIES, label: "Actividades", icon: FolderKanban },
+  { value: ESection.CONTRIBUTIONS, label: "Aportes", icon: HandHeart },
+];
 
 export const Route = createFileRoute("/_app/proyectos/$projectId")({
   component: ProjectDetailPage,
@@ -45,6 +58,7 @@ function ProjectDetailPage() {
   const showForm = useBoolean();
   const showConfirm = useBoolean();
   const showReport = useBoolean();
+  const [section, setSection] = useState<ESection>(ESection.ACTIVITIES);
 
   const isSuperadmin = me.role === EUserRole.SUPERADMIN;
   const { detail } = GetProject;
@@ -156,42 +170,61 @@ function ProjectDetailPage() {
         <Loadable isLoading={!detail} skeleton={<ProjectDetailSkeleton />} className="space-y-4">
           {detail && (
             <>
-            <ProjectProgressCard project={detail.project} progress={detail.progress} />
+              <ProjectProgressCard project={detail.project} progress={detail.progress} />
 
-            <h2 className="font-heading text-base font-semibold text-foreground">Actividades</h2>
-            {detail.activities.length === 0 ? (
-              <EmptyState icon={FolderKanban} title="Este proyecto todavía no tiene actividades" />
-            ) : (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {detail.activities.map((activity) => (
-                  <article
-                    key={activity.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Ver ${activity.name}`}
-                    onClick={() => openActivity(activity.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        openActivity(activity.id);
-                      }
-                    }}
-                    className="cursor-pointer overflow-hidden rounded-sm border border-border bg-card transition-colors outline-none hover:border-primary/40 focus-visible:ring-4 focus-visible:ring-ring/30"
-                  >
-                    <div className="border-b border-border bg-muted px-3 py-2.5">
-                      <p className="truncate font-heading text-base font-bold text-foreground">{activity.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {activityTypeLabels[activity.type]} · {formatShortDate(activity.eventDate)}
-                      </p>
+              <SegmentedTabs
+                label="Secciones del proyecto"
+                options={SECTION_OPTIONS}
+                value={section}
+                onChange={setSection}
+                isLabelShown
+              />
+
+              {section === ESection.CONTRIBUTIONS ? (
+                <ContributionsSection
+                  projectId={detail.project.id}
+                  activities={detail.activities}
+                  isClosed={isClosed}
+                  currentUserId={me.personId}
+                  onChanged={() => load()}
+                />
+              ) : (
+                <>
+                  {detail.activities.length === 0 ? (
+                    <EmptyState icon={FolderKanban} title="Este proyecto todavía no tiene actividades" />
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      {detail.activities.map((activity) => (
+                        <article
+                          key={activity.id}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Ver ${activity.name}`}
+                          onClick={() => openActivity(activity.id)}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              openActivity(activity.id);
+                            }
+                          }}
+                          className="cursor-pointer overflow-hidden rounded-sm border border-border bg-card transition-colors outline-none hover:border-primary/40 focus-visible:ring-4 focus-visible:ring-ring/30"
+                        >
+                          <div className="border-b border-border bg-muted px-3 py-2.5">
+                            <p className="truncate font-heading text-base font-bold text-foreground">{activity.name}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {activityTypeLabels[activity.type]} · {formatShortDate(activity.eventDate)}
+                            </p>
+                          </div>
+                          <div className="p-3 text-sm">
+                            <p className="text-muted-foreground">Ganado hasta hoy</p>
+                            <p className="font-semibold tabular-nums">{formatSoles(activity.balance.currentProfit)}</p>
+                          </div>
+                        </article>
+                      ))}
                     </div>
-                    <div className="p-3 text-sm">
-                      <p className="text-muted-foreground">Ganado hasta hoy</p>
-                      <p className="font-semibold tabular-nums">{formatSoles(activity.balance.currentProfit)}</p>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
+                  )}
+                </>
+              )}
             </>
           )}
         </Loadable>

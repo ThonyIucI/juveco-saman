@@ -537,11 +537,17 @@ export default function UserFormModal({
           </form.Subscribe>
         </div>
 
-        {/* Prioridad: todo opcional. Las secciones se separan con una línea fina, como el acceso. */}
-        <div className="space-y-4 border-t border-border pt-4">
-          <p className={SECTION_TITLE_CLASS}>Prioridad</p>
-          <PersonConditionFields form={personForm} />
-        </div>
+        {/*
+          Prioridad (daños, condiciones) es del censo: al registrar a alguien fuera del censo
+          (un aportante, un delegado) no se pide (Thony, 2026-12-09). Al editar sigue, para no
+          esconder lo que ya se anotó en el censo.
+        */}
+        {isEdit && (
+          <div className="space-y-4 border-t border-border pt-4">
+            <p className={SECTION_TITLE_CLASS}>Prioridad</p>
+            <PersonConditionFields form={personForm} />
+          </div>
+        )}
 
         {canShowAccess && (
           <div className="space-y-4 border-y border-border py-4">

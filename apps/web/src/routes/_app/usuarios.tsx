@@ -2,7 +2,7 @@ import { Button } from "@juveco/ui/components/button";
 import type { IUserResource } from "@juveco/shared/users";
 import { populatedCenterById } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
-import { EUserRole } from "@juveco/shared/roles";
+import { EUserRole, isAdminRole } from "@juveco/shared/roles";
 import { createFileRoute } from "@tanstack/react-router";
 import { KeyRound, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { type ChangeEvent, useEffect, useState } from "react";
@@ -325,6 +325,7 @@ function UsersPage() {
       <UserDetailPanel
         user={openUser}
         buildActions={buildActions}
+        canManageOrganizations={isAdminRole(me.role)}
         onClose={closeDetail}
       />
 

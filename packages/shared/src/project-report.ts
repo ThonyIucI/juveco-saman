@@ -40,7 +40,7 @@ export interface IReportActivity {
   /** «2026-11-28». */
   eventDate: string;
   balance: IActivityBalance;
-  /** Ingresos anotados a mano (inscripciones, donaciones…), sin las entregas. */
+  /** Ingresos anotados a mano (inscripciones, donaciones…) y el dinero de los aportes, sin las entregas. */
   incomes: IReportLine[];
   /** Gastos uno por uno; los premios comprados van en `balance.purchasedPrizes`, en un solo total. */
   expenses: IReportLine[];
@@ -51,6 +51,8 @@ export interface IReportActivity {
 export interface IProjectReport {
   project: IProjectResource;
   progress: IProjectProgress;
+  /** El dinero de los aportes al proyecto en sí, sin actividad; ya está en `progress`. */
+  projectContributions: number;
   /** Para la versión pública: lo mismo que la portada. */
   accounts: IPublicAccounts;
   activities: IReportActivity[];

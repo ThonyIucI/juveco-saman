@@ -3,7 +3,9 @@ import { authUsers } from "@juveco/db/schema/auth";
 import { activityItems } from "@juveco/db/schema/activity-items";
 import { activityIncomes } from "@juveco/db/schema/activity-incomes";
 import { activityPrizes } from "@juveco/db/schema/activity-prizes";
+import { contributions } from "@juveco/db/schema/contributions";
 import { familyMembers } from "@juveco/db/schema/families";
+import { organizations } from "@juveco/db/schema/organizations";
 import { userProfiles } from "@juveco/db/schema/user-profiles";
 import { users } from "@juveco/db/schema/users";
 import { isIsoDate } from "@juveco/shared/dates";
@@ -372,6 +374,26 @@ export const userRoutes = new Hono<TAppEnv>()
       .get();
     if (delivery) {
       throw conflict(`«${fullName(current.user)}» hizo una entrega en una actividad: primero elimina esa entrega.`);
+    }
+    /*
+      Quien sigue un oficio o recibe un aporte es de la directiva, y a ellos no se los elimina
+      desde acá (rol distinto de USER, arriba). Basta con quien apoya y quien tiene un negocio.
+    */
+    const contribution = await db
+      .select({ id: contributions.id })
+      .from(contributions)
+      .where(eq(contributions.userId, id))
+      .get();
+    if (contribution) {
+      throw conflict(`«${fullName(current.user)}» tiene aportes en un proyecto: primero elimina esos aportes.`);
+    }
+    const organization = await db
+      .select({ name: organizations.name })
+      .from(organizations)
+      .where(eq(organizations.ownerUserId, id))
+      .get();
+    if (organization) {
+      throw conflict(`«${fullName(current.user)}» está a cargo de «${organization.name}»: primero elimina ese negocio.`);
     }
     const familyMember = await db
       .select({ id: familyMembers.id })

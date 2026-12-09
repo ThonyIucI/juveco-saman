@@ -22,6 +22,7 @@ import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 
 import type { TAppEnv } from "../lib/app-env";
+import { loadProjectContributionMoney } from "../lib/contribution-money";
 import { ok } from "../lib/response";
 
 import type { TDb } from "./activities";
@@ -112,9 +113,12 @@ const sumByConcept = (rows: IAmountRow[]): IPublicAccountLine[] => {
     .sort((first, second) => second.amount - first.amount);
 };
 
-const otherIncomeLines = (incomes: IAmountRow[]): IPublicIncomeLine[] => {
+/* `contributionMoney`: el dinero de los aportes (2026-12-09), que va en el mismo renglón. */
+const otherIncomeLines = (incomes: IAmountRow[], contributionMoney: number): IPublicIncomeLine[] => {
   const isDonation = ({ concept }: IAmountRow) => DONATION_CONCEPT_PATTERN.test(concept);
-  const donated = roundSoles(incomes.filter(isDonation).reduce((total, income) => total + income.amount, 0));
+  const donated = roundSoles(
+    incomes.filter(isDonation).reduce((total, income) => total + income.amount, contributionMoney),
+  );
   return [
     ...sumByConcept(incomes.filter((income) => !isDonation(income))).map((line) => ({
       ...line,
@@ -132,7 +136,12 @@ type TActivityBalances = { type: TActivityType; balance: IActivityBalance }[];
  * no cuentan; las inscripciones entran como ingresos anotados a mano). También las usa el
  * balance en PDF para el público.
  */
-export const buildAccounts = (incomes: IAmountRow[], expenses: IAmountRow[], balances: TActivityBalances): IPublicAccounts => {
+export const buildAccounts = (
+  incomes: IAmountRow[],
+  expenses: IAmountRow[],
+  balances: TActivityBalances,
+  projectContributions: number,
+): IPublicAccounts => {
   const salesLines = sumByConcept(
     balances.map(({ type, balance }) => ({
       concept: activityItemLabels[type].sales,
@@ -140,21 +149,30 @@ export const buildAccounts = (incomes: IAmountRow[], expenses: IAmountRow[], bal
     })),
   ).map((line) => ({ ...line, source: EPublicIncomeSource.SALES }));
   const purchasedPrizes = roundSoles(balances.reduce((total, { balance }) => total + balance.purchasedPrizes, 0));
+  /* Los de cada actividad ya están en su `collected`; los del proyecto se suman aparte. */
+  const contributionMoney = roundSoles(
+    balances.reduce((total, { balance }) => total + balance.contributions, projectContributions),
+  );
 
-  const collected = roundSoles(balances.reduce((total, { balance }) => total + balance.collected, 0));
+  const collected = roundSoles(
+    balances.reduce((total, { balance }) => total + balance.collected, projectContributions),
+  );
   const spent = roundSoles(balances.reduce((total, { balance }) => total + balance.purchasedPrizes + balance.expenses, 0));
 
   return {
     collected,
     spent,
     remaining: roundSoles(collected - spent),
-    incomes: [...salesLines, ...otherIncomeLines(incomes)].sort((first, second) => second.amount - first.amount),
+    incomes: [...salesLines, ...otherIncomeLines(incomes, contributionMoney)].sort((first, second) => second.amount - first.amount),
     expenses: sumByConcept([...(purchasedPrizes > 0 ? [{ concept: PURCHASED_PRIZES_CONCEPT, amount: purchasedPrizes }] : []), ...expenses]),
   };
 };
 
 const toPublicProject = async (db: TDb, project: typeof projects.$inferSelect): Promise<IPublicProject> => {
-  const { rows, prizes, incomes, expenses, balances } = await loadActivities(db, project.id);
+  const [{ rows, prizes, incomes, expenses, balances }, projectContributions] = await Promise.all([
+    loadActivities(db, project.id),
+    loadProjectContributionMoney(db, project.id),
+  ]);
   const prizesByActivity = groupBy(prizes, (prize) => prize.activityId);
 
   const publicActivities = rows.map((row): IPublicActivity => {
@@ -188,7 +206,7 @@ const toPublicProject = async (db: TDb, project: typeof projects.$inferSelect): 
     beneficiaryCount: project.beneficiaryCount,
     isClosed: project.closedAt !== null,
     activities: publicActivities,
-    accounts: buildAccounts(incomes, expenses, balances),
+    accounts: buildAccounts(incomes, expenses, balances, projectContributions),
     supporters,
   };
 };

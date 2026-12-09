@@ -18,7 +18,10 @@ import { activityDeliveryRoutes } from "./routes/activity-deliveries";
 import { projectReportRoutes } from "./routes/project-report";
 import { activityIncomeRoutes } from "./routes/activity-incomes";
 import { activityTeamRoutes } from "./routes/activity-teams";
+import { articleRoutes } from "./routes/articles";
 import { censusSubmissionRoutes } from "./routes/census-submissions";
+import { contributionRoutes } from "./routes/contributions";
+import { organizationRoutes } from "./routes/organizations";
 import { dwellingRoutes } from "./routes/dwellings";
 import { healthRoutes } from "./routes/health";
 import { internalRoutes } from "./routes/internal";
@@ -70,6 +73,9 @@ app
   .route("/", userRoutes)
   .route("/", projectRoutes)
   .route("/", projectReportRoutes)
+  .route("/", organizationRoutes)
+  .route("/", articleRoutes)
+  .route("/", contributionRoutes)
   .route("/", activityRoutes)
   .route("/", activityFinanceRoutes)
   .route("/", activityIncomeRoutes)

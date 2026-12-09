@@ -9,6 +9,14 @@ import { conflict } from "./errors";
 
 type TActivityRow = typeof activities.$inferSelect;
 
+/** Lo que se anota directo en el proyecto (aportes) tampoco entra si está cerrado. */
+export const assertProjectOpen = async (db: TDb, projectId: string) => {
+  const project = await db.select({ closedAt: projects.closedAt }).from(projects).where(eq(projects.id, projectId)).get();
+  if (project?.closedAt) {
+    throw conflict(PROJECT_CLOSED_MESSAGE);
+  }
+};
+
 /**
  * Un proyecto cerrado no recibe cosas nuevas (cartillas, pagos, premios ni gastos) en él ni en
  * sus actividades. Una actividad sin proyecto, como las anteriores a la seed, no se frena.

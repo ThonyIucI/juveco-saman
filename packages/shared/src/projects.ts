@@ -81,11 +81,14 @@ export interface IProjectDetail {
 }
 
 /**
- * Lo ganado por las actividades del proyecto: cobrado menos premios comprados y gastos.
- * Cuando lleguen los aportes y gastos del proyecto (documentos 2 y 3), se suman y restan acá.
+ * Lo ganado por el proyecto: lo cobrado por sus actividades más el dinero de los aportes al
+ * proyecto, menos premios comprados y gastos. Cuando lleguen las compras del proyecto
+ * (documento 3, entregable 2), se restan acá.
  */
 export interface IProjectProgress {
   collected: number;
+  /** Todo el dinero de los aportes, del proyecto y de sus actividades; ya está en `collected`. */
+  contributions: number;
   expected: number;
   purchasedPrizes: number;
   expenses: number;

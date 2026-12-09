@@ -31,6 +31,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import type { TAppEnv } from "../lib/app-env";
+import { loadActivityContributionMoney } from "../lib/contribution-money";
 import { loadDeliveryTotals } from "../lib/delivery-totals";
 import { badRequest, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
@@ -193,7 +194,7 @@ const sumOf = (column: AnyColumn) => sql<number>`coalesce(sum(${column}), 0)`.ma
 
 /**
  * Lo que entra (cobrado y esperado) menos premios comprados y gastos. Lo que entra suma lo
- * vendido y los ingresos. Los pagos de inscripción de los equipos no cuentan: lo que llega del
+ * vendido, los ingresos y el dinero de los aportes a la actividad. Los pagos de inscripción de los equipos no cuentan: lo que llega del
  * campeonato se anota como ingreso (Thony, 2026-11-25).
  *
  * Lo vendido sale de las entregas del equipo si la actividad tiene alguna (Thony, 2026-12-08):
@@ -209,6 +210,7 @@ export const buildBalance = async (db: TDb, activityId: string): Promise<IActivi
     expensesRow,
     incomesRow,
     deliveries,
+    contributions,
   ] = await Promise.all([
     db
       .select({ total: sumOf(activityItems.price) })
@@ -243,9 +245,10 @@ export const buildBalance = async (db: TDb, activityId: string): Promise<IActivi
       .where(and(eq(activityIncomes.activityId, activityId), isNull(activityIncomes.deliveredById)))
       .get(),
     findActivity(db, activityId).then((found) => loadDeliveryTotals(db, activityId, found.defaultPrice)),
+    loadActivityContributionMoney(db, activityId),
   ]);
 
-  const incomes = roundSoles(incomesRow?.total ?? 0);
+  const incomes = roundSoles((incomesRow?.total ?? 0) + contributions);
   const isFromDeliveries = deliveries.deliveryCount > 0;
   const salesExpected = isFromDeliveries ? deliveries.sold : (expectedRow?.total ?? 0);
   const salesCollected = isFromDeliveries ? deliveries.delivered : (collectedRow?.total ?? 0);
@@ -258,6 +261,7 @@ export const buildBalance = async (db: TDb, activityId: string): Promise<IActivi
     collected,
     expected,
     incomes,
+    contributions,
     purchasedPrizes,
     expenses,
     currentProfit: roundSoles(collected - purchasedPrizes - expenses),

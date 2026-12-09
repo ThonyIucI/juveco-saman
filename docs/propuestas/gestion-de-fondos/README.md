@@ -8,7 +8,7 @@ Propuesta del 2026-11-15. Se puede hacer sobre lo que ya existe y no hay que reh
 |---|---|---|
 | 1 | [Proyectos y quién cobró](01-proyectos-y-cobros.md) | Crear eventos y proyectos, ver el bingo dentro de la Chocolatada y corregir quién cobró cada pago |
 | 2 | [Artículos y gastos](02-articulos-y-gastos.md) | Registrar compras con artículo, cantidad y monto, y verlas agrupadas por artículo en el balance |
-| 3 | [Donantes, oficios y aportes](03-donantes-oficios-aportes.md) | Negocios e instituciones, seguimiento de oficios, aportes de dinero, insumos o apoyo, y la lista de quiénes apoyaron |
+| 3 | [Aportes, oficios e insumos](03-donantes-oficios-aportes.md) | Negocios desde la ficha de la persona, oficios y aportes en una sola lista por aportante, insumos y materiales con compras como boleta, y la lista pública de aportantes |
 
 El orden sigue a los datos:
 - Los gastos y los aportes son de un proyecto, así que primero tienen que existir los proyectos.
@@ -51,9 +51,30 @@ Quedan para después:
 - **Cerrar un proyecto** bloquea registrar cosas nuevas en él y en sus actividades. Solo el superadmin lo reabre.
 - **Emitir el balance** (2026-11-17, propuesto en el [documento 1](01-proyectos-y-cobros.md), entregable 3): se puede previsualizar y, ya cerrado el proyecto, emitir. Emitido, el proyecto no se reabre. Va después de los documentos 2 y 3, cuando el balance del proyecto esté completo.
 
+### Cambios del 2026-12-09 (Thony)
+
+Reemplazan lo anterior sobre negocios, oficios, aportes y compras. El detalle está en el [documento 3](03-donantes-oficios-aportes.md).
+
+- **Aportes:**
+  - Es una sola sección del proyecto, con una sola lista agrupada por aportante y lo que dio sumado.
+  - Primero va el oficio y después se recepciona el aporte. Quien apoya de palabra o por su cuenta se anota cuando llega.
+  - Un aporte puede traer varias cosas, una línea por cada una: dinero, un artículo con su cantidad o un apoyo.
+- **Negocios:** se agregan desde la ficha de la persona encargada. No tienen página propia.
+- **Insumos y materiales:**
+  - Es su propia sección del proyecto.
+  - Por artículo muestra lo que se necesita, lo que sobró de la gestión pasada, lo donado, lo comprado y lo que falta.
+  - Las compras son como una boleta: fecha, quién compró y líneas con artículo, cantidad y precio unitario.
+- **Catálogo de artículos:** tiene categoría y unidad, y los artículos se crean al escribirlos en una línea.
+- **Donaciones ya anotadas como «otro ingreso»:** se quedan como están.
+- **Lista pública:** sale como «Bodega Rosita de la Sra. Rosa Pérez».
+- **Orden de entrega:**
+  1. Negocios, oficios y aportes.
+  2. Insumos y materiales.
+  3. Premios donados como aportes y lista pública.
+
 ## Decisiones pendientes
 
-Ninguna. Todas quedaron acordadas el 2026-11-17.
+Ninguna. «Sr.» o «Sra.» en la lista pública sale del género de la persona encargada (Thony, 2026-12-09), que ya está en su ficha; si no lo tiene, va solo el nombre.
 
 ## Riesgos comunes
 

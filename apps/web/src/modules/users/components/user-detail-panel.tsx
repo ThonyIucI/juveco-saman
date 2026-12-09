@@ -29,6 +29,7 @@ import RowActions, { type IRowAction } from "@/common/components/row-actions";
 import SidePanel from "@/common/components/side-panel";
 import WhatsAppButton from "@/common/components/whatsapp-button";
 import { formatShortDate } from "@/common/utils/format-date";
+import UserOrganizationsSection from "@/modules/contributions/components/user-organizations-section";
 import { useGetUser } from "@/modules/users/hooks/use-get-user";
 
 import { GenderChip, ageText } from "./person-card";
@@ -47,6 +48,8 @@ interface IUserDetailPanelProps {
   user: IUserResource | null;
   /** Las mismas acciones del `⋯` de la lista (dependen del rol de quien mira). */
   buildActions: (user: IUserResource) => IRowAction[];
+  /** Los negocios son de la parte de aportes: solo los ve un administrador. */
+  canManageOrganizations: boolean;
   onClose: () => void;
 }
 
@@ -61,7 +64,7 @@ interface IUserDetailPanelProps {
  *
  * La lista no trae los datos del censo: se piden al abrir y otra vez si se edita.
  */
-export default function UserDetailPanel({ user, buildActions, onClose }: IUserDetailPanelProps) {
+export default function UserDetailPanel({ user, buildActions, canManageOrganizations, onClose }: IUserDetailPanelProps) {
   /* El panel se queda con el último usuario mientras se anima al cerrarse. */
   const [shown, setShown] = useState<IUserResource | null>(user);
   const [detailed, setDetailed] = useState<IUserDetailResource | null>(null);
@@ -236,6 +239,8 @@ export default function UserDetailPanel({ user, buildActions, onClose }: IUserDe
               </DetailRow>
             </DetailList>
           </DetailSection>
+
+          {canManageOrganizations && <UserOrganizationsSection userId={current.id} ownerName={fullName(current)} />}
 
           {hasAccess && (
             <DetailSection title="Acceso">

@@ -1,163 +1,157 @@
 [← Volver al índice](README.md)
 
-# Donantes, oficios y aportes
+# Aportes, oficios e insumos
 
-Se registra todo apoyo, sea para el evento o para una actividad, como los premios del bingo. Cada apoyo queda a nombre de quien lo dio. Los oficios se siguen por estado. Al final hay una sola lista de quiénes apoyaron cada proyecto.
+Rehecho el 2026-12-09 con Thony. Todo lo que da la gente va en una sola sección, **Aportes**, y lo que se necesita y se compra va en otra, **Insumos y materiales**. Las dos son del proyecto, separadas de sus actividades.
 
 ## Lo que hay
 
-- **Personas:** una sola tabla para todas, con barrio. Los negocios no existen: hoy el nombre del negocio se escribe en la nota del premio.
-- **Premios donados:** guardan a la persona que donó, y a quien donó un premio no se le puede eliminar. Es el único registro de donantes que existe, y solo cubre premios del bingo.
-- **Oficios:** no hay nada. No existen ni las donaciones de dinero o insumos para el evento ni el seguimiento de los oficios.
+- **Personas:** una sola tabla para todas, con barrio. Los negocios no existen: en el bingo el nombre del negocio se escribió en la nota del premio.
+- **Premios donados:** guardan a la persona que donó. Es el único registro de donantes que hay, y es lo único que sale en «Quiénes apoyaron» de la portada.
+- **Donaciones en dinero:** se anotaron como «otro ingreso» de una actividad. La portada las suma en «Donaciones y apoyos» porque el concepto dice «donación», «aporte», «apoyo» o «colabora». Se quedan así: las nuevas van como aportes.
+- **Gastos:** solo de una actividad, con concepto y monto (arbitraje, impresiones). No hay compras del proyecto ni artículos.
+- **Oficios:** no hay nada.
 
 ## Lo que falta
 
-- **Negocios e instituciones:** una ficha con nombre, tipo, contacto actual y teléfono. Desde la ficha de la persona se tiene que ver «también apoya vía Bodega Rosita».
-- **Aportes**, en un solo lugar para todo apoyo:
-  - de dinero (monto, método y quién lo recibió);
-  - de insumos (artículo y cantidad, sin valor);
-  - de apoyo (mano de obra, préstamo de ollas).
-
-  Cada uno va al proyecto o a una de sus actividades, con oficio o sin él.
-- **Oficios:** a quién se dirige, en qué estado está y quién le hace seguimiento. Los estados son `Por entregar → Entregado → Comprometido → Recibido`, o `No apoyará`.
-- **Ficha del donante:** su historial de aportes, con la suma de lo dado en dinero y la lista de insumos y apoyos.
-- **Inventario del proyecto:** cuánto se recibió de cada artículo, sumado a lo comprado del documento 2.
-- **Lista de quiénes apoyaron** el proyecto y sus actividades, que el admin puede abrir para ver el tipo y el monto de cada aporte.
+- **Negocios e instituciones**, agregados desde la ficha de la persona que los tiene a su cargo, como en el POS se agrega la empresa a un cliente. No hay página nueva en el menú.
+- **Oficios:** a quién se entregó, quién le hace seguimiento y en qué estado está: `Por entregar → Entregado → Comprometido → Recibido`, o `No apoyará`.
+- **Aportes:** lo que se recibió, con oficio o sin él. Primero va el oficio y después se recepciona el aporte. Quien apoya de palabra o por su cuenta se anota directo cuando llega.
+- **Una sola lista de aportantes por proyecto**, agrupada por quien dio: «Bodega Rosita de Rosa Pérez» con todo lo que dio sumado (S/ 50, 3 kg de azúcar, 2 latas de leche), aunque haya llegado en días distintos o por varios oficios. Al desplegarla se ven los aportes uno por uno.
+- **Catálogo de artículos** con categoría y unidad, compartido por aportes y compras.
+- **Insumos y materiales:** lo que se necesita, lo que sobró de la gestión pasada, lo donado, lo comprado y lo que falta, por artículo.
+- **Compras como boleta:** fecha, quién compró y líneas con artículo, cantidad y precio unitario.
 
 ## Lo que conlleva
 
-### Entregable 1: negocios e instituciones
+### Entregable 1: negocios, oficios y aportes
 
-Al subirlo se pueden crear y editar negocios e instituciones, con su contacto elegido de entre las personas.
-
-```mermaid
-erDiagram
-    users |o--o{ organizations : "contacto actual"
-    organizations {
-        text id PK
-        text type "BUSINESS | INSTITUTION"
-        text name "máx. 120"
-        text contact_user_id FK "opcional"
-        text country_prefix "opcional"
-        text phone "opcional"
-        text note "opcional, máx. 500"
-        integer created_at
-        integer updated_at
-    }
-    users {
-        text id PK
-        text neighborhood_id FK
-    }
-```
-
-- `type`: negocio (una bodega, un taller) o institución (la parroquia, el colegio).
-- `contact_user_id`: la persona de contacto de **hoy**. Si cambia de dueño, se cambia aquí, y los aportes anteriores no se mueven.
-- `country_prefix` y `phone`: igual que en personas, con la misma validación.
-- No lleva barrio. Los locales y el mapa quedan para después.
-
-### Entregable 2: oficios y aportes
-
-Al subirlo, cada proyecto tiene sus secciones de oficios y aportes, y cada donante, sea persona o negocio, tiene su historial.
+Al subirlo, la ficha de una persona tiene sus negocios, y cada proyecto tiene la sección Aportes: oficios con su estado y aportes recibidos, en una sola lista por aportante.
 
 ```mermaid
 erDiagram
-    projects ||--o{ donation_requests : "tiene"
+    users ||--o{ organizations : "encargada"
     projects ||--o{ contributions : "recibe"
     activities |o--o{ contributions : "opcional"
-    donation_requests |o--o{ contributions : "opcional"
-    users |o--o{ contributions : "apoyó"
-    organizations |o--o{ contributions : "vía"
-    articles |o--o{ contributions : "insumo"
-    contributions |o--o| activity_prizes : "premio donado"
-    donation_requests {
+    users ||--o{ contributions : "apoya"
+    organizations |o--o{ contributions : "a nombre de"
+    contributions ||--o{ contribution_lines : "lo que llegó"
+    articles |o--o{ contribution_lines : "vacío = dinero"
+    organizations {
         text id PK
-        text project_id FK
-        text user_id FK "a quién, si es persona"
-        text organization_id FK "a quién, si es negocio"
-        text status "TO_DELIVER | DELIVERED | COMMITTED | RECEIVED | DECLINED"
-        text follower_id FK "integrante que hace seguimiento"
+        text owner_user_id FK "encargada, obligatorio"
+        text type "BUSINESS | INSTITUTION"
+        text name "máx. 120"
         text note "opcional, máx. 500"
-        integer created_at
-        integer updated_at
     }
     contributions {
         text id PK
         text project_id FK
         text activity_id FK "opcional"
-        text request_id FK "opcional"
-        text user_id FK "persona que apoyó"
+        text user_id FK "quién apoya, obligatorio"
         text organization_id FK "opcional"
-        text kind "MONEY | GOODS | SERVICE"
-        real amount "solo MONEY"
-        text method "solo MONEY: YAPE | CASH"
-        text received_by_id FK "solo MONEY"
-        text article_id FK "solo GOODS"
-        real quantity "solo GOODS"
-        text description "solo SERVICE, máx. 160"
-        text contributed_on "fecha"
+        integer has_letter "con oficio"
+        text status "TO_DELIVER | DELIVERED | COMMITTED | RECEIVED | DECLINED"
+        text follower_id FK "opcional, seguimiento del oficio"
         text note "opcional, máx. 500"
-        integer created_at
-        integer updated_at
     }
-    activity_prizes {
+    contribution_lines {
         text id PK
-        text contribution_id FK "nuevo, reemplaza donor_id"
+        text contribution_id FK
+        text article_id FK "vacío si es dinero"
+        real quantity "soles si es dinero"
+        text method "solo dinero: YAPE | CASH"
+        text received_on "fecha"
+        text received_by_id FK "integrante que recibió"
+    }
+    articles {
+        text id PK
+        text name "máx. 120, único"
+        text category "FOOD | DISPOSABLES | TOYS | MATERIALS | SERVICES | OTHER"
+        text unit "UNIT | DOZEN | KG | LITER | CAN | BOX | PACK | SERVICE"
     }
 ```
 
-Campos de `donation_requests` (oficios):
-- `user_id` u `organization_id`: a quién se dirige. Va uno de los dos, nunca los dos.
-- `status`: dónde está el oficio. Pasa a «Recibido» cuando se registra el primer aporte con ese oficio, y se puede cambiar a mano.
-- `follower_id`: el integrante (ADMIN o SUPERADMIN) que lo entrega y le hace seguimiento.
-
-Campos de `contributions` (aportes):
-- `project_id` y `activity_id`: a qué se aportó. Lleva siempre el proyecto, y la actividad si el aporte es de ella, como un premio para el bingo.
-- `request_id`: el oficio que lo originó. Va vacío si se pidió de palabra.
-- `user_id` y `organization_id`: quién apoyó.
-  - Si apoyó un negocio, va el negocio y la persona que estaba al frente ese día. La persona se copia del contacto al registrar y queda fija.
-  - Una institución sin representante puede ir sin persona.
-  - Al menos uno de los dos es obligatorio.
-- `kind`: dinero, insumo o apoyo. Según el tipo se llenan unos campos u otros, y el servidor rechaza combinaciones que no corresponden.
-- `amount`, `method` y `received_by_id`: cuánto se dio en dinero, por qué medio y qué integrante lo recibió. Lo usa la caja del paso 3.
-- `article_id` y `quantity`: qué insumo y cuánto, con el mismo catálogo de las compras.
-- `description`: qué apoyo se dio, como «Mano de obra el día de la venta» o «Préstamo de 2 ollas».
-- `activity_prizes.contribution_id`: el premio donado apunta a su aporte, y deja de guardar al donante él mismo. Esto aplica si se aprueba la decisión 3 del índice.
+- `organizations.owner_user_id`: la persona encargada (un usuario). En el aporte se elige a una persona **o** a un negocio, en un solo buscador; el negocio ya trae a su encargada (Thony, 2026-12-09). El aporte guarda igual a la persona, para agrupar y para el «Sr.»/«Sra.» de la lista pública.
+- `contributions` (aporte, con o sin oficio, en una sola tabla): con oficio, el estado avanza Por entregar → Entregado → Comprometido → Recibido, o No apoyará. Sin oficio nace como Recibido. `activity_id` va si el aporte es de una actividad, como los trofeos y balones del campeonato.
+- `contribution_lines`: lo que llegó, cada cosa con su fecha y quién la recibió. Si Rosita dio azúcar un día y leche otro, son dos líneas del mismo aporte. Sin artículo es dinero: `quantity` son soles y `method` dice Yape o efectivo. Con artículo, `quantity` va en su unidad y `method` queda vacío. Cada fila deja una sola celda vacía.
+- `articles`: se crean al escribirlos en una línea, sin página aparte. La unidad se puede corregir; si ya tiene registros, se avisa que se leerán en la nueva unidad.
+- **Apoyos de trabajo o inmateriales** («Mano de obra», «Préstamo de ollas») son artículos de la categoría Servicios. Cuentan en la lista de aportantes, pero no en el balance ni en Insumos y materiales.
+- **Balance:** el dinero recibido suma al proyecto o, si tiene actividad, a esa actividad. No se cuenta dos veces.
 
 <details>
-<summary>Detalle técnico: por qué una sola tabla de aportes</summary>
+<summary>Detalle técnico: por qué una sola tabla para oficio y aporte</summary>
 
-Los tres tipos de aporte se piden, se agradecen y se listan igual. Solo cambia qué se guarda de cada uno. Tres tablas obligarían a juntarlas para la lista de reconocimiento y para la ficha del donante. Una sola tabla con campos que dependen del tipo deja esas pantallas en una sola consulta, y el servidor valida que cada tipo traiga lo suyo.
+Primero va el oficio y, cuando llega el apoyo, se le agregan líneas. Con oficio y aporte en tablas separadas, la lista por aportante tendría que juntar dos registros de la misma persona. En una sola tabla, el aporte es la relación con esa persona en el proyecto: su oficio, si tiene, y todo lo que llegó.
 
-Para los premios donados se comparó dejarlos como están y que la lista de reconocimiento lea premios y aportes juntos. Funciona, pero un donante del bingo y uno del evento quedarían en lugares distintos, y su ficha tendría que mirar dos tablas para siempre. Convertirlos en aportes cuesta una migración de datos: un aporte de insumo por cada premio donado, con la persona que hoy tiene el premio. El nombre del negocio que hoy está en la nota del premio no se puede convertir solo; queda en la nota del aporte para corregirlo a mano.
+Para las líneas se comparó una tabla para dinero y otra para artículos (cero celdas vacías) con una sola tabla y una celda vacía por fila. Se eligió la segunda: una tabla menos y la lista se lee en una sola consulta.
 
 </details>
 
-### Entregable 3: inventario y lista de quiénes apoyaron
+### Entregable 2: insumos y materiales
 
-Al subirlo, el proyecto muestra:
-- **Inventario:** por artículo, cuánto se donó, cuánto se compró y el total.
-- **Quiénes apoyaron:** una línea por donante, «Bodega Rosita (Rosa Pérez)» o «Juan Pérez», con lo que dio al desplegarla.
+Al subirlo, cada proyecto tiene la sección Insumos y materiales: lo que se necesita por artículo y las compras.
 
-No cambia la base.
+```mermaid
+erDiagram
+    projects ||--o{ project_supplies : "necesita"
+    articles ||--o{ project_supplies : ""
+    projects ||--o{ purchases : "compra"
+    activities |o--o{ purchases : "opcional"
+    purchases ||--|{ purchase_lines : "boleta"
+    articles ||--o{ purchase_lines : ""
+    project_supplies {
+        text id PK
+        text project_id FK
+        text article_id FK
+        real needed_quantity "cuánto se necesita"
+        real initial_quantity "sobrante de la gestión pasada"
+    }
+    purchases {
+        text id PK
+        text project_id FK
+        text activity_id FK "opcional"
+        text purchased_on "fecha"
+        text purchased_by_id FK "quién compró"
+        text note "opcional, máx. 500"
+    }
+    purchase_lines {
+        text id PK
+        text purchase_id FK
+        text article_id FK
+        real quantity
+        real unit_price "soles"
+    }
+```
+
+- Por artículo se ve: necesitamos, había (sobrante), donado, comprado y falta.
+- Un artículo comprado o donado que no estaba en la lista igual aparece, con «necesitamos» vacío.
+- El total de las compras se resta del balance del proyecto o, si la compra es de una actividad, de esa actividad.
+- Los gastos de hoy (arbitraje, impresiones) siguen en su actividad, sin cambios.
+
+### Entregable 3: premios donados y lista pública de aportantes
+
+- Cada premio donado del bingo pasa a ser un aporte de ese bingo, con su donante. El negocio que está en la nota se asigna a mano.
+- La portada y el PDF del balance muestran la lista de aportantes solo con nombres: «Bodega Rosita de la Sra. Rosa Pérez».
 
 ### Pruebas
 
 <details>
 <summary>Qué se prueba</summary>
 
-- Crear un negocio con contacto. En la ficha de la persona aparece «también apoya vía…».
-- Cambiar el contacto del negocio. Los aportes anteriores siguen con la persona anterior y los nuevos llevan a la nueva.
-- Crear un oficio, avanzar sus estados y registrar un aporte con ese oficio: el oficio pasa a «Recibido».
-- Registrar un aporte sin oficio, de cada tipo. El servidor rechaza dinero sin monto, un insumo sin artículo o un aporte sin persona ni negocio.
-- Tras la migración, los premios donados del bingo aparecen como aportes del bingo, con su donante, en la lista de quiénes apoyaron.
-- El inventario suma «2 kg» y «1 kg» de azúcar donados con «5 kg» comprados: 8 kg.
-- No se puede eliminar a una persona ni a un negocio con oficios o aportes. Sale el aviso en español.
+- Agregar un negocio desde la ficha de una persona y elegirlo en un oficio.
+- Crear un oficio, avanzar su estado y recepcionar un aporte desde él: el oficio pasa a «Recibido».
+- Anotar un aporte sin oficio, con dinero y un artículo nuevo.
+- Dos aportes de la misma persona en días distintos salen juntos en la lista, con lo dado sumado.
+- El dinero de un aporte suma al balance del proyecto; el de un aporte del campeonato, al del campeonato.
+- Lo que necesitamos suma sobrante, donado y comprado, y muestra lo que falta.
+- No se puede eliminar a una persona con negocios, oficios o aportes. Sale el aviso en español.
 
 </details>
 
 ## Riesgos
 
-- **El nombre del negocio de los premios ya donados** está escrito en la nota, no en una ficha. Tras la migración, esos aportes quedan solo a nombre de la persona hasta que alguien les asigne el negocio a mano.
-- **Donantes repetidos.** Si se crea «Bodega Rosita» y luego «Bodega Rosa» porque no se encontró la primera, el historial se parte en dos y no hay cómo juntarlos desde la app. El buscador tiene que mostrar los parecidos antes de crear uno nuevo.
-- **Un aporte de dinero que no pasa por la caja.** Hasta que exista el paso 3, que alguien recibió S/ 50 queda guardado, pero no se ve en ningún saldo. Se puede leer como que esa plata no existe.
-- **Cambiar el tipo de un aporte ya registrado** (de insumo a dinero) deja datos del tipo anterior si el servidor no los limpia al guardar.
+- **Artículos casi repetidos.** «Azúcar» y «Azucar» parten la suma en dos. El buscador tiene que mostrar los parecidos antes de crear uno nuevo.
+- **Unidad equivocada.** Anotar «1» en un artículo en kg pensando en una bolsa de 5 kg deja la cantidad mal. La pantalla muestra la unidad junto a la cantidad.
+- **Eliminar personas.** Cada tabla nueva que apunta a una persona (negocio, oficio, aporte, quién recibió, quién compró) se suma a la protección de eliminar. Si falta una, sale un error de la base en vez del aviso.
+- **«Sr.» o «Sra.» en la lista pública.** Sale del género de la ficha de la persona encargada, que es opcional. Si falta, va solo el nombre: «Bodega Rosita de Rosa Pérez».

@@ -25,6 +25,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import type { TAppEnv } from "../lib/app-env";
+import { loadProjectContributionMoney } from "../lib/contribution-money";
 import { conflict, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
 import { ok } from "../lib/response";
@@ -130,16 +131,22 @@ export const findProject = async (db: TDb, id: string) => {
   return { project, activityCount: counts.get(id) ?? 0 };
 };
 
-export const sumBalances = (balances: IActivityBalance[]): IProjectProgress => {
+/**
+ * Suma los balances de las actividades y el dinero de los aportes al proyecto en sí
+ * (`projectContributions`), que no es de ninguna actividad. Lo de una actividad ya viene en su
+ * balance: no se cuenta dos veces.
+ */
+export const sumBalances = (balances: IActivityBalance[], projectContributions: number): IProjectProgress => {
   const total = (pick: (balance: IActivityBalance) => number) =>
     roundSoles(balances.reduce((acc, balance) => acc + pick(balance), 0));
   return {
-    collected: total((balance) => balance.collected),
-    expected: total((balance) => balance.expected),
+    collected: roundSoles(total((balance) => balance.collected) + projectContributions),
+    contributions: roundSoles(total((balance) => balance.contributions) + projectContributions),
+    expected: roundSoles(total((balance) => balance.expected) + projectContributions),
     purchasedPrizes: total((balance) => balance.purchasedPrizes),
     expenses: total((balance) => balance.expenses),
-    currentProfit: total((balance) => balance.currentProfit),
-    expectedProfit: total((balance) => balance.expectedProfit),
+    currentProfit: roundSoles(total((balance) => balance.currentProfit) + projectContributions),
+    expectedProfit: roundSoles(total((balance) => balance.expectedProfit) + projectContributions),
   };
 };
 
@@ -168,11 +175,14 @@ export const projectRoutes = new Hono<TAppEnv>()
       .from(activities)
       .where(eq(activities.projectId, project.id))
       .orderBy(desc(activities.eventDate));
-    const balances = await Promise.all(projectActivities.map((activity) => buildBalance(db, activity.id)));
+    const [balances, projectContributions] = await Promise.all([
+      Promise.all(projectActivities.map((activity) => buildBalance(db, activity.id))),
+      loadProjectContributionMoney(db, project.id),
+    ]);
 
     const detail: IProjectDetail = {
       project: toProjectResource(project, activityCount),
-      progress: sumBalances(balances),
+      progress: sumBalances(balances, projectContributions),
       activities: projectActivities.map((activity, index) => ({
         ...toActivityResource(activity),
         balance: balances[index] as IActivityBalance,

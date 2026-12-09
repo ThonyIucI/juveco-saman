@@ -212,6 +212,15 @@ function ActivitiesSummary({ report }: { report: IProjectReport }) {
               <td className="px-2.5 py-1.5 text-right font-semibold">{signed(balance.currentProfit)}</td>
             </tr>
           ))}
+          {/* El dinero de los aportes al evento en sí, sin actividad: suma al total. */}
+          {report.projectContributions > 0 && (
+            <tr className="border-b border-[#E5E7EB]">
+              <td className="px-2.5 py-1.5">Aportes al proyecto</td>
+              <td className="px-2.5 py-1.5 text-right">{formatSoles(report.projectContributions)}</td>
+              <td className="px-2.5 py-1.5 text-right">{formatSoles(0)}</td>
+              <td className="px-2.5 py-1.5 text-right font-semibold">{signed(report.projectContributions)}</td>
+            </tr>
+          )}
         </tbody>
         <tfoot>
           <tr className="font-bold">

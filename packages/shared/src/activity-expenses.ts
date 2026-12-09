@@ -34,9 +34,12 @@ export interface IActivityBalance {
   expected: number;
   /**
    * La suma de los ingresos (`activity_incomes`) sin las entregas del equipo, que cuentan como
-   * venta; ya está dentro de `collected` y `expected`.
+   * venta, más el dinero de los aportes a esta actividad; ya está dentro de `collected` y
+   * `expected`.
    */
   incomes: number;
+  /** El dinero de los aportes a esta actividad (acordado 2026-12-09); ya está dentro de `incomes`. */
+  contributions: number;
   purchasedPrizes: number;
   expenses: number;
   /** `collected - purchasedPrizes - expenses`. */
