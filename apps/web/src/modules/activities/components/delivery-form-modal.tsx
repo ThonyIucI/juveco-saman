@@ -16,11 +16,13 @@ import { formatSoles, parseSoles, roundSoles, toSolesInput } from "@juveco/share
 import { PERSON_NOTE_LENGTH_MESSAGE, PERSON_NOTE_MAX_LENGTH } from "@juveco/shared/people";
 import type { IUserResource } from "@juveco/shared/users";
 import { useForm, useStore } from "@tanstack/react-form";
+import { Banknote } from "lucide-react";
 import { useEffect, useRef } from "react";
 import z from "zod";
 
 import FieldError from "@/common/components/field-error";
 import FormSubmitButtons from "@/common/components/form-submit-buttons";
+import YapeIcon from "@/common/components/icons/yape-icon";
 import Modal from "@/common/components/modal";
 import SolesInput from "@/common/components/soles-input";
 import TextField from "@/common/components/text-field";
@@ -229,14 +231,20 @@ export default function DeliveryFormModal({
               />
             )}
           </form.Field>
+        </div>
 
+        {/* Montos cortos: en celular también van lado a lado. */}
+        <div className="grid grid-cols-2 gap-4">
           <form.Field name="yapeAmount">
             {(field) => (
               <div className="space-y-2">
-                <Label htmlFor={field.name}>Por Yape</Label>
+                <Label htmlFor={field.name} className="flex items-center gap-1.5">
+                  <YapeIcon className="h-4" />
+                  Por Yape
+                </Label>
                 <SolesInput
                   id={field.name}
-                  placeholder="Ingresa cuánto por Yape"
+                  placeholder="Ingresa monto"
                   isInvalid={field.state.meta.errors.length > 0}
                   value={field.state.value}
                   onBlur={field.handleBlur}
@@ -250,10 +258,13 @@ export default function DeliveryFormModal({
           <form.Field name="cashAmount">
             {(field) => (
               <div className="space-y-2">
-                <Label htmlFor={field.name}>En efectivo</Label>
+                <Label htmlFor={field.name} className="flex items-center gap-1.5">
+                  <Banknote aria-hidden className="size-4 shrink-0 text-success" />
+                  En efectivo
+                </Label>
                 <SolesInput
                   id={field.name}
-                  placeholder="Ingresa cuánto en efectivo"
+                  placeholder="Ingresa monto"
                   isInvalid={field.state.meta.errors.length > 0}
                   value={field.state.value}
                   onBlur={field.handleBlur}

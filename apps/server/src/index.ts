@@ -15,6 +15,7 @@ import { fail } from "./lib/response";
 import { activityRoutes } from "./routes/activities";
 import { activityFinanceRoutes } from "./routes/activity-finances";
 import { activityDeliveryRoutes } from "./routes/activity-deliveries";
+import { projectReportRoutes } from "./routes/project-report";
 import { activityIncomeRoutes } from "./routes/activity-incomes";
 import { activityTeamRoutes } from "./routes/activity-teams";
 import { censusSubmissionRoutes } from "./routes/census-submissions";
@@ -68,6 +69,7 @@ app
   .route("/", meRoutes)
   .route("/", userRoutes)
   .route("/", projectRoutes)
+  .route("/", projectReportRoutes)
   .route("/", activityRoutes)
   .route("/", activityFinanceRoutes)
   .route("/", activityIncomeRoutes)

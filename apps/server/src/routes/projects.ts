@@ -106,7 +106,7 @@ const countActivitiesByProject = async (db: TDb, projectId?: string): Promise<Ma
   return new Map(rows.map((row) => [row.projectId ?? "", row.count]));
 };
 
-const toProjectResource = (row: TProjectRow, activityCount: number): IProjectResource => ({
+export const toProjectResource = (row: TProjectRow, activityCount: number): IProjectResource => ({
   id: row.id,
   type: row.type,
   name: row.name,
@@ -119,7 +119,7 @@ const toProjectResource = (row: TProjectRow, activityCount: number): IProjectRes
   activityCount,
 });
 
-const findProject = async (db: TDb, id: string) => {
+export const findProject = async (db: TDb, id: string) => {
   const [project, counts] = await Promise.all([
     db.select().from(projects).where(eq(projects.id, id)).get(),
     countActivitiesByProject(db, id),
@@ -130,7 +130,7 @@ const findProject = async (db: TDb, id: string) => {
   return { project, activityCount: counts.get(id) ?? 0 };
 };
 
-const sumBalances = (balances: IActivityBalance[]): IProjectProgress => {
+export const sumBalances = (balances: IActivityBalance[]): IProjectProgress => {
   const total = (pick: (balance: IActivityBalance) => number) =>
     roundSoles(balances.reduce((acc, balance) => acc + pick(balance), 0));
   return {

@@ -129,9 +129,10 @@ type TActivityBalances = { type: TActivityType; balance: IActivityBalance }[];
 /**
  * Cuentas claras del proyecto con montos **por concepto**, nunca por persona. Los totales salen
  * de `buildBalance`: lo cobrado de cartillas es `collected - incomes` (los pagos de los equipos
- * no cuentan; las inscripciones entran como ingresos anotados a mano).
+ * no cuentan; las inscripciones entran como ingresos anotados a mano). También las usa el
+ * balance en PDF para el público.
  */
-const buildAccounts = (incomes: IAmountRow[], expenses: IAmountRow[], balances: TActivityBalances): IPublicAccounts => {
+export const buildAccounts = (incomes: IAmountRow[], expenses: IAmountRow[], balances: TActivityBalances): IPublicAccounts => {
   const salesLines = sumByConcept(
     balances.map(({ type, balance }) => ({
       concept: activityItemLabels[type].sales,

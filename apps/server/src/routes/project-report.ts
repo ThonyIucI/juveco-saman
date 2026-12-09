@@ -1,0 +1,111 @@
+import { createDb } from "@juveco/db";
+import { activities } from "@juveco/db/schema/activities";
+import { activityExpenses } from "@juveco/db/schema/activity-expenses";
+import { activityIncomes } from "@juveco/db/schema/activity-incomes";
+import { users } from "@juveco/db/schema/users";
+import { itemsFromAmount } from "@juveco/shared/activity-deliveries";
+import type { IActivityBalance } from "@juveco/shared/activity-expenses";
+import { fullName } from "@juveco/shared/people";
+import type { IProjectReport, IReportActivity, IReportLine } from "@juveco/shared/project-report";
+import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { Hono } from "hono";
+
+import type { TAppEnv } from "../lib/app-env";
+import { ok } from "../lib/response";
+import { requireAdmin } from "../middleware/require-role";
+
+import type { TDb } from "./activities";
+import { buildBalance } from "./activity-finances";
+import { findProject, sumBalances, toProjectResource } from "./projects";
+import { buildAccounts } from "./public";
+
+export const PROJECT_REPORT_ROUTES = {
+  REPORT: "/projects/:id/report",
+} as const;
+
+interface IActivityRow {
+  activityId: string;
+  concept: string;
+  amount: number;
+}
+
+const byActivity = <TRow extends { activityId: string }>(rows: TRow[], activityId: string): TRow[] =>
+  rows.filter((row) => row.activityId === activityId);
+
+const toLines = (rows: IActivityRow[]): IReportLine[] => rows.map(({ concept, amount }) => ({ label: concept, amount }));
+
+const loadRows = async (db: TDb, ids: string[]) => {
+  if (ids.length === 0) {
+    return { incomes: [], expenses: [], deliveries: [] };
+  }
+  const [incomes, expenses, deliveries] = await Promise.all([
+    db
+      .select({ activityId: activityIncomes.activityId, concept: activityIncomes.concept, amount: activityIncomes.amount })
+      .from(activityIncomes)
+      .where(and(inArray(activityIncomes.activityId, ids), isNull(activityIncomes.deliveredById)))
+      .orderBy(asc(activityIncomes.createdAt)),
+    db
+      .select({ activityId: activityExpenses.activityId, concept: activityExpenses.concept, amount: activityExpenses.amount })
+      .from(activityExpenses)
+      .where(inArray(activityExpenses.activityId, ids))
+      .orderBy(asc(activityExpenses.createdAt)),
+    db
+      .select({ activityId: activityIncomes.activityId, amount: activityIncomes.amount, person: users })
+      .from(activityIncomes)
+      .innerJoin(users, eq(users.id, activityIncomes.deliveredById))
+      .where(and(inArray(activityIncomes.activityId, ids), isNotNull(activityIncomes.deliveredById))),
+  ]);
+  return { incomes, expenses, deliveries };
+};
+
+/**
+ * El balance de un evento o proyecto para imprimir (Thony, 2026-12-09): el resumen, las cuentas
+ * claras de la portada (versión pública) y, por actividad, sus ingresos, gastos y entregas del
+ * equipo (versión directiva). Las cifras salen de `buildBalance`, como en el panel y la portada.
+ */
+export const projectReportRoutes = new Hono<TAppEnv>().get(PROJECT_REPORT_ROUTES.REPORT, requireAdmin, async (context) => {
+  const db = createDb();
+  const { project, activityCount } = await findProject(db, context.req.param("id"));
+  const rows = await db
+    .select()
+    .from(activities)
+    .where(eq(activities.projectId, project.id))
+    .orderBy(asc(activities.eventDate), asc(activities.createdAt));
+
+  const [balances, loaded] = await Promise.all([
+    Promise.all(rows.map((row) => buildBalance(db, row.id))),
+    loadRows(
+      db,
+      rows.map((row) => row.id),
+    ),
+  ]);
+
+  const reportActivities = rows.map((row, index): IReportActivity => ({
+    id: row.id,
+    name: row.name,
+    type: row.type,
+    eventDate: row.eventDate,
+    balance: balances[index] as IActivityBalance,
+    incomes: toLines(byActivity(loaded.incomes, row.id)),
+    expenses: toLines(byActivity(loaded.expenses, row.id)),
+    deliveries: byActivity(loaded.deliveries, row.id)
+      .map(({ amount, person }) => ({
+        name: fullName(person),
+        amount,
+        itemCount: itemsFromAmount(amount, row.defaultPrice),
+      }))
+      .sort((first, second) => second.amount - first.amount),
+  }));
+
+  const report: IProjectReport = {
+    project: toProjectResource(project, activityCount),
+    progress: sumBalances(balances),
+    accounts: buildAccounts(
+      loaded.incomes,
+      loaded.expenses,
+      rows.map((row, index) => ({ type: row.type, balance: balances[index] as IActivityBalance })),
+    ),
+    activities: reportActivities,
+  };
+  return ok(context, report);
+});

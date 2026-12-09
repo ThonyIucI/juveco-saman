@@ -5,7 +5,7 @@ import { activityTypeLabels } from "@juveco/shared/activities";
 import { formatSoles } from "@juveco/shared/money";
 import { EUserRole } from "@juveco/shared/roles";
 import { createFileRoute } from "@tanstack/react-router";
-import { CalendarDays, FolderKanban, Lock, LockOpen, Pencil } from "lucide-react";
+import { CalendarDays, Eye, FileCheck, FolderKanban, Lock, LockOpen, Pencil } from "lucide-react";
 import { useEffect } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
@@ -14,10 +14,12 @@ import Loadable from "@/common/components/loadable";
 import PageBox from "@/common/components/page-box";
 import PageContainer from "@/common/components/page-container";
 import PageHeader from "@/common/components/page-header";
+import DownloadIcon from "@/common/components/icons/download-icon";
 import { useBoolean } from "@/common/hooks/use-boolean";
 import { formatDayMonth, formatShortDate } from "@/common/utils/format-date";
 import ProjectFormModal from "@/modules/projects/components/project-form-modal";
 import ProjectProgressCard from "@/modules/projects/components/project-progress-card";
+import ProjectReportModal from "@/modules/projects/components/project-report-modal";
 import { ProjectDetailSkeleton } from "@/modules/projects/components/project-skeletons";
 import ProjectStatusBadge from "@/modules/projects/components/project-status-badge";
 import { useGetProject } from "@/modules/projects/hooks/use-get-project";
@@ -42,6 +44,7 @@ function ProjectDetailPage() {
   const SetClosed = useSetProjectClosed();
   const showForm = useBoolean();
   const showConfirm = useBoolean();
+  const showReport = useBoolean();
 
   const isSuperadmin = me.role === EUserRole.SUPERADMIN;
   const { detail } = GetProject;
@@ -96,41 +99,57 @@ function ProjectDetailPage() {
               </span>
             )
           }
+          /*
+            Una sola acción principal (Thony, 2026-11-17): cerrar o reabrir en primario; descargar y
+            editar como íconos con borde. En celular solo editar (2026-12-09): con tres íconos se
+            descuadraba; el balance y cerrar van debajo.
+          */
           action={
             project && (
-              /*
-                Una sola acción principal (Thony, 2026-11-17): cerrar o reabrir en primario;
-                editar, frecuente, como ícono con borde. En celular, las dos como íconos.
-              */
               <div className="flex shrink-0 items-center gap-2">
+                <IconButton
+                  label="Descargar balance"
+                  size="lg"
+                  isBordered
+                  className="hidden md:inline-flex"
+                  onClick={showReport.on}
+                >
+                  <DownloadIcon />
+                </IconButton>
                 {!isClosed && (
                   <IconButton label="Editar" size="lg" isBordered onClick={showForm.on}>
                     <Pencil />
                   </IconButton>
                 )}
                 {canToggle && (
-                  <>
-                    <IconButton
-                      label={isClosed ? "Reabrir" : "Cerrar"}
-                      size="lg"
-                      tone="primary"
-                      isFilled
-                      className="md:hidden"
-                      onClick={showConfirm.on}
-                    >
-                      {isClosed ? <LockOpen /> : <Lock />}
-                    </IconButton>
-                    <Button type="button" size="lg" className="hidden md:inline-flex" onClick={showConfirm.on}>
-                      {isClosed ? <LockOpen /> : <Lock />}
-                      {isClosed ? "Reabrir" : "Cerrar"}
-                    </Button>
-                  </>
+                  <Button type="button" size="lg" className="hidden md:inline-flex" onClick={showConfirm.on}>
+                    {isClosed ? <LockOpen /> : <Lock />}
+                    {isClosed ? "Reabrir" : "Cerrar"}
+                  </Button>
                 )}
               </div>
             )
           }
         />
         {project?.description && <p className="mt-3 text-sm text-foreground">{project.description}</p>}
+        {project && (
+          /*
+            Solo en celular, debajo (Thony, 2026-12-09): emitir (cerrar) es la principal; previsualizar,
+            secundaria. Mitad y mitad.
+          */
+          <div className="mt-4 grid grid-cols-2 gap-2 md:hidden">
+            <Button type="button" size="lg" variant="outline" onClick={showReport.on}>
+              <Eye />
+              Previsualizar
+            </Button>
+            {canToggle && (
+              <Button type="button" size="lg" onClick={showConfirm.on}>
+                {isClosed ? <LockOpen /> : <FileCheck />}
+                {isClosed ? "Reabrir" : "Emitir"}
+              </Button>
+            )}
+          </div>
+        )}
       </PageBox>
 
       <PageBox isFill>
@@ -186,6 +205,16 @@ function ProjectDetailPage() {
           onSaved={() => load()}
         />
       )}
+
+      <ProjectReportModal
+        open={showReport.active}
+        projectName={project?.name ?? ""}
+        onClose={showReport.off}
+        onOpen={(audience) => {
+          showReport.off();
+          navigate({ to: "/proyectos/$projectId/balance", params: { projectId }, search: { para: audience } });
+        }}
+      />
 
       <ConfirmModal
         open={showConfirm.active}

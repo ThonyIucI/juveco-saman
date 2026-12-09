@@ -68,8 +68,8 @@ export const POPULATED_CENTERS: readonly IPopulatedCenter[] = [
   { id: POPULATED_CENTER_IDS.MONTERON, name: "Monterón", mapCenter: pointAt(-4.875568, -80.799407) },
   { id: POPULATED_CENTER_IDS.GOLONDRINAS, name: "Golondrinas", mapCenter: pointAt(-4.849997, -80.784215) },
   { id: POPULATED_CENTER_IDS.MALLARES, name: "Mallares", mapCenter: pointAt(-4.861244, -80.771733) },
-  /* Thony, 2026-12-08. Todavía sin su punto exacto: abre en el medio de los pueblos. */
-  { id: POPULATED_CENTER_IDS.EL_YUCAL, name: "El Yucal", mapCenter: ALL_CENTERS_MAP_CENTER },
+  /* Thony, 2026-12-09: también de Marcavelica. */
+  { id: POPULATED_CENTER_IDS.EL_YUCAL, name: "El Yucal", mapCenter: pointAt(-4.820898, -80.724488) },
 ];
 
 export interface INeighborhood {

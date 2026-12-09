@@ -1,3 +1,4 @@
+import type { IProjectReport } from "@juveco/shared/project-report";
 import type { IProjectDetail, IProjectInput, IProjectResource } from "@juveco/shared/projects";
 
 import { apiRequest } from "@/lib/api";
@@ -7,6 +8,10 @@ export const listProjectsRequest = (signal?: AbortSignal) =>
 
 export const getProjectRequest = (id: string, signal?: AbortSignal) =>
   apiRequest<IProjectDetail>(`/projects/${id}`, { signal });
+
+/** El balance para imprimir: directiva y público en una sola respuesta. */
+export const getProjectReportRequest = (id: string, signal?: AbortSignal) =>
+  apiRequest<IProjectReport>(`/projects/${id}/report`, { signal });
 
 export const createProjectRequest = (payload: IProjectInput) =>
   apiRequest<IProjectResource>("/projects", { method: "POST", body: payload });
