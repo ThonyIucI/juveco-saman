@@ -28,9 +28,20 @@ export const Route = createFileRoute("/_app/proyectos/$projectId_/balance")({
   A4 vertical. Los bloques y las filas no se cortan entre hojas; cada actividad de la directiva
   sigue donde haya espacio. Los fondos de la franja y los encabezados se imprimen con su color
   (sin `print-color-adjust` el navegador los quita). La barra de arriba no se imprime.
+  El número de hoja va abajo a la derecha, en el margen de la hoja (Chrome 131+): se imprime con
+  «Encabezados y pies de página» desmarcado, sin la URL ni la fecha del navegador.
 */
 const PRINT_CSS = `
-@page { size: A4 portrait; margin: 14mm; }
+@page {
+  size: A4 portrait;
+  margin: 14mm;
+  @bottom-right {
+    content: "Página " counter(page) " de " counter(pages);
+    font-family: system-ui, sans-serif;
+    font-size: 9pt;
+    color: #6b7280;
+  }
+}
 @media print {
   html, body { background: #fff !important; }
   .report-tint { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

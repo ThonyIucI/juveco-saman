@@ -50,24 +50,44 @@ function RootComponent() {
       >
         <>
           {/* En escritorio el menú lateral va `fixed`: el resto se corre su ancho. */}
-          <div className={cn("grid min-h-svh grid-rows-[auto_1fr]", hasSidebar && "md:pl-64")}>
-            <Header />
+          {/*
+            Al imprimir (balance, fichas) solo sale la página: sin barra, menú lateral ni barra
+            inferior. `contents` deja la barra `sticky` como hija directa de la grilla en pantalla.
+          */}
+          <div className={cn("grid min-h-svh grid-rows-[auto_1fr] print:block print:pl-0", hasSidebar && "md:pl-64")}>
+            <div className="contents print:hidden">
+              <Header />
+            </div>
             {/*
               En escritorio, con sesión, el fondo es gris suave y las cajas de cada página van en
               blanco encima, sin borde, como id-pos (Thony, 2026-11-09).
             */}
-            <div className={cn("min-w-0", hasBottomNav && "pb-20 sm:pb-0", hasSidebar && "md:bg-page")}>
+            <div
+              className={cn(
+                "min-w-0 print:bg-white print:pb-0",
+                hasBottomNav && "pb-20 sm:pb-0",
+                hasSidebar && "md:bg-page",
+              )}
+            >
               <Outlet />
             </div>
           </div>
 
-          {hasSidebar && <AppSidebar />}
+          {hasSidebar && (
+            <div className="print:hidden">
+              <AppSidebar />
+            </div>
+          )}
 
           {/*
             La barra inferior va `fixed`, por eso no es una fila de la grilla y el contenido
             lleva `pb-20` para no quedar debajo (solo con sesión).
           */}
-          {!isChromeless && <BottomNav />}
+          {!isChromeless && (
+            <div className="print:hidden">
+              <BottomNav />
+            </div>
+          )}
         </>
         <Toaster richColors />
       </ThemeProvider>

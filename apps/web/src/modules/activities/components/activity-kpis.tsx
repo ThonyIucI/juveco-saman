@@ -48,7 +48,13 @@ export default function ActivityKpis({ summary, balance }: IActivityKpisProps) {
   const collectedPercent = summary.expected > 0 ? Math.round((summary.collected / summary.expected) * 100) : null;
 
   return (
-    <div className={cn("grid gap-3 sm:grid-cols-2 lg:grid-cols-3", FADE_IN_CLASS)}>
+    <div
+      className={cn(
+        "grid gap-3 sm:grid-cols-2",
+        !summary.isFromDeliveries && "lg:grid-cols-3",
+        FADE_IN_CLASS,
+      )}
+    >
       {/* 1. Ganancia */}
       <section className="flex flex-col gap-3 rounded-lg bg-primary p-4 text-primary-foreground">
         <div className="flex items-start justify-between gap-3">
@@ -72,19 +78,11 @@ export default function ActivityKpis({ summary, balance }: IActivityKpisProps) {
         </div>
       </section>
 
-      {/* 2. Por cobrar; con entregas del equipo, lo vendido y lo que no se cobró. */}
-      {summary.isFromDeliveries ? (
-        <section className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-primary/8 p-4">
-          <div className="min-w-0 space-y-1">
-            <KpiLabel icon={HandCoins} label="Vendido" />
-            <p className="font-heading text-2xl font-bold text-primary tabular-nums">{formatSoles(summary.expected)}</p>
-          </div>
-          <div className={FOOTER_CLASS}>
-            <span className="text-muted-foreground">No se cobró</span>
-            <span className="font-semibold text-foreground tabular-nums">{formatSoles(summary.pending)}</span>
-          </div>
-        </section>
-      ) : (
+      {/*
+        2. Por cobrar. Con entregas del equipo no va: «Vendido» se leía como dinero que ya se tiene
+        y era solo lo que habría si se cobrara todo (Thony, 2026-12-09).
+      */}
+      {!summary.isFromDeliveries && (
       <section className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-primary/8 p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
@@ -111,7 +109,15 @@ export default function ActivityKpis({ summary, balance }: IActivityKpisProps) {
       )}
 
       {/* 3. Recaudado */}
-      <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:col-span-2 lg:col-span-1">
+      <section
+        className={cn(
+          "flex flex-col gap-3 rounded-lg border p-4",
+          /* Con entregas es la segunda card: el celeste que tenía «Vendido» (Thony, 2026-12-09). */
+          summary.isFromDeliveries
+            ? "border-primary/20 bg-primary/8"
+            : "border-border bg-card sm:col-span-2 lg:col-span-1",
+        )}
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <KpiLabel icon={Wallet} label="Recaudado" />
@@ -136,14 +142,29 @@ export default function ActivityKpis({ summary, balance }: IActivityKpisProps) {
             />
           </div>
         </div>
-        {/* El % cobrado pasa del pill a la línea de abajo, como en las otras dos cards. */}
-        {collectedPercent !== null && (
+        {/*
+          El % cobrado pasa del pill a la línea de abajo, como en las otras dos cards. Con entregas
+          del equipo, lo que no se cobró en vez del % «de lo vendido» (Thony, 2026-12-09).
+        */}
+        {summary.isFromDeliveries ? (
           <div className={FOOTER_CLASS}>
-            <span className="text-muted-foreground">
-              {summary.isFromDeliveries ? "Se cobró de lo vendido" : "Avance del cobro"}
+            <span className="text-muted-foreground">No se cobró</span>
+            <span
+              className={cn(
+                "font-semibold tabular-nums",
+                summary.pending > 0 ? "text-destructive" : "text-foreground",
+              )}
+            >
+              {formatSoles(summary.pending)}
             </span>
-            <span className="font-semibold text-success tabular-nums">{collectedPercent} %</span>
           </div>
+        ) : (
+          collectedPercent !== null && (
+            <div className={FOOTER_CLASS}>
+              <span className="text-muted-foreground">Avance del cobro</span>
+              <span className="font-semibold text-success tabular-nums">{collectedPercent} %</span>
+            </div>
+          )
         )}
       </section>
     </div>
@@ -199,7 +220,8 @@ function StatCell({ label, value, icon, isOnFilled = false, className }: IStatCe
         {label}
         {icon}
       </p>
-      <p className={cn("font-heading text-lg font-semibold tabular-nums", !isOnFilled && "text-foreground")}>
+      {/* 16px: el 18 no está en la escala (Thony, 2026-12-09). */}
+      <p className={cn("font-heading text-base font-semibold tabular-nums", !isOnFilled && "text-foreground")}>
         {value}
       </p>
     </div>

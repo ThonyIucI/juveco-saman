@@ -13,6 +13,7 @@ export * from "./dwellings";
 export * from "./families";
 export * from "./neighborhoods";
 export * from "./organizations";
+export * from "./supplies";
 export * from "./user-profiles";
 export * from "./projects";
 export * from "./users";

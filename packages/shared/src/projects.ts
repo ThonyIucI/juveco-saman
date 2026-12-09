@@ -82,8 +82,7 @@ export interface IProjectDetail {
 
 /**
  * Lo ganado por el proyecto: lo cobrado por sus actividades más el dinero de los aportes al
- * proyecto, menos premios comprados y gastos. Cuando lleguen las compras del proyecto
- * (documento 3, entregable 2), se restan acá.
+ * proyecto, menos premios comprados, gastos y compras.
  */
 export interface IProjectProgress {
   collected: number;
@@ -91,7 +90,10 @@ export interface IProjectProgress {
   contributions: number;
   expected: number;
   purchasedPrizes: number;
+  /** Los gastos de las actividades, con sus compras. Las compras del proyecto van aparte. */
   expenses: number;
+  /** Lo comprado para el proyecto en sí, sin actividad (acordado 2026-12-09). No está en `expenses`. */
+  projectPurchases: number;
   currentProfit: number;
   expectedProfit: number;
 }

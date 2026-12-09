@@ -9,7 +9,7 @@ import {
   type TReportAudience,
   reportAudienceLabels,
 } from "@juveco/shared/project-report";
-import { projectTypeLabels } from "@juveco/shared/projects";
+import { type IProjectProgress, projectTypeLabels } from "@juveco/shared/projects";
 import type { ReactNode } from "react";
 
 import { formatLongDate } from "@/common/utils/format-date";
@@ -20,6 +20,10 @@ const BRAND_CLASS = "bg-[#002060] text-white";
 const ORGANIZATION_NAME = "JUVECO Samán";
 
 const signed = (value: number) => (value < 0 ? `− ${formatSoles(Math.abs(value))}` : formatSoles(value));
+
+/* Todo lo que salió: premios, gastos de las actividades (con sus compras) y compras del proyecto. */
+const spentOf = (progress: IProjectProgress) =>
+  roundSoles(progress.purchasedPrizes + progress.expenses + progress.projectPurchases);
 
 interface IAmountRow {
   label: string;
@@ -221,14 +225,21 @@ function ActivitiesSummary({ report }: { report: IProjectReport }) {
               <td className="px-2.5 py-1.5 text-right font-semibold">{signed(report.projectContributions)}</td>
             </tr>
           )}
+          {/* Lo comprado para el evento en sí, sin actividad: resta del total. */}
+          {report.progress.projectPurchases > 0 && (
+            <tr className="border-b border-[#E5E7EB]">
+              <td className="px-2.5 py-1.5">Compras del proyecto</td>
+              <td className="px-2.5 py-1.5 text-right">{formatSoles(0)}</td>
+              <td className="px-2.5 py-1.5 text-right">{formatSoles(report.progress.projectPurchases)}</td>
+              <td className="px-2.5 py-1.5 text-right font-semibold">{signed(-report.progress.projectPurchases)}</td>
+            </tr>
+          )}
         </tbody>
         <tfoot>
           <tr className="font-bold">
             <td className="px-2.5 pt-2">Total</td>
             <td className="px-2.5 pt-2 text-right">{formatSoles(report.progress.collected)}</td>
-            <td className="px-2.5 pt-2 text-right">
-              {formatSoles(report.progress.purchasedPrizes + report.progress.expenses)}
-            </td>
+            <td className="px-2.5 pt-2 text-right">{formatSoles(spentOf(report.progress))}</td>
             <td className="px-2.5 pt-2 text-right">{signed(report.progress.currentProfit)}</td>
           </tr>
         </tfoot>
@@ -244,7 +255,7 @@ function BoardBody({ report }: { report: IProjectReport }) {
       <KpiStrip
         kpis={[
           { label: "Ingresos", value: progress.collected },
-          { label: "Egresos", value: roundSoles(progress.purchasedPrizes + progress.expenses) },
+          { label: "Egresos", value: spentOf(progress) },
           { label: "Ganancia", value: progress.currentProfit, isResult: true },
         ]}
       />

@@ -41,7 +41,10 @@ export interface IActivityBalance {
   /** El dinero de los aportes a esta actividad (acordado 2026-12-09); ya está dentro de `incomes`. */
   contributions: number;
   purchasedPrizes: number;
+  /** Los gastos anotados más las compras de la actividad (`purchases`). */
   expenses: number;
+  /** Lo comprado para esta actividad (acordado 2026-12-09); ya está dentro de `expenses`. */
+  purchases: number;
   /** `collected - purchasedPrizes - expenses`. */
   currentProfit: number;
   /** `expected - purchasedPrizes - expenses`. */

@@ -32,6 +32,7 @@ import { z } from "zod";
 
 import type { TAppEnv } from "../lib/app-env";
 import { loadActivityContributionMoney } from "../lib/contribution-money";
+import { loadActivityPurchaseMoney } from "../lib/purchase-money";
 import { loadDeliveryTotals } from "../lib/delivery-totals";
 import { badRequest, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
@@ -211,6 +212,7 @@ export const buildBalance = async (db: TDb, activityId: string): Promise<IActivi
     incomesRow,
     deliveries,
     contributions,
+    purchases,
   ] = await Promise.all([
     db
       .select({ total: sumOf(activityItems.price) })
@@ -246,6 +248,7 @@ export const buildBalance = async (db: TDb, activityId: string): Promise<IActivi
       .get(),
     findActivity(db, activityId).then((found) => loadDeliveryTotals(db, activityId, found.defaultPrice)),
     loadActivityContributionMoney(db, activityId),
+    loadActivityPurchaseMoney(db, activityId),
   ]);
 
   const incomes = roundSoles((incomesRow?.total ?? 0) + contributions);
@@ -255,7 +258,8 @@ export const buildBalance = async (db: TDb, activityId: string): Promise<IActivi
   const expected = roundSoles(salesExpected + incomes);
   const collected = roundSoles(salesCollected + incomes);
   const purchasedPrizes = roundSoles(purchasedRow?.total ?? 0);
-  const expenses = roundSoles(expensesRow?.total ?? 0);
+  /* Las compras de la actividad van dentro de sus gastos: todo lo que resta gastos las incluye. */
+  const expenses = roundSoles((expensesRow?.total ?? 0) + purchases);
 
   return {
     collected,
@@ -264,6 +268,7 @@ export const buildBalance = async (db: TDb, activityId: string): Promise<IActivi
     contributions,
     purchasedPrizes,
     expenses,
+    purchases,
     currentProfit: roundSoles(collected - purchasedPrizes - expenses),
     expectedProfit: roundSoles(expected - purchasedPrizes - expenses),
     donatedPrizeCount: donatedRow?.count ?? 0,

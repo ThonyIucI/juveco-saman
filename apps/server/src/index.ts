@@ -21,6 +21,7 @@ import { activityTeamRoutes } from "./routes/activity-teams";
 import { articleRoutes } from "./routes/articles";
 import { censusSubmissionRoutes } from "./routes/census-submissions";
 import { contributionRoutes } from "./routes/contributions";
+import { supplyRoutes } from "./routes/supplies";
 import { organizationRoutes } from "./routes/organizations";
 import { dwellingRoutes } from "./routes/dwellings";
 import { healthRoutes } from "./routes/health";
@@ -76,6 +77,7 @@ app
   .route("/", organizationRoutes)
   .route("/", articleRoutes)
   .route("/", contributionRoutes)
+  .route("/", supplyRoutes)
   .route("/", activityRoutes)
   .route("/", activityFinanceRoutes)
   .route("/", activityIncomeRoutes)

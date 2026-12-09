@@ -5,7 +5,7 @@ import { activityTypeLabels } from "@juveco/shared/activities";
 import { formatSoles } from "@juveco/shared/money";
 import { EUserRole } from "@juveco/shared/roles";
 import { createFileRoute } from "@tanstack/react-router";
-import { CalendarDays, Eye, FileCheck, FolderKanban, HandHeart, Lock, LockOpen, Pencil } from "lucide-react";
+import { CalendarDays, Eye, FileCheck, FolderKanban, Lock, LockOpen, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
@@ -15,9 +15,10 @@ import PageBox from "@/common/components/page-box";
 import PageContainer from "@/common/components/page-container";
 import PageHeader from "@/common/components/page-header";
 import DownloadIcon from "@/common/components/icons/download-icon";
-import SegmentedTabs, { type ISegmentedTabOption } from "@/common/components/segmented-tabs";
+import UnderlineTabs, { type IUnderlineTabOption } from "@/common/components/underline-tabs";
 import { useBoolean } from "@/common/hooks/use-boolean";
 import ContributionsSection from "@/modules/contributions/components/contributions-section";
+import SuppliesSection from "@/modules/supplies/components/supplies-section";
 import { formatDayMonth, formatShortDate } from "@/common/utils/format-date";
 import ProjectFormModal from "@/modules/projects/components/project-form-modal";
 import ProjectProgressCard from "@/modules/projects/components/project-progress-card";
@@ -30,12 +31,14 @@ import { useSetProjectClosed } from "@/modules/projects/hooks/use-set-project-cl
 enum ESection {
   ACTIVITIES = "ACTIVITIES",
   CONTRIBUTIONS = "CONTRIBUTIONS",
+  SUPPLIES = "SUPPLIES",
 }
 
 /* Lo del proyecto en sí va en su propia pestaña, sin mezclarse con las actividades (Thony, 2026-12-09). */
-const SECTION_OPTIONS: ISegmentedTabOption<ESection>[] = [
-  { value: ESection.ACTIVITIES, label: "Actividades", icon: FolderKanban },
-  { value: ESection.CONTRIBUTIONS, label: "Aportes", icon: HandHeart },
+const SECTION_OPTIONS: IUnderlineTabOption<ESection>[] = [
+  { value: ESection.ACTIVITIES, label: "Actividades" },
+  { value: ESection.CONTRIBUTIONS, label: "Aportes" },
+  { value: ESection.SUPPLIES, label: "Insumos" },
 ];
 
 export const Route = createFileRoute("/_app/proyectos/$projectId")({
@@ -172,15 +175,23 @@ function ProjectDetailPage() {
             <>
               <ProjectProgressCard project={detail.project} progress={detail.progress} />
 
-              <SegmentedTabs
+              <UnderlineTabs
                 label="Secciones del proyecto"
                 options={SECTION_OPTIONS}
                 value={section}
                 onChange={setSection}
-                isLabelShown
               />
 
-              {section === ESection.CONTRIBUTIONS ? (
+              {section === ESection.SUPPLIES && (
+                <SuppliesSection
+                  projectId={detail.project.id}
+                  activities={detail.activities}
+                  isClosed={isClosed}
+                  currentUserId={me.personId}
+                  onChanged={() => load()}
+                />
+              )}
+              {section === ESection.SUPPLIES ? null : section === ESection.CONTRIBUTIONS ? (
                 <ContributionsSection
                   projectId={detail.project.id}
                   activities={detail.activities}

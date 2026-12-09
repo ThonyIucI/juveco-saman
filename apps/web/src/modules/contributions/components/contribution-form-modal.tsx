@@ -179,7 +179,7 @@ export default function ContributionFormModal({
         isDirty={isDirty}
         open={open}
         title={contribution ? "Editar aporte" : "Nuevo aporte"}
-        width="lg"
+        width="xl"
         onClose={onClose}
         footer={
           <form.Subscribe selector={(state) => state.isSubmitting}>
@@ -275,7 +275,7 @@ export default function ContributionFormModal({
                   <div className="space-y-2">
                     <Label htmlFor={field.name}>Estado del oficio</Label>
                     {lineCount > 0 ? (
-                      <p className="flex h-control items-center text-sm font-semibold text-foreground">
+                      <p className="flex h-control items-center text-sm font-medium text-foreground">
                         {contributionStatusLabels[EContributionStatus.RECEIVED]}
                       </p>
                     ) : (
@@ -298,7 +298,7 @@ export default function ContributionFormModal({
             {(linesField) => (
               <section className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-heading text-sm font-bold text-foreground">Lo que llegó</h3>
+                  <h3 className="font-heading text-sm font-semibold text-foreground">Lo que llegó</h3>
                   <div className="flex gap-2">
                     <Button type="button" variant="outline" size="sm" onClick={() => addLine(ELineKind.MONEY)}>
                       <Plus />
@@ -326,7 +326,7 @@ export default function ContributionFormModal({
                   return (
                     <div key={line.key} className="space-y-3 rounded-sm border border-border p-3">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                        <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
                           {isMoney ? (
                             <Banknote aria-hidden className="size-4 text-success" />
                           ) : (
@@ -344,7 +344,8 @@ export default function ContributionFormModal({
                         </IconButton>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3">
+                      {/* En escritorio los cuatro campos en una fila; «Cómo llegó» un poco más ancho por sus dos botones. */}
+                      <div className="grid grid-cols-2 gap-3 md:grid-cols-[1fr_1.3fr_1fr_1fr]">
                         {isMoney ? (
                           <>
                             <form.Field name={`lines[${index}].quantity`}>

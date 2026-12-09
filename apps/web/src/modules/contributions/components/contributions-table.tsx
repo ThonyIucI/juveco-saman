@@ -3,10 +3,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@juveco/ui/lib/utils";
 import type { IContributionResource } from "@juveco/shared/contributions";
 import { formatSoles } from "@juveco/shared/money";
-import { shortName } from "@juveco/shared/people";
-import { ChevronDown, UserRound } from "lucide-react";
+import { fullName, shortName } from "@juveco/shared/people";
+import { ArrowRight, ChevronDown, UserRound } from "lucide-react";
 import { Fragment } from "react";
 
+import PersonAvatarHint from "@/common/components/person-avatar-hint";
 import RowActions, { type IRowAction } from "@/common/components/row-actions";
 import { formatShortDate } from "@/common/utils/format-date";
 import {
@@ -22,8 +23,20 @@ import { organizationIconOf } from "./user-organizations-section";
 
 const COLUMN_COUNT = 6;
 
-/* Las celdas de la tabla de adentro, más bajas que las de los aportantes. */
-const SUB_CELL = "py-2 align-top";
+/*
+  Pesos como las tablas de id-pos (Thony, 2026-12-09): encabezado en 500 y tinta, sin mayúsculas;
+  valores en 400; solo el nombre del aportante en 500.
+*/
+const HEAD = "h-10 text-sm font-medium normal-case tracking-normal text-foreground";
+const HEAD_ROW = "bg-secondary hover:bg-secondary";
+
+/*
+  La tabla de adentro se lee como detalle, no como otra tabla del mismo nivel (Thony, 2026-12-09):
+  va dentro de un panel gris, en una caja blanca con borde, con encabezado de 12px gris y celdas
+  más bajas. Sus columnas tienen ancho fijo para que dos aportantes abiertos queden alineados.
+*/
+const SUB_HEAD = "h-8 px-3 text-xs font-medium normal-case tracking-normal text-muted-foreground";
+const SUB_CELL = "px-3 py-2 align-top";
 
 interface IContributionsTableProps {
   groups: IContributorGroup[];
@@ -36,8 +49,8 @@ interface IContributionsTableProps {
 
 /**
  * Tabla de escritorio de aportes, desplegable como las de zonas de id-pos (Thony, 2026-12-09):
- * una fila por aportante con lo que dio; al abrirla, una tabla con cada aporte y cada cosa que
- * llegó. En celular van las cards.
+ * una fila por aportante con lo que dio; al abrirla, una tabla con cada cosa que llegó.
+ * En celular van las cards.
  */
 export default function ContributionsTable({
   groups,
@@ -47,15 +60,19 @@ export default function ContributionsTable({
   buildContributionActions,
 }: IContributionsTableProps) {
   return (
-    <div className="hidden overflow-hidden rounded-sm border border-border bg-card md:block">
+    /*
+      `font-normal`: el body de la app va en 500 y las celdas lo heredaban, así que encabezado y
+      filas se veían igual de pesados. Valores en 400; encabezados y nombre del aportante en 500.
+    */
+    <div className="hidden overflow-hidden rounded-sm border border-border bg-card font-normal md:block">
       <Table>
         <TableHeader>
-          <TableRow className="bg-muted hover:bg-muted">
+          <TableRow className={HEAD_ROW}>
             <TableHead className="w-14" />
-            <TableHead>Aportante</TableHead>
-            <TableHead className="text-right">Dinero</TableHead>
-            <TableHead>Artículos y apoyos</TableHead>
-            <TableHead>Oficios pendientes</TableHead>
+            <TableHead className={HEAD}>Aportante</TableHead>
+            <TableHead className={cn(HEAD, "text-right")}>Dinero</TableHead>
+            <TableHead className={HEAD}>Artículos y apoyos</TableHead>
+            <TableHead className={HEAD}>Oficios pendientes</TableHead>
             <TableHead />
           </TableRow>
         </TableHeader>
@@ -64,7 +81,10 @@ export default function ContributionsTable({
             const isOpen = openKeys.has(group.key);
             return (
               <Fragment key={group.key}>
-                <TableRow className="cursor-pointer" onClick={() => onToggle(group.key)}>
+                <TableRow
+                  className={cn("cursor-pointer", isOpen && "border-b-0 bg-muted/50 hover:bg-muted/50")}
+                  onClick={() => onToggle(group.key)}
+                >
                   <TableCell>
                     <IconButton
                       label={isOpen ? "Ocultar aportes" : "Ver aportes"}
@@ -82,7 +102,7 @@ export default function ContributionsTable({
                   <TableCell>
                     <ContributorName group={group} />
                   </TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">
+                  <TableCell className="text-right text-foreground tabular-nums">
                     {group.money > 0 ? formatSoles(group.money) : "-"}
                   </TableCell>
                   <TableCell>
@@ -91,7 +111,7 @@ export default function ContributionsTable({
                         {group.articles.map((article) => (
                           <li key={article.id}>
                             <span className="text-muted-foreground">{article.name}:</span>{" "}
-                            <span className="font-semibold tabular-nums">{givenText(article)}</span>
+                            <span className="text-foreground tabular-nums">{givenText(article)}</span>
                           </li>
                         ))}
                       </ul>
@@ -120,8 +140,9 @@ export default function ContributionsTable({
                 </TableRow>
 
                 {isOpen && (
-                  <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={COLUMN_COUNT} className="bg-muted/30 p-0">
+                  <TableRow className="bg-muted/50 hover:bg-muted/50">
+                    {/* El panel empieza donde empieza «Aportante»: se ve que cuelga de esa fila. */}
+                    <TableCell colSpan={COLUMN_COUNT} className="pt-0 pr-5 pb-4 pl-19">
                       <ContributionsSubTable
                         contributions={group.contributions}
                         buildActions={buildContributionActions}
@@ -144,9 +165,9 @@ function ContributorName({ group }: { group: IContributorGroup }) {
     <span className="flex items-center gap-2">
       <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <span className="min-w-0">
-        <span className="block truncate font-heading font-semibold text-foreground">{titleOf(group)}</span>
+        <span className="block truncate font-medium text-foreground">{titleOf(group)}</span>
         {group.organization && (
-          <span className="block truncate text-sm text-muted-foreground">A cargo de {group.personName}</span>
+          <span className="block truncate text-xs text-muted-foreground">de {group.personName}</span>
         )}
       </span>
     </span>
@@ -159,43 +180,54 @@ interface IContributionsSubTableProps {
 }
 
 /*
-  Una fila por cosa que llegó. Para, oficio y acciones son del aporte: ocupan todas sus filas.
-  Un oficio sin nada recibido va en una sola fila.
+  Una fila por cosa que llegó. Oficio y acciones son del aporte: ocupan todas sus filas, y cada
+  aporte va en su propio grupo de filas con una sola raya debajo (sin rayas cortadas por el
+  rowSpan). Un oficio sin nada recibido va en una sola fila. «Para» queda oculto por ahora y los
+  encabezados son los nombres que puso Thony (2026-12-09).
 */
 function ContributionsSubTable({ contributions, buildActions }: IContributionsSubTableProps) {
   return (
-    <Table>
-      <TableHeader>
-        <TableRow className="bg-muted hover:bg-muted">
-          <TableHead className="pl-14">Para</TableHead>
-          <TableHead>Aporte</TableHead>
-          <TableHead className="text-right">Cantidad</TableHead>
-          <TableHead>Fecha</TableHead>
-          <TableHead>Encargado</TableHead>
-          <TableHead>Oficio</TableHead>
-          <TableHead />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
+    <div className="overflow-hidden rounded-sm border border-border bg-card">
+      <Table className="table-fixed">
+        <colgroup>
+          <col />
+          <col className="w-28" />
+          <col className="w-32" />
+          <col className="w-44" />
+          <col className="w-52" />
+          <col className="w-16" />
+        </colgroup>
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className={SUB_HEAD}>Aporte</TableHead>
+            <TableHead className={cn(SUB_HEAD, "text-right")}>Cantidad</TableHead>
+            <TableHead className={SUB_HEAD}>Fecha</TableHead>
+            <TableHead className={SUB_HEAD}>Encargado</TableHead>
+            <TableHead className={SUB_HEAD}>Oficio</TableHead>
+            <TableHead className={SUB_HEAD} />
+          </TableRow>
+        </TableHeader>
         {contributions.map((contribution) => {
           const rowSpan = Math.max(contribution.lines.length, 1);
           const sharedCells = {
-            para: (
-              <TableCell rowSpan={rowSpan} className={cn(SUB_CELL, "pl-14")}>
-                <span className="block">{contribution.activity?.name ?? "El proyecto en general"}</span>
-                {contribution.note && (
-                  <span className="block max-w-64 text-sm wrap-break-word text-muted-foreground">
-                    {contribution.note}
-                  </span>
-                )}
-              </TableCell>
-            ),
             letter: (
               <TableCell rowSpan={rowSpan} className={SUB_CELL}>
-                {contribution.hasLetter ? <ContributionStatusBadge status={contribution.status} /> : "Sin oficio"}
-                {contribution.follower && (
-                  <span className="mt-0.5 block text-sm text-muted-foreground">
-                    Seguimiento: {shortName(contribution.follower)}
+                {/* «Estado → iniciales» de quien hace seguimiento: sin segunda línea (Thony, 2026-12-09). */}
+                <span className="flex items-center gap-1.5">
+                  {contribution.hasLetter ? <ContributionStatusBadge status={contribution.status} /> : "-"}
+                  {contribution.follower && (
+                    <ArrowRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                  )}
+                  {contribution.follower && (
+                    <PersonAvatarHint
+                      name={fullName(contribution.follower)}
+                      hint={`Seguimiento: ${fullName(contribution.follower)}`}
+                    />
+                  )}
+                </span>
+                {contribution.note && (
+                  <span className="mt-0.5 block max-w-64 text-xs wrap-break-word text-muted-foreground">
+                    Nota: {contribution.note}
                   </span>
                 )}
               </TableCell>
@@ -211,34 +243,32 @@ function ContributionsSubTable({ contributions, buildActions }: IContributionsSu
             ),
           };
 
-          if (contribution.lines.length === 0) {
-            return (
-              <TableRow key={contribution.id} className="hover:bg-transparent">
-                {sharedCells.para}
-                <TableCell colSpan={4} className={cn(SUB_CELL, "text-muted-foreground")}>
-                  Todavía no llega nada
-                </TableCell>
-                {sharedCells.letter}
-                {sharedCells.actions}
-              </TableRow>
-            );
-          }
-
-          return contribution.lines.map((line, index) => (
-            <TableRow key={line.id} className="hover:bg-transparent">
-              {index === 0 && sharedCells.para}
-              <TableCell className={SUB_CELL}>{lineWhatText(line)}</TableCell>
-              <TableCell className={cn(SUB_CELL, "text-right font-semibold tabular-nums")}>
-                {lineAmountText(line)}
-              </TableCell>
-              <TableCell className={cn(SUB_CELL, "tabular-nums")}>{formatShortDate(line.receivedOn)}</TableCell>
-              <TableCell className={SUB_CELL}>{shortName(line.receivedBy)}</TableCell>
-              {index === 0 && sharedCells.letter}
-              {index === 0 && sharedCells.actions}
-            </TableRow>
-          ));
+          return (
+            <tbody key={contribution.id} className="border-b border-border/60 text-foreground last:border-b-0">
+              {contribution.lines.length === 0 ? (
+                <tr>
+                  <TableCell colSpan={4} className={cn(SUB_CELL, "text-muted-foreground")}>
+                    Todavía no llega nada
+                  </TableCell>
+                  {sharedCells.letter}
+                  {sharedCells.actions}
+                </tr>
+              ) : (
+                contribution.lines.map((line, index) => (
+                  <tr key={line.id}>
+                    <TableCell className={cn(SUB_CELL, "truncate")}>{lineWhatText(line)}</TableCell>
+                    <TableCell className={cn(SUB_CELL, "text-right tabular-nums")}>{lineAmountText(line)}</TableCell>
+                    <TableCell className={cn(SUB_CELL, "tabular-nums")}>{formatShortDate(line.receivedOn)}</TableCell>
+                    <TableCell className={cn(SUB_CELL, "truncate")}>{shortName(line.receivedBy)}</TableCell>
+                    {index === 0 && sharedCells.letter}
+                    {index === 0 && sharedCells.actions}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          );
         })}
-      </TableBody>
-    </Table>
+      </Table>
+    </div>
   );
 }

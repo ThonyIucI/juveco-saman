@@ -22,11 +22,11 @@ import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 
 import type { TAppEnv } from "../lib/app-env";
-import { loadProjectContributionMoney } from "../lib/contribution-money";
 import { ok } from "../lib/response";
 
 import type { TDb } from "./activities";
 import { buildBalance, selectPrizes, toPrizeResource } from "./activity-finances";
+import { loadProjectOwnMoney } from "./projects";
 
 export const PUBLIC_ROUTES = {
   HOME: "/public/home",
@@ -36,6 +36,7 @@ export const PUBLIC_ROUTES = {
 const CACHE_CONTROL = "public, max-age=60";
 
 const PURCHASED_PRIZES_CONCEPT = "Compra de premios";
+const PURCHASES_CONCEPT = "Compra de insumos y materiales";
 const DONATIONS_CONCEPT = "Donaciones y apoyos";
 
 /*
@@ -141,6 +142,7 @@ export const buildAccounts = (
   expenses: IAmountRow[],
   balances: TActivityBalances,
   projectContributions: number,
+  projectPurchases: number,
 ): IPublicAccounts => {
   const salesLines = sumByConcept(
     balances.map(({ type, balance }) => ({
@@ -157,21 +159,29 @@ export const buildAccounts = (
   const collected = roundSoles(
     balances.reduce((total, { balance }) => total + balance.collected, projectContributions),
   );
-  const spent = roundSoles(balances.reduce((total, { balance }) => total + balance.purchasedPrizes + balance.expenses, 0));
+  /* Las compras de cada actividad ya están en su `expenses`; las del proyecto se suman aparte. */
+  const spent = roundSoles(
+    balances.reduce((total, { balance }) => total + balance.purchasedPrizes + balance.expenses, projectPurchases),
+  );
+  const purchaseMoney = roundSoles(balances.reduce((total, { balance }) => total + balance.purchases, projectPurchases));
 
   return {
     collected,
     spent,
     remaining: roundSoles(collected - spent),
     incomes: [...salesLines, ...otherIncomeLines(incomes, contributionMoney)].sort((first, second) => second.amount - first.amount),
-    expenses: sumByConcept([...(purchasedPrizes > 0 ? [{ concept: PURCHASED_PRIZES_CONCEPT, amount: purchasedPrizes }] : []), ...expenses]),
+    expenses: sumByConcept([
+      ...(purchasedPrizes > 0 ? [{ concept: PURCHASED_PRIZES_CONCEPT, amount: purchasedPrizes }] : []),
+      ...(purchaseMoney > 0 ? [{ concept: PURCHASES_CONCEPT, amount: purchaseMoney }] : []),
+      ...expenses,
+    ]),
   };
 };
 
 const toPublicProject = async (db: TDb, project: typeof projects.$inferSelect): Promise<IPublicProject> => {
-  const [{ rows, prizes, incomes, expenses, balances }, projectContributions] = await Promise.all([
+  const [{ rows, prizes, incomes, expenses, balances }, own] = await Promise.all([
     loadActivities(db, project.id),
-    loadProjectContributionMoney(db, project.id),
+    loadProjectOwnMoney(db, project.id),
   ]);
   const prizesByActivity = groupBy(prizes, (prize) => prize.activityId);
 
@@ -206,7 +216,7 @@ const toPublicProject = async (db: TDb, project: typeof projects.$inferSelect): 
     beneficiaryCount: project.beneficiaryCount,
     isClosed: project.closedAt !== null,
     activities: publicActivities,
-    accounts: buildAccounts(incomes, expenses, balances, projectContributions),
+    accounts: buildAccounts(incomes, expenses, balances, own.contributions, own.purchases),
     supporters,
   };
 };

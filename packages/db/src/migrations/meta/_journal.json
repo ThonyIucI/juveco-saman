@@ -225,6 +225,13 @@
       "when": 1796828150480,
       "tag": "0031_long_bloodaxe",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1796860092512,
+      "tag": "0032_spooky_lionheart",
+      "breakpoints": true
     }
   ]
 }

@@ -46,7 +46,7 @@ function StorePlusIcon() {
 const optionClassName =
   "flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted";
 const createClassName =
-  "flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left font-semibold text-primary transition-colors hover:bg-muted";
+  "flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left font-medium text-primary transition-colors hover:bg-muted";
 
 /**
  * Un solo buscador para quién apoya (Thony, 2026-12-09): personas y negocios juntos. El negocio
@@ -84,7 +84,7 @@ export default function ContributorSearch({
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 font-heading font-medium wrap-anywhere text-foreground">{title}</p>
           {isOrganization && value.owner && (
-            <p className="text-sm text-muted-foreground">A cargo de {fullName(value.owner)}</p>
+            <p className="text-sm text-muted-foreground">de {fullName(value.owner)}</p>
           )}
         </div>
         <IconButton label="Cambiar quién apoya" onClick={() => onChange(null)}>
@@ -232,9 +232,9 @@ export default function ContributorSearch({
                       <Icon className="size-5" />
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate font-semibold text-foreground">{organization.name}</span>
+                      <span className="block truncate font-medium text-foreground">{organization.name}</span>
                       {owner && (
-                        <span className="block truncate text-muted-foreground">A cargo de {fullName(owner)}</span>
+                        <span className="block truncate text-sm text-muted-foreground">de {fullName(owner)}</span>
                       )}
                     </span>
                   </button>
@@ -252,7 +252,7 @@ export default function ContributorSearch({
                 >
                   <InitialsAvatar name={fullName(user)} color={avatarColorOf(fullName(user))} />
                   <span className="min-w-0">
-                    <span className="block truncate font-semibold text-foreground">{fullName(user)}</span>
+                    <span className="block truncate font-medium text-foreground">{fullName(user)}</span>
                     {user.phone && (
                       <span className="block truncate text-muted-foreground tabular-nums">
                         +{user.phone.countryPrefix} {user.phone.number}

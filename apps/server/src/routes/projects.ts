@@ -26,6 +26,7 @@ import { z } from "zod";
 
 import type { TAppEnv } from "../lib/app-env";
 import { loadProjectContributionMoney } from "../lib/contribution-money";
+import { loadProjectPurchaseMoney } from "../lib/purchase-money";
 import { conflict, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
 import { ok } from "../lib/response";
@@ -132,22 +133,37 @@ export const findProject = async (db: TDb, id: string) => {
 };
 
 /**
- * Suma los balances de las actividades y el dinero de los aportes al proyecto en sí
- * (`projectContributions`), que no es de ninguna actividad. Lo de una actividad ya viene en su
- * balance: no se cuenta dos veces.
+ * Suma los balances de las actividades, el dinero de los aportes al proyecto en sí
+ * (`projectContributions`) y lo comprado para el proyecto en sí (`projectPurchases`), que no son
+ * de ninguna actividad. Lo de una actividad ya viene en su balance: no se cuenta dos veces.
  */
-export const sumBalances = (balances: IActivityBalance[], projectContributions: number): IProjectProgress => {
+export const sumBalances = (
+  balances: IActivityBalance[],
+  projectContributions: number,
+  projectPurchases: number,
+): IProjectProgress => {
   const total = (pick: (balance: IActivityBalance) => number) =>
     roundSoles(balances.reduce((acc, balance) => acc + pick(balance), 0));
+  const projectNet = projectContributions - projectPurchases;
   return {
     collected: roundSoles(total((balance) => balance.collected) + projectContributions),
     contributions: roundSoles(total((balance) => balance.contributions) + projectContributions),
     expected: roundSoles(total((balance) => balance.expected) + projectContributions),
     purchasedPrizes: total((balance) => balance.purchasedPrizes),
     expenses: total((balance) => balance.expenses),
-    currentProfit: roundSoles(total((balance) => balance.currentProfit) + projectContributions),
-    expectedProfit: roundSoles(total((balance) => balance.expectedProfit) + projectContributions),
+    projectPurchases,
+    currentProfit: roundSoles(total((balance) => balance.currentProfit) + projectNet),
+    expectedProfit: roundSoles(total((balance) => balance.expectedProfit) + projectNet),
   };
+};
+
+/** Lo que el proyecto en sí recibe y gasta, sin sus actividades. */
+export const loadProjectOwnMoney = async (db: TDb, projectId: string) => {
+  const [contributions, purchases] = await Promise.all([
+    loadProjectContributionMoney(db, projectId),
+    loadProjectPurchaseMoney(db, projectId),
+  ]);
+  return { contributions, purchases };
 };
 
 /**
@@ -175,14 +191,14 @@ export const projectRoutes = new Hono<TAppEnv>()
       .from(activities)
       .where(eq(activities.projectId, project.id))
       .orderBy(desc(activities.eventDate));
-    const [balances, projectContributions] = await Promise.all([
+    const [balances, own] = await Promise.all([
       Promise.all(projectActivities.map((activity) => buildBalance(db, activity.id))),
-      loadProjectContributionMoney(db, project.id),
+      loadProjectOwnMoney(db, project.id),
     ]);
 
     const detail: IProjectDetail = {
       project: toProjectResource(project, activityCount),
-      progress: sumBalances(balances, projectContributions),
+      progress: sumBalances(balances, own.contributions, own.purchases),
       activities: projectActivities.map((activity, index) => ({
         ...toActivityResource(activity),
         balance: balances[index] as IActivityBalance,

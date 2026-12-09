@@ -1,7 +1,6 @@
 import { Button } from "@juveco/ui/components/button";
 import { Skeleton } from "@juveco/ui/components/skeleton";
 import type { IContributionResource } from "@juveco/shared/contributions";
-import { formatSoles } from "@juveco/shared/money";
 import { fullName } from "@juveco/shared/people";
 import { HandHeart, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -79,8 +78,6 @@ export default function ContributionsSection({
 
   const contributions = ListContributions.contributions;
   const groups = groupByContributor(contributions ?? []);
-  const totalMoney = groups.reduce((total, group) => total + group.money, 0);
-  const pendingCount = groups.reduce((total, group) => total + group.pendingStatuses.length, 0);
 
   const openCreate = (contributor?: IContributorIds) => {
     setEditTarget(undefined);
@@ -139,29 +136,18 @@ export default function ContributionsSection({
 
   return (
     <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Lo justo de un vistazo, en una línea baja (KPIs compactos). */}
-        <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
-          <div className="flex gap-1.5">
-            <dt className="text-muted-foreground">Dinero recibido:</dt>
-            <dd className="font-semibold tabular-nums">{formatSoles(totalMoney)}</dd>
-          </div>
-          <div className="flex gap-1.5">
-            <dt className="text-muted-foreground">Aportantes:</dt>
-            <dd className="font-semibold tabular-nums">{groups.length}</dd>
-          </div>
-          <div className="flex gap-1.5">
-            <dt className="text-muted-foreground">Oficios pendientes:</dt>
-            <dd className="font-semibold tabular-nums">{pendingCount}</dd>
-          </div>
-        </dl>
-        {!isClosed && (
-          <Button type="button" variant="outline" onClick={() => openCreate()}>
+      {/*
+        Sin KPIs propios: el resumen de aportes ya va en la card de arriba del proyecto (Thony,
+        2026-12-09). «Nuevo aporte» en secondary: con borde se leía al mismo nivel que los tabs.
+      */}
+      {!isClosed && (
+        <div className="flex justify-end">
+          <Button type="button" variant="secondary" onClick={() => openCreate()}>
             <Plus />
             Nuevo aporte
           </Button>
-        )}
-      </div>
+        </div>
+      )}
 
       <Loadable isLoading={contributions === null} skeleton={<ContributionsSkeleton />}>
         {groups.length === 0 ? (

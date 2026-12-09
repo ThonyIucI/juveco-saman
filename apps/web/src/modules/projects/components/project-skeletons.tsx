@@ -34,19 +34,31 @@ export function ProjectGridSkeleton() {
 export function ProjectDetailSkeleton() {
   return (
     <div className="space-y-4">
-      <div className="space-y-3 rounded-sm border border-border bg-card p-4">
-        <Skeleton className="h-4 w-28 rounded-md" />
-        <Skeleton className="h-8 w-36 rounded-md" />
-        <div className="grid grid-cols-2 gap-3 border-t border-border pt-3 sm:grid-cols-4">
-          {Array.from({ length: 4 }, (_, index) => (
-            <div key={index} className="space-y-1.5">
-              <Skeleton className="h-4 w-20 rounded-md" />
-              <Skeleton className="h-4 w-16 rounded-md" />
-            </div>
-          ))}
+      {/* Como la card del proyecto: total de color a la izquierda y resumen blanco a la derecha. */}
+      <div className="grid gap-3 lg:grid-cols-[1fr_2fr]">
+        <div className="space-y-3 rounded-sm border border-primary/20 bg-primary/8 p-4">
+          <Skeleton className="h-4 w-28 rounded-md" />
+          <Skeleton className="h-8 w-36 rounded-md" />
+          <Skeleton className="h-2 w-full rounded-full" />
+        </div>
+        <div className="space-y-2 rounded-sm border border-border bg-card p-4">
+          <Skeleton className="h-4 w-24 rounded-md" />
+          <div className="grid grid-cols-3 gap-3">
+            {Array.from({ length: 3 }, (_, index) => (
+              <div key={index} className="space-y-1.5">
+                <Skeleton className="h-4 w-20 rounded-md" />
+                <Skeleton className="h-4 w-16 rounded-md" />
+              </div>
+            ))}
+          </div>
         </div>
       </div>
-      <Skeleton className="h-5 w-24 rounded-md" />
+      {/* Las pestañas con línea de abajo. */}
+      <div className="flex gap-6 border-b border-border px-4 pb-3 pt-2">
+        <Skeleton className="h-4 w-20 rounded-md" />
+        <Skeleton className="h-4 w-16 rounded-md" />
+        <Skeleton className="h-4 w-16 rounded-md" />
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <div className="overflow-hidden rounded-sm border border-border bg-card">
           <div className="space-y-1.5 border-b border-border bg-muted px-3 py-2.5">

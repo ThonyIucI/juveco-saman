@@ -74,9 +74,10 @@ interface IDeliveryListProps {
 }
 
 /**
- * Lo que entregó cada persona del equipo (Thony, 2026-12-08): cuántos vendió, lo vendido
- * (cantidad × precio), lo entregado por Yape y en efectivo, y lo que no cobró. Con el total al
- * final. En escritorio es una tabla; en celular, una ficha por persona.
+ * Lo que entregó cada persona del equipo (Thony, 2026-12-08): cuántos se llevó, lo entregado por
+ * Yape y en efectivo, y lo que no cobró. Con el total al final. En escritorio es una tabla; en
+ * celular, una ficha por persona. Sin columna «Vendido»: se leía como dinero que ya se tiene y es
+ * solo lo que habría si se cobrara todo (Thony, 2026-12-09). Se sigue calculando para «No cobró».
  */
 export default function DeliveryList({ activity, deliveries, isLoading, buildActions, onCreate }: IDeliveryListProps) {
   const labels = activityItemLabels[activity.type];
@@ -116,7 +117,6 @@ export default function DeliveryList({ activity, deliveries, isLoading, buildAct
               <tr className="text-muted-foreground">
                 <th className="pb-2 text-left font-medium">Persona</th>
                 <th className="pb-2 text-right font-medium capitalize">{labels.plural}</th>
-                <th className="pb-2 text-right font-medium">Vendido</th>
                 <th className="pb-2 text-right font-medium">Yape</th>
                 <th className="pb-2 text-right font-medium">Efectivo</th>
                 <th className="pb-2 text-right font-medium">Entregado</th>
@@ -171,7 +171,6 @@ function AmountCells({ row, isTotal = false }: { row: IDeliveryRow; isTotal?: bo
   return (
     <>
       <td className={cn(cellClass, row.isEstimated && !isTotal && "text-muted-foreground")}>{formatCount(row)}</td>
-      <td className={cellClass}>{formatSoles(row.sold)}</td>
       <td className={cellClass}>{formatSoles(row.yape)}</td>
       <td className={cellClass}>{formatSoles(row.cash)}</td>
       <td className={cn(cellClass, "font-semibold")}>{formatSoles(row.delivered)}</td>
@@ -183,7 +182,6 @@ function AmountCells({ row, isTotal = false }: { row: IDeliveryRow; isTotal?: bo
 function AmountGrid({ row, itemLabel }: { row: IDeliveryRow; itemLabel: string }) {
   const items = [
     { label: itemLabel.charAt(0).toLocaleUpperCase("es") + itemLabel.slice(1), value: formatCount(row) },
-    { label: "Vendido", value: formatSoles(row.sold) },
     { label: "Yape", value: formatSoles(row.yape) },
     { label: "Efectivo", value: formatSoles(row.cash) },
     { label: "Entregado", value: formatSoles(row.delivered) },

@@ -1,6 +1,7 @@
 import { createDb } from "@juveco/db";
 import { articles } from "@juveco/db/schema/articles";
 import { contributionLines } from "@juveco/db/schema/contributions";
+import { projectSupplies, purchaseLines } from "@juveco/db/schema/supplies";
 import {
   ARTICLE_CATEGORIES,
   ARTICLE_CATEGORY_REQUIRED_MESSAGE,
@@ -39,14 +40,31 @@ const articleSchema = z.object({
   unit: z.enum(ARTICLE_UNITS, ARTICLE_UNIT_REQUIRED_MESSAGE),
 });
 
-/* Cuántas líneas usan cada artículo. Cuando lleguen las compras, se suman acá. */
+const countSql = sql<number>`count(*)`.mapWith(Number);
+
+/* Cuántos registros usan cada artículo: líneas de aportes y de compras, e insumos. */
 const loadUsage = async (db: TDb): Promise<Map<string, number>> => {
-  const rows = await db
-    .select({ articleId: contributionLines.articleId, count: sql<number>`count(*)`.mapWith(Number) })
-    .from(contributionLines)
-    .where(isNotNull(contributionLines.articleId))
-    .groupBy(contributionLines.articleId);
-  return new Map(rows.map((row) => [row.articleId ?? "", row.count]));
+  const [contributed, purchased, supplied] = await Promise.all([
+    db
+      .select({ articleId: contributionLines.articleId, count: countSql })
+      .from(contributionLines)
+      .where(isNotNull(contributionLines.articleId))
+      .groupBy(contributionLines.articleId),
+    db
+      .select({ articleId: purchaseLines.articleId, count: countSql })
+      .from(purchaseLines)
+      .groupBy(purchaseLines.articleId),
+    db
+      .select({ articleId: projectSupplies.articleId, count: countSql })
+      .from(projectSupplies)
+      .groupBy(projectSupplies.articleId),
+  ]);
+  const usage = new Map<string, number>();
+  for (const row of [...contributed, ...purchased, ...supplied]) {
+    const key = row.articleId ?? "";
+    usage.set(key, (usage.get(key) ?? 0) + row.count);
+  }
+  return usage;
 };
 
 const toArticleResource = (row: typeof articles.$inferSelect, usageCount: number): IArticleResource => ({

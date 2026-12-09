@@ -1,9 +1,10 @@
 import { cn } from "@juveco/ui/lib/utils";
 import type { IContributionResource } from "@juveco/shared/contributions";
 import { formatSoles } from "@juveco/shared/money";
-import { shortName } from "@juveco/shared/people";
+import { fullName, shortName } from "@juveco/shared/people";
 import { ChevronDown, UserRound } from "lucide-react";
 
+import PersonAvatarHint from "@/common/components/person-avatar-hint";
 import RowActions, { type IRowAction } from "@/common/components/row-actions";
 import { formatShortDate } from "@/common/utils/format-date";
 import {
@@ -40,7 +41,8 @@ export default function ContributorCard({
   const hasGiven = group.money > 0 || group.articles.length > 0;
 
   return (
-    <article className="overflow-hidden rounded-sm border border-border bg-card text-sm">
+    /* `font-normal`: el body va en 500; acá los valores van en 400 y el nombre en 500. */
+    <article className="overflow-hidden rounded-sm border border-border bg-card text-sm font-normal">
       <div className="flex items-center gap-2 px-3 py-2">
         <button
           type="button"
@@ -50,9 +52,9 @@ export default function ContributorCard({
         >
           <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate font-heading font-semibold text-foreground">{titleOf(group)}</span>
+            <span className="block truncate font-medium text-foreground">{titleOf(group)}</span>
             {group.organization && (
-              <span className="block truncate text-xs text-muted-foreground">A cargo de {group.personName}</span>
+              <span className="block truncate text-xs text-muted-foreground">de {group.personName}</span>
             )}
           </span>
           <ChevronDown
@@ -67,13 +69,13 @@ export default function ContributorCard({
         {group.money > 0 && (
           <>
             <dt className="text-muted-foreground">Dinero:</dt>
-            <dd className="font-semibold tabular-nums">{formatSoles(group.money)}</dd>
+            <dd className="tabular-nums">{formatSoles(group.money)}</dd>
           </>
         )}
         {group.articles.map((article) => (
           <div key={article.id} className="contents">
             <dt className="text-muted-foreground">{article.name}:</dt>
-            <dd className="font-semibold tabular-nums">{givenText(article)}</dd>
+            <dd className="tabular-nums">{givenText(article)}</dd>
           </div>
         ))}
         {!hasGiven && (
@@ -114,41 +116,60 @@ interface IContributionItemProps {
   actions: IRowAction[] | null;
 }
 
-/** Un aporte del aportante, en etiqueta y valor; cada cosa que llegó en su propia fila. */
+/**
+ * Un aporte del aportante. Cada cosa que llegó en una fila: qué y cuánto, la fecha chica y las
+ * iniciales de quien la recibió (el nombre al tocarlas), sin escribirlo todo (Thony, 2026-12-09).
+ * Oficio, seguimiento y nota solo si hay.
+ */
 function ContributionItem({ contribution, actions }: IContributionItemProps) {
+  const hasDetails = contribution.hasLetter || contribution.follower !== null || Boolean(contribution.note);
   return (
     <li className="flex items-start gap-2 px-3 py-2">
-      <dl className="grid min-w-0 flex-1 grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-0.5">
-        <dt className="text-muted-foreground">Para:</dt>
-        <dd>{contribution.activity?.name ?? "El proyecto en general"}</dd>
-        <dt className="text-muted-foreground">Oficio:</dt>
-        <dd>
-          {contribution.hasLetter ? <ContributionStatusBadge status={contribution.status} /> : "Sin oficio"}
-        </dd>
-        {contribution.follower && (
-          <>
-            <dt className="text-muted-foreground">Seguimiento:</dt>
-            <dd>{shortName(contribution.follower)}</dd>
-          </>
+      <div className="min-w-0 flex-1 space-y-1.5">
+        {contribution.lines.length === 0 ? (
+          <p className="text-muted-foreground">Todavía no llega nada</p>
+        ) : (
+          <ul className="space-y-1">
+            {contribution.lines.map((line) => (
+              <li key={line.id} className="flex items-center gap-2">
+                <p className="min-w-0 flex-1 truncate">
+                  <span className="text-muted-foreground">{lineWhatText(line)}:</span>{" "}
+                  <span className="tabular-nums">{lineAmountText(line)}</span>
+                </p>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {formatShortDate(line.receivedOn)}
+                </span>
+                <PersonAvatarHint name={fullName(line.receivedBy)} />
+              </li>
+            ))}
+          </ul>
         )}
-        {contribution.lines.map((line) => (
-          <div key={line.id} className="contents">
-            <dt className="text-muted-foreground">{lineWhatText(line)}:</dt>
-            <dd>
-              <span className="font-semibold tabular-nums">{lineAmountText(line)}</span>
-              <span className="block text-xs text-muted-foreground">
-                {formatShortDate(line.receivedOn)}, recibió {shortName(line.receivedBy)}
-              </span>
-            </dd>
-          </div>
-        ))}
-        {contribution.note && (
-          <>
-            <dt className="text-muted-foreground">Nota:</dt>
-            <dd className="wrap-break-word">{contribution.note}</dd>
-          </>
+
+        {hasDetails && (
+          <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs">
+            {contribution.hasLetter && (
+              <>
+                <dt className="text-muted-foreground">Oficio:</dt>
+                <dd>
+                  <ContributionStatusBadge status={contribution.status} />
+                </dd>
+              </>
+            )}
+            {contribution.follower && (
+              <>
+                <dt className="text-muted-foreground">Seguimiento:</dt>
+                <dd>{shortName(contribution.follower)}</dd>
+              </>
+            )}
+            {contribution.note && (
+              <>
+                <dt className="text-muted-foreground">Nota:</dt>
+                <dd className="wrap-break-word">{contribution.note}</dd>
+              </>
+            )}
+          </dl>
         )}
-      </dl>
+      </div>
       {actions && <RowActions actions={actions} isBordered />}
     </li>
   );
