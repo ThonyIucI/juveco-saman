@@ -62,7 +62,8 @@ export default function ActivityKpis({ summary, balance }: IActivityKpisProps) {
           */}
           <div className={cn(STAT_GROUP_CLASS, "divide-primary-foreground/25")}>
             <StatCell label="Repartidas" value={summary.itemCount} isOnFilled />
-            <StatCell label="Pagadas" value={summary.paidCount} isOnFilled />
+            {/* Con entregas del equipo no se sabe quién pagó: solo cuántas se repartieron. */}
+            {!summary.isFromDeliveries && <StatCell label="Pagadas" value={summary.paidCount} isOnFilled />}
           </div>
         </div>
         <div className={FOOTER_CLASS}>
@@ -71,7 +72,19 @@ export default function ActivityKpis({ summary, balance }: IActivityKpisProps) {
         </div>
       </section>
 
-      {/* 2. Por cobrar */}
+      {/* 2. Por cobrar; con entregas del equipo, lo vendido y lo que no se cobró. */}
+      {summary.isFromDeliveries ? (
+        <section className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-primary/8 p-4">
+          <div className="min-w-0 space-y-1">
+            <KpiLabel icon={HandCoins} label="Vendido" />
+            <p className="font-heading text-2xl font-bold text-primary tabular-nums">{formatSoles(summary.expected)}</p>
+          </div>
+          <div className={FOOTER_CLASS}>
+            <span className="text-muted-foreground">No se cobró</span>
+            <span className="font-semibold text-foreground tabular-nums">{formatSoles(summary.pending)}</span>
+          </div>
+        </section>
+      ) : (
       <section className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-primary/8 p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
@@ -95,6 +108,7 @@ export default function ActivityKpis({ summary, balance }: IActivityKpisProps) {
           </span>
         </div>
       </section>
+      )}
 
       {/* 3. Recaudado */}
       <section className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:col-span-2 lg:col-span-1">
@@ -125,7 +139,9 @@ export default function ActivityKpis({ summary, balance }: IActivityKpisProps) {
         {/* El % cobrado pasa del pill a la línea de abajo, como en las otras dos cards. */}
         {collectedPercent !== null && (
           <div className={FOOTER_CLASS}>
-            <span className="text-muted-foreground">Avance del cobro</span>
+            <span className="text-muted-foreground">
+              {summary.isFromDeliveries ? "Se cobró de lo vendido" : "Avance del cobro"}
+            </span>
             <span className="font-semibold text-success tabular-nums">{collectedPercent} %</span>
           </div>
         )}

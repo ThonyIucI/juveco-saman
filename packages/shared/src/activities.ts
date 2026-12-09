@@ -19,16 +19,20 @@ export const activityTypeLabels: Record<TActivityType, string> = {
 interface IActivityItemLabel {
   singular: string;
   plural: string;
+  /** El renglón de lo vendido en el balance y la portada: «Venta de bingos». */
+  sales: string;
 }
 
 /**
  * Cómo se llama lo que se vende en cada tipo de actividad. Los textos de la pantalla lo
  * usan en femenino («la primera cartilla»): si un tipo nuevo es masculino, revisarlos.
+ * Un tipo nuevo (venta de comida…) solo agrega su renglón acá: «plato», «platos», «Venta de platos».
  */
 export const activityItemLabels: Record<TActivityType, IActivityItemLabel> = {
-  [EActivityType.BINGO]: { singular: "cartilla", plural: "cartillas" },
+  /* «Venta de bingos» y no «de cartillas»: así lo entiende la gente (Thony, 2026-12-08). */
+  [EActivityType.BINGO]: { singular: "cartilla", plural: "cartillas", sales: "Venta de bingos" },
   /* En un campeonato lo que se cobra son las inscripciones de los equipos, no ventas sueltas. */
-  [EActivityType.CHAMPIONSHIP]: { singular: "venta", plural: "ventas" },
+  [EActivityType.CHAMPIONSHIP]: { singular: "venta", plural: "ventas", sales: "Ventas" },
 };
 
 /** Una actividad tal como la devuelve la API. */

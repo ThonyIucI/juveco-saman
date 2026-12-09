@@ -1,3 +1,4 @@
+import type { IActivityDeliveryInput, IActivityDeliveryResource } from "@juveco/shared/activity-deliveries";
 import type {
   IActivityBalance,
   IActivityExpenseInput,
@@ -63,6 +64,24 @@ export const updateActivityMovementRequest = (
 
 export const deleteActivityMovementRequest = (kind: TMovementKind, movement: IActivityExpenseResource) =>
   apiRequest<{ id: string }>(`${movementsPath(kind, movement.activityId)}/${movement.id}`, { method: "DELETE" });
+
+/* Entregas del equipo: cuántos vendió cada uno y cuánto entregó por Yape y en efectivo. */
+const deliveriesPath = (activityId: string) => `/activities/${activityId}/deliveries`;
+
+export const listActivityDeliveriesRequest = (activityId: string, signal?: AbortSignal) =>
+  apiRequest<IActivityDeliveryResource[]>(deliveriesPath(activityId), { signal });
+
+export const createActivityDeliveryRequest = (activityId: string, payload: IActivityDeliveryInput) =>
+  apiRequest<IActivityDeliveryResource>(deliveriesPath(activityId), { method: "POST", body: payload });
+
+export const updateActivityDeliveryRequest = (delivery: IActivityDeliveryResource, payload: IActivityDeliveryInput) =>
+  apiRequest<IActivityDeliveryResource>(`${deliveriesPath(delivery.activityId)}/${delivery.id}`, {
+    method: "PATCH",
+    body: payload,
+  });
+
+export const deleteActivityDeliveryRequest = (delivery: IActivityDeliveryResource) =>
+  apiRequest<{ id: string }>(`${deliveriesPath(delivery.activityId)}/${delivery.id}`, { method: "DELETE" });
 
 /** Ingresos (cobrado y esperado) menos premios comprados y gastos. */
 export const getActivityBalanceRequest = (activityId: string, signal?: AbortSignal) =>

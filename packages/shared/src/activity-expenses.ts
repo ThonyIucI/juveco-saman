@@ -32,7 +32,10 @@ export interface IActivityBalance {
   collected: number;
   /** Lo que se cobraría si todos pagan, ingresos incluidos. */
   expected: number;
-  /** La suma de los ingresos (`activity_incomes`); ya está dentro de `collected` y `expected`. */
+  /**
+   * La suma de los ingresos (`activity_incomes`) sin las entregas del equipo, que cuentan como
+   * venta; ya está dentro de `collected` y `expected`.
+   */
   incomes: number;
   purchasedPrizes: number;
   expenses: number;
@@ -41,4 +44,6 @@ export interface IActivityBalance {
   /** `expected - purchasedPrizes - expenses`. */
   expectedProfit: number;
   donatedPrizeCount: number;
+  /** Lo vendido sale de las entregas del equipo: el balance muestra solo lo cobrado. */
+  isFromDeliveries: boolean;
 }

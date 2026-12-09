@@ -1,5 +1,7 @@
 import { Button, buttonVariants } from "@juveco/ui/components/button";
 import { Skeleton } from "@juveco/ui/components/skeleton";
+import { Switch } from "@juveco/ui/components/switch";
+import { EDwellingStatus } from "@juveco/shared/dwellings";
 import { type TPopulatedCenterId, populatedCenterById } from "@juveco/shared/neighborhoods";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { ChevronLeft, Loader2, Printer, TriangleAlert } from "lucide-react";
@@ -18,6 +20,8 @@ interface ISheetsSearch {
   emergencia?: string;
   fecha?: string;
   hora?: string;
+  /* «Solo con daño»: deja fuera las viviendas sin daño (Thony, 2026-12-08). */
+  conDanio?: boolean;
 }
 
 const pluralize = (count: number, singular: string, plural: string) =>
@@ -31,6 +35,7 @@ export const Route = createFileRoute("/_app/viviendas/fichas")({
     emergencia: textOf(search.emergencia),
     fecha: textOf(search.fecha),
     hora: textOf(search.hora),
+    conDanio: search.conDanio === true || search.conDanio === "true" ? true : undefined,
   }),
   component: CensusSheetsPage,
 });
@@ -62,6 +67,8 @@ const PRINT_CSS = `
  */
 function CensusSheetsPage() {
   const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const isOnlyDamaged = search.conDanio === true;
   const Export = useGetDwellingsExport();
   const Photos = useDwellingsPhotos();
   const populatedCenterId = (populatedCenterById(search.centro ?? null)?.id ?? null) as TPopulatedCenterId | null;
@@ -79,6 +86,7 @@ function CensusSheetsPage() {
   /* Una ficha por familia con al menos una persona, en el orden de los códigos. */
   const sheets = (Export.dwellings ?? [])
     .filter((dwelling) => isInPopulatedCenter(dwelling.neighborhood.id, populatedCenterId))
+    .filter((dwelling) => !isOnlyDamaged || dwelling.status !== EDwellingStatus.NONE)
     .flatMap((dwelling) =>
       dwelling.families
         .filter((family) => family.members.length > 0)
@@ -91,13 +99,17 @@ function CensusSheetsPage() {
   ];
   const isLoadingPhotos = Photos.pendingCount > 0;
 
-  /* Con el padrón ya cargado, las evidencias. */
+  /* Con el padrón ya cargado, las evidencias. Al quitar el filtro se piden las que faltan. */
   useEffect(() => {
-    if (Export.dwellings) {
-      void Photos.handler(photoDwellingIds);
+    const missingIds = photoDwellingIds.filter((id) => !Photos.photosByDwelling.has(id));
+    if (Export.dwellings && missingIds.length > 0) {
+      void Photos.handler(missingIds);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [Export.dwellings]);
+  }, [Export.dwellings, isOnlyDamaged]);
+
+  const setOnlyDamaged = (isOn: boolean) =>
+    navigate({ search: (previous) => ({ ...previous, conDanio: isOn || undefined }), replace: true });
 
   return (
     <div className="min-h-svh bg-page print:bg-white">
@@ -115,6 +127,10 @@ function CensusSheetsPage() {
             {Export.dwellings && `: ${pluralize(sheets.length, "ficha", "fichas")}`}
           </p>
         </div>
+        <label htmlFor="only-damaged" className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+          <Switch id="only-damaged" checked={isOnlyDamaged} onCheckedChange={setOnlyDamaged} />
+          Solo con daño
+        </label>
         {/* Se imprime cuando ya llegaron las evidencias: si no, saldrían hojas sin fotos. */}
         <Button type="button" disabled={sheets.length === 0 || isLoadingPhotos} onClick={() => window.print()}>
           {isLoadingPhotos ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Printer />}
@@ -130,7 +146,11 @@ function CensusSheetsPage() {
 
       <Loadable isLoading={Export.loading && !Export.dwellings} skeleton={<SheetsSkeleton />}>
         {sheets.length === 0 ? (
-          <p className="p-8 text-center text-muted-foreground print:hidden">No hay familias registradas en {placeName}.</p>
+          <p className="p-8 text-center text-muted-foreground print:hidden">
+            {isOnlyDamaged
+              ? `No hay familias en viviendas con daño en ${placeName}.`
+              : `No hay familias registradas en ${placeName}.`}
+          </p>
         ) : (
           <div className="mx-auto max-w-[297mm] space-y-6 p-4 text-[11px] text-black print:max-w-none print:space-y-0 print:p-0">
             {sheets.map(({ dwelling, family, familyIndex }) => (

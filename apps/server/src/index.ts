@@ -14,6 +14,7 @@ import { AppError } from "./lib/errors";
 import { fail } from "./lib/response";
 import { activityRoutes } from "./routes/activities";
 import { activityFinanceRoutes } from "./routes/activity-finances";
+import { activityDeliveryRoutes } from "./routes/activity-deliveries";
 import { activityIncomeRoutes } from "./routes/activity-incomes";
 import { activityTeamRoutes } from "./routes/activity-teams";
 import { censusSubmissionRoutes } from "./routes/census-submissions";
@@ -70,6 +71,7 @@ app
   .route("/", activityRoutes)
   .route("/", activityFinanceRoutes)
   .route("/", activityIncomeRoutes)
+  .route("/", activityDeliveryRoutes)
   .route("/", activityTeamRoutes)
   .route("/", dwellingRoutes)
   .route("/", censusSubmissionRoutes)

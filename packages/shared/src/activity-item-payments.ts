@@ -71,4 +71,9 @@ export interface IActivitySummary {
   paidCount: number;
   partialCount: number;
   unpaidCount: number;
+  /**
+   * Sale de las entregas del equipo y no de la lista de ítems (Thony, 2026-12-08): ahí no hay
+   * pagadas ni parciales, solo cuánto se vendió (cantidad × precio) y cuánto se entregó.
+   */
+  isFromDeliveries: boolean;
 }

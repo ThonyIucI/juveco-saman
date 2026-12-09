@@ -1,6 +1,7 @@
 import { createDb } from "@juveco/db";
 import { authUsers } from "@juveco/db/schema/auth";
 import { activityItems } from "@juveco/db/schema/activity-items";
+import { activityIncomes } from "@juveco/db/schema/activity-incomes";
 import { activityPrizes } from "@juveco/db/schema/activity-prizes";
 import { familyMembers } from "@juveco/db/schema/families";
 import { userProfiles } from "@juveco/db/schema/user-profiles";
@@ -363,6 +364,14 @@ export const userRoutes = new Hono<TAppEnv>()
       .get();
     if (donatedPrize) {
       throw conflict(`«${fullName(current.user)}» donó un premio: primero cambia el donante o elimina ese premio.`);
+    }
+    const delivery = await db
+      .select({ id: activityIncomes.id })
+      .from(activityIncomes)
+      .where(eq(activityIncomes.deliveredById, id))
+      .get();
+    if (delivery) {
+      throw conflict(`«${fullName(current.user)}» hizo una entrega en una actividad: primero elimina esa entrega.`);
     }
     const familyMember = await db
       .select({ id: familyMembers.id })

@@ -1,8 +1,10 @@
 import { IconButton } from "@juveco/ui/components/icon-button";
 import { cn } from "@juveco/ui/lib/utils";
 import { activityItemLabels } from "@juveco/shared/activities";
+import type { IActivityDeliveryResource } from "@juveco/shared/activity-deliveries";
 import type { IActivityExpenseResource } from "@juveco/shared/activity-expenses";
 import type { IActivityPrizeResource } from "@juveco/shared/activity-prizes";
+import { fullName } from "@juveco/shared/people";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Pencil, RefreshCw, Trash2, Trophy } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -16,16 +18,20 @@ import type { IRowAction } from "@/common/components/row-actions";
 import ActivityBalance from "@/modules/activities/components/activity-balance";
 import ActivityKpis from "@/modules/activities/components/activity-kpis";
 import ActivityMeta from "@/modules/activities/components/activity-meta";
+import DeliveryFormModal from "@/modules/activities/components/delivery-form-modal";
+import DeliveryList from "@/modules/activities/components/delivery-list";
 import MovementFormModal from "@/modules/activities/components/movement-form-modal";
 import MovementList from "@/modules/activities/components/movement-list";
 import PrizeFormModal from "@/modules/activities/components/prize-form-modal";
 import PrizeList from "@/modules/activities/components/prize-list";
 import PrizeWinnerModal from "@/modules/activities/components/prize-winner-modal";
+import { useDeleteActivityDelivery } from "@/modules/activities/hooks/use-delete-activity-delivery";
 import { useDeleteActivityMovement } from "@/modules/activities/hooks/use-delete-activity-movement";
 import { useDeleteActivityPrize } from "@/modules/activities/hooks/use-delete-activity-prize";
 import { useGetActivity } from "@/modules/activities/hooks/use-get-activity";
 import { useGetActivityBalance } from "@/modules/activities/hooks/use-get-activity-balance";
 import { useGetActivitySummary } from "@/modules/activities/hooks/use-get-activity-summary";
+import { useListActivityDeliveries } from "@/modules/activities/hooks/use-list-activity-deliveries";
 import { useListActivityItems } from "@/modules/activities/hooks/use-list-activity-items";
 import { useListActivityMovements } from "@/modules/activities/hooks/use-list-activity-movements";
 import { useListActivityPrizes } from "@/modules/activities/hooks/use-list-activity-prizes";
@@ -46,6 +52,7 @@ type TFormTarget<TEntry> = { entry?: TEntry } | null;
 
 type TDeleteTarget =
   | { kind: "prize"; prize: IActivityPrizeResource }
+  | { kind: "delivery"; delivery: IActivityDeliveryResource }
   | { kind: TMovementKind; movement: IActivityExpenseResource }
   | null;
 
@@ -64,6 +71,8 @@ function ActivitySummaryPage() {
   const GetActivitySummary = useGetActivitySummary();
   const GetActivityBalance = useGetActivityBalance();
   const ListActivityPrizes = useListActivityPrizes();
+  const ListActivityDeliveries = useListActivityDeliveries();
+  const DeleteActivityDelivery = useDeleteActivityDelivery();
   const ListActivityIncomes = useListActivityMovements("income");
   const ListActivityExpenses = useListActivityMovements("expense");
   const ListActivityItems = useListActivityItems();
@@ -75,6 +84,7 @@ function ActivitySummaryPage() {
 
   const [prizeForm, setPrizeForm] = useState<TFormTarget<IActivityPrizeResource>>(null);
   const [movementForm, setMovementForm] = useState<TMovementForm>(null);
+  const [deliveryForm, setDeliveryForm] = useState<TFormTarget<IActivityDeliveryResource>>(null);
   const [deleteTarget, setDeleteTarget] = useState<TDeleteTarget>(null);
   /* Por id: así el modal ve el premio al día tras marcar o quitar el ganador. */
   const [winnerPrizeId, setWinnerPrizeId] = useState<string | null>(null);
@@ -88,6 +98,7 @@ function ActivitySummaryPage() {
       GetActivitySummary.handler(activityId, signal),
       GetActivityBalance.handler(activityId, signal),
       ListActivityPrizes.handler(activityId, signal),
+      ListActivityDeliveries.handler(activityId, signal),
       ListActivityIncomes.handler(activityId, signal),
       ListActivityExpenses.handler(activityId, signal),
       /* Las cartillas, para buscar la ganadora de cada premio. */
@@ -105,6 +116,25 @@ function ActivitySummaryPage() {
   /* Cada premio o gasto cambia el balance: se vuelve a pedir. */
   const refreshBalance = () => GetActivityBalance.handler(activityId);
 
+  /* Una entrega cambia el balance y los indicadores. */
+  const refreshTotals = () =>
+    Promise.all([GetActivityBalance.handler(activityId), GetActivitySummary.handler(activityId)]);
+
+  const handleDeliverySaved = (delivery: IActivityDeliveryResource) => {
+    ListActivityDeliveries.onUpsert(delivery);
+    refreshTotals();
+  };
+
+  const buildDeliveryActions = (delivery: IActivityDeliveryResource): IRowAction[] => [
+    { icon: Pencil, label: "Editar", inline: true, onClick: () => setDeliveryForm({ entry: delivery }) },
+    {
+      icon: Trash2,
+      label: "Eliminar",
+      variant: "destructive",
+      onClick: () => setDeleteTarget({ kind: "delivery", delivery }),
+    },
+  ];
+
   const { activity } = GetActivity;
   /* Solo la primera carga: al sincronizar, los datos anteriores siguen a la vista. */
   const isLoadingSummary = !activity || !GetActivitySummary.summary || !GetActivityBalance.balance;
@@ -113,6 +143,7 @@ function ActivitySummaryPage() {
     GetActivitySummary.loading ||
     GetActivityBalance.loading ||
     ListActivityPrizes.loading ||
+    ListActivityDeliveries.loading ||
     ListActivityIncomes.loading ||
     ListActivityExpenses.loading;
 
@@ -166,7 +197,14 @@ function ActivitySummaryPage() {
         refreshBalance();
       }
     }
-    if (deleteTarget && deleteTarget.kind !== "prize") {
+    if (deleteTarget?.kind === "delivery") {
+      const deleted = await DeleteActivityDelivery.handler(deleteTarget.delivery);
+      if (deleted) {
+        ListActivityDeliveries.onRemove(deleted.id);
+        refreshTotals();
+      }
+    }
+    if (deleteTarget && deleteTarget.kind !== "prize" && deleteTarget.kind !== "delivery") {
       const remove = deleteTarget.kind === "income" ? DeleteActivityIncome : DeleteActivityExpense;
       const deleted = await remove.handler(deleteTarget.movement);
       if (deleted) {
@@ -180,6 +218,8 @@ function ActivitySummaryPage() {
   const deleteName =
     deleteTarget?.kind === "prize"
       ? `el premio «${deleteTarget.prize.name}»`
+      : deleteTarget?.kind === "delivery"
+        ? `la entrega de ${fullName(deleteTarget.delivery.deliveredBy)}`
       : deleteTarget
         ? `el ${deleteTarget.kind === "income" ? "ingreso" : "gasto"} «${deleteTarget.movement.concept}»`
         : "";
@@ -236,8 +276,22 @@ function ActivitySummaryPage() {
       >
       <ActivityKpis summary={GetActivitySummary.summary} balance={GetActivityBalance.balance} />
 
+      {/* A todo el ancho: la tabla por persona tiene varias columnas. */}
+      {activity && (
+        <DeliveryList
+          activity={activity}
+          deliveries={ListActivityDeliveries.deliveries}
+          isLoading={ListActivityDeliveries.loading}
+          buildActions={buildDeliveryActions}
+          onCreate={() => setDeliveryForm({})}
+        />
+      )}
+
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <ActivityBalance balance={GetActivityBalance.balance} />
+        <ActivityBalance
+          balance={GetActivityBalance.balance}
+          salesLabel={activity ? activityItemLabels[activity.type].sales : undefined}
+        />
 
         <div className="space-y-4">
           <PrizeList
@@ -284,6 +338,18 @@ function ActivitySummaryPage() {
         onClose={() => setMovementForm(null)}
       />
 
+      {activity && (
+        <DeliveryFormModal
+          open={deliveryForm !== null}
+          activity={activity}
+          delivery={deliveryForm?.entry}
+          users={ListUsers.users}
+          onUserCreated={ListUsers.onUpsert}
+          onSaved={handleDeliverySaved}
+          onClose={() => setDeliveryForm(null)}
+        />
+      )}
+
       <PrizeWinnerModal
         prize={ListActivityPrizes.prizes.find((prize) => prize.id === winnerPrizeId) ?? null}
         items={ListActivityItems.items}
@@ -298,7 +364,12 @@ function ActivitySummaryPage() {
         description="Se quita del balance. Esto no se puede deshacer."
         confirmLabel="Eliminar"
         variant="destructive"
-        loading={DeleteActivityPrize.loading || DeleteActivityIncome.loading || DeleteActivityExpense.loading}
+        loading={
+          DeleteActivityPrize.loading ||
+          DeleteActivityDelivery.loading ||
+          DeleteActivityIncome.loading ||
+          DeleteActivityExpense.loading
+        }
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
       />

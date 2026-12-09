@@ -204,6 +204,20 @@
       "when": 1796746299371,
       "tag": "0028_thin_ultimo",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1796791689075,
+      "tag": "0029_strange_the_liberteens",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1796791689722,
+      "tag": "0030_seed_el_yucal_zone",
+      "breakpoints": true
     }
   ]
 }

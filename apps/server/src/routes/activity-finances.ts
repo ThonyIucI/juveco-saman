@@ -31,6 +31,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import type { TAppEnv } from "../lib/app-env";
+import { loadDeliveryTotals } from "../lib/delivery-totals";
 import { badRequest, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
 import { noteSchema } from "../lib/person-input";
@@ -192,8 +193,12 @@ const sumOf = (column: AnyColumn) => sql<number>`coalesce(sum(${column}), 0)`.ma
 
 /**
  * Lo que entra (cobrado y esperado) menos premios comprados y gastos. Lo que entra suma lo
- * vendido (cartillas) y los ingresos. Los pagos de inscripción de los equipos no cuentan: lo
- * que llega del campeonato se anota como ingreso (Thony, 2026-11-25).
+ * vendido y los ingresos. Los pagos de inscripción de los equipos no cuentan: lo que llega del
+ * campeonato se anota como ingreso (Thony, 2026-11-25).
+ *
+ * Lo vendido sale de las entregas del equipo si la actividad tiene alguna (Thony, 2026-12-08):
+ * cobrado = lo entregado; esperado = cantidad × precio (o lo entregado, si no se anotó la
+ * cantidad). Si no, de la lista de ítems y sus pagos.
  */
 export const buildBalance = async (db: TDb, activityId: string): Promise<IActivityBalance> => {
   const [
@@ -203,6 +208,7 @@ export const buildBalance = async (db: TDb, activityId: string): Promise<IActivi
     donatedRow,
     expensesRow,
     incomesRow,
+    deliveries,
   ] = await Promise.all([
     db
       .select({ total: sumOf(activityItems.price) })
@@ -234,13 +240,17 @@ export const buildBalance = async (db: TDb, activityId: string): Promise<IActivi
     db
       .select({ total: sumOf(activityIncomes.amount) })
       .from(activityIncomes)
-      .where(eq(activityIncomes.activityId, activityId))
+      .where(and(eq(activityIncomes.activityId, activityId), isNull(activityIncomes.deliveredById)))
       .get(),
+    findActivity(db, activityId).then((found) => loadDeliveryTotals(db, activityId, found.defaultPrice)),
   ]);
 
   const incomes = roundSoles(incomesRow?.total ?? 0);
-  const expected = roundSoles((expectedRow?.total ?? 0) + incomes);
-  const collected = roundSoles((collectedRow?.total ?? 0) + incomes);
+  const isFromDeliveries = deliveries.deliveryCount > 0;
+  const salesExpected = isFromDeliveries ? deliveries.sold : (expectedRow?.total ?? 0);
+  const salesCollected = isFromDeliveries ? deliveries.delivered : (collectedRow?.total ?? 0);
+  const expected = roundSoles(salesExpected + incomes);
+  const collected = roundSoles(salesCollected + incomes);
   const purchasedPrizes = roundSoles(purchasedRow?.total ?? 0);
   const expenses = roundSoles(expensesRow?.total ?? 0);
 
@@ -253,6 +263,7 @@ export const buildBalance = async (db: TDb, activityId: string): Promise<IActivi
     currentProfit: roundSoles(collected - purchasedPrizes - expenses),
     expectedProfit: roundSoles(expected - purchasedPrizes - expenses),
     donatedPrizeCount: donatedRow?.count ?? 0,
+    isFromDeliveries,
   };
 };
 

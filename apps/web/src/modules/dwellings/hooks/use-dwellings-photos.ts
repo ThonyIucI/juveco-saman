@@ -17,9 +17,9 @@ export const useDwellingsPhotos = () => {
   const [failedIds, setFailedIds] = useState<string[]>([]);
 
   const handler = async (dwellingIds: string[]) => {
+    /* Se puede llamar de nuevo con otras viviendas (al quitar «Solo con daño»): suma, no reinicia. */
     const queue = [...dwellingIds];
-    setPendingCount(queue.length);
-    setFailedIds([]);
+    setPendingCount((current) => current + queue.length);
 
     const worker = async () => {
       for (let id = queue.shift(); id !== undefined; id = queue.shift()) {

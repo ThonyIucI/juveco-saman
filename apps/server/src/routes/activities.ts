@@ -33,6 +33,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import type { TAppEnv } from "../lib/app-env";
+import { type IDeliveryTotals, loadDeliveryTotals } from "../lib/delivery-totals";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
 import { noteSchema } from "../lib/person-input";
@@ -264,6 +265,27 @@ const buildSummary = (
     paidCount: totals.paidCount,
     partialCount: totals.partialCount,
     unpaidCount: totals.unpaidCount,
+    isFromDeliveries: false,
+  };
+};
+
+/*
+  Con entregas del equipo, los indicadores salen solo de ellas (Thony, 2026-12-08): vendido =
+  cantidad × precio (o lo entregado, si no se anotó la cantidad), cobrado = lo entregado. No hay
+  pagadas ni parciales: no se sabe quién pagó.
+*/
+const buildDeliverySummary = (deliveries: IDeliveryTotals): IActivitySummary => {
+  const expected = deliveries.sold;
+  return {
+    itemCount: deliveries.itemCount,
+    expected,
+    collected: deliveries.delivered,
+    collectedByMethod: { [EPaymentMethod.YAPE]: deliveries.yape, [EPaymentMethod.CASH]: deliveries.cash },
+    pending: roundSoles(Math.max(expected - deliveries.delivered, 0)),
+    paidCount: 0,
+    partialCount: 0,
+    unpaidCount: 0,
+    isFromDeliveries: true,
   };
 };
 
@@ -494,7 +516,7 @@ export const activityRoutes = new Hono<TAppEnv>()
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
 
-    const [items, byMethod] = await Promise.all([
+    const [items, byMethod, deliveries] = await Promise.all([
       selectItems(db).where(and(eq(activityItems.activityId, activity.id), isActiveItem)),
       db
         .select({
@@ -505,7 +527,12 @@ export const activityRoutes = new Hono<TAppEnv>()
         .innerJoin(activityItems, eq(activityItems.id, activityItemPayments.itemId))
         .where(eq(activityItems.activityId, activity.id))
         .groupBy(activityItemPayments.method),
+      loadDeliveryTotals(db, activity.id, activity.defaultPrice),
     ]);
+
+    if (deliveries.deliveryCount > 0) {
+      return ok(context, buildDeliverySummary(deliveries));
+    }
 
     const collectedByMethod = { [EPaymentMethod.YAPE]: 0, [EPaymentMethod.CASH]: 0 };
     for (const { method, total } of byMethod) {

@@ -5,7 +5,7 @@ import {
   INCOME_CONCEPT_MAX_LENGTH,
   INCOME_CONCEPT_REQUIRED_MESSAGE,
 } from "@juveco/shared/activity-incomes";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -38,7 +38,13 @@ const findIncome = async (db: TDb, activityId: string, incomeId: string) => {
   const row = await db
     .select()
     .from(activityIncomes)
-    .where(and(eq(activityIncomes.id, incomeId), eq(activityIncomes.activityId, activityId)))
+    .where(
+      and(
+        eq(activityIncomes.id, incomeId),
+        eq(activityIncomes.activityId, activityId),
+        isNull(activityIncomes.deliveredById),
+      ),
+    )
     .get();
   if (!row) {
     throw notFound(INCOME_NOT_FOUND);
@@ -58,7 +64,8 @@ export const activityIncomeRoutes = new Hono<TAppEnv>()
     const rows = await db
       .select()
       .from(activityIncomes)
-      .where(eq(activityIncomes.activityId, activity.id))
+      /* Las entregas del equipo van en su propia lista: `/deliveries`. */
+      .where(and(eq(activityIncomes.activityId, activity.id), isNull(activityIncomes.deliveredById)))
       .orderBy(asc(activityIncomes.createdAt));
     return ok(context, rows.map(toMovementResource));
   })

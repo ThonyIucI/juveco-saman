@@ -11,7 +11,7 @@
  */
 
 /**
- * Dónde quedan los seis centros poblados (Thony, 2026-12-01: todos son del distrito de
+ * Dónde quedan los centros poblados (Thony, 2026-12-01: todos son del distrito de
  * Marcavelica). Va en la cabecera de la ficha de empadronamiento y del Excel.
  */
 export const ADMINISTRATIVE_LOCATION = {
@@ -34,6 +34,7 @@ export const POPULATED_CENTER_IDS = {
   MONTERON: "MONTERON",
   GOLONDRINAS: "GOLONDRINAS",
   MALLARES: "MALLARES",
+  EL_YUCAL: "EL_YUCAL",
 } as const;
 
 export type TPopulatedCenterId = (typeof POPULATED_CENTER_IDS)[keyof typeof POPULATED_CENTER_IDS];
@@ -67,6 +68,8 @@ export const POPULATED_CENTERS: readonly IPopulatedCenter[] = [
   { id: POPULATED_CENTER_IDS.MONTERON, name: "Monterón", mapCenter: pointAt(-4.875568, -80.799407) },
   { id: POPULATED_CENTER_IDS.GOLONDRINAS, name: "Golondrinas", mapCenter: pointAt(-4.849997, -80.784215) },
   { id: POPULATED_CENTER_IDS.MALLARES, name: "Mallares", mapCenter: pointAt(-4.861244, -80.771733) },
+  /* Thony, 2026-12-08. Todavía sin su punto exacto: abre en el medio de los pueblos. */
+  { id: POPULATED_CENTER_IDS.EL_YUCAL, name: "El Yucal", mapCenter: ALL_CENTERS_MAP_CENTER },
 ];
 
 export interface INeighborhood {
@@ -92,6 +95,7 @@ export const NEIGHBORHOOD_IDS = {
   MONTERON: "01a2f0c1-3a7a-7e43-ac63-7f4a9dbe3f03",
   GOLONDRINAS: "01a2f0c1-3aaf-7f54-bd74-805baecf4f04",
   MALLARES: "01a2f0c1-3ae4-7065-8e85-916cbfd05f05",
+  EL_YUCAL: "01a2f0c1-3b19-7176-9f96-a20dd0e16f06",
 } as const;
 
 const samanBarrio = (id: string, name: string, prefix: string, mapCenter: IMapCenter): INeighborhood => ({
@@ -123,6 +127,7 @@ export const NEIGHBORHOODS: readonly INeighborhood[] = [
   wholeCenter(NEIGHBORHOOD_IDS.MONTERON, POPULATED_CENTER_IDS.MONTERON, "MO"),
   wholeCenter(NEIGHBORHOOD_IDS.GOLONDRINAS, POPULATED_CENTER_IDS.GOLONDRINAS, "GO"),
   wholeCenter(NEIGHBORHOOD_IDS.MALLARES, POPULATED_CENTER_IDS.MALLARES, "MLL"),
+  wholeCenter(NEIGHBORHOOD_IDS.EL_YUCAL, POPULATED_CENTER_IDS.EL_YUCAL, "EY"),
 ];
 
 const NEIGHBORHOODS_BY_ID = new Map(NEIGHBORHOODS.map((neighborhood) => [neighborhood.id, neighborhood]));

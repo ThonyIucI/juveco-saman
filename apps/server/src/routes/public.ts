@@ -4,7 +4,7 @@ import { activityExpenses } from "@juveco/db/schema/activity-expenses";
 import { activityIncomes } from "@juveco/db/schema/activity-incomes";
 import { activityPrizes } from "@juveco/db/schema/activity-prizes";
 import { projects } from "@juveco/db/schema/projects";
-import { EActivityType, type TActivityType } from "@juveco/shared/activities";
+import { type TActivityType, activityItemLabels } from "@juveco/shared/activities";
 import type { IActivityBalance } from "@juveco/shared/activity-expenses";
 import { roundSoles } from "@juveco/shared/money";
 import { fullName } from "@juveco/shared/people";
@@ -18,7 +18,7 @@ import {
   type IPublicPrize,
   type IPublicProject,
 } from "@juveco/shared/public";
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 
 import type { TAppEnv } from "../lib/app-env";
@@ -36,8 +36,6 @@ const CACHE_CONTROL = "public, max-age=60";
 
 const PURCHASED_PRIZES_CONCEPT = "Compra de premios";
 const DONATIONS_CONCEPT = "Donaciones y apoyos";
-const BINGO_SALES_CONCEPT = "Venta de cartillas";
-const OTHER_SALES_CONCEPT = "Ventas";
 
 /*
   Un ingreso anotado a mano como donación o aporte puede llevar el nombre de quien lo dio en
@@ -83,7 +81,8 @@ const loadActivities = async (db: TDb, projectId: string) => {
     db
       .select({ concept: activityIncomes.concept, amount: activityIncomes.amount })
       .from(activityIncomes)
-      .where(inArray(activityIncomes.activityId, ids)),
+      /* Las entregas del equipo ya van dentro de «Venta de …» del tipo (balance `collected`). */
+      .where(and(inArray(activityIncomes.activityId, ids), isNull(activityIncomes.deliveredById))),
     db
       .select({ concept: activityExpenses.concept, amount: activityExpenses.amount })
       .from(activityExpenses)
@@ -135,7 +134,7 @@ type TActivityBalances = { type: TActivityType; balance: IActivityBalance }[];
 const buildAccounts = (incomes: IAmountRow[], expenses: IAmountRow[], balances: TActivityBalances): IPublicAccounts => {
   const salesLines = sumByConcept(
     balances.map(({ type, balance }) => ({
-      concept: type === EActivityType.BINGO ? BINGO_SALES_CONCEPT : OTHER_SALES_CONCEPT,
+      concept: activityItemLabels[type].sales,
       amount: balance.collected - balance.incomes,
     })),
   ).map((line) => ({ ...line, source: EPublicIncomeSource.SALES }));

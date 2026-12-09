@@ -28,6 +28,8 @@ const NEIGHBORHOOD_COLOR_CLASS: Record<string, string> = {
   [NEIGHBORHOOD_IDS.GOLONDRINAS]: "bg-[#DFE5F2] text-[#34497A] dark:bg-[#34497A]/40 dark:text-[#B3C2E6]",
   /* Oliva. */
   [NEIGHBORHOOD_IDS.MALLARES]: "bg-[#E8EDCF] text-[#4F5A16] dark:bg-[#4F5A16]/40 dark:text-[#CDD98F]",
+  /* Café (2026-12-08). */
+  [NEIGHBORHOOD_IDS.EL_YUCAL]: "bg-[#EFE4DA] text-[#6B4A2E] dark:bg-[#6B4A2E]/40 dark:text-[#DDC3AA]",
 };
 
 interface INeighborhoodBadgeProps {

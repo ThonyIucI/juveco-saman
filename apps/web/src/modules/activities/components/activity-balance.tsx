@@ -9,6 +9,8 @@ import { FADE_IN_CLASS } from "@/common/constants/motion";
 interface IActivityBalanceProps {
   /** `null` mientras carga. */
   balance: IActivityBalance | null;
+  /** El renglón de lo vendido: «Venta de bingos» (sale del tipo de actividad). */
+  salesLabel?: string;
 }
 
 interface IBalanceLine {
@@ -26,7 +28,7 @@ const SKELETON_ROWS = 4;
  * con lo ya cobrado («Actual») y con lo que entraría si todos pagan. Los premios donados no
  * restan: solo se cuentan.
  */
-export default function ActivityBalance({ balance }: IActivityBalanceProps) {
+export default function ActivityBalance({ balance, salesLabel = "Ventas" }: IActivityBalanceProps) {
   if (!balance) {
     return (
       <DetailSection title="Balance" isBordered>
@@ -39,16 +41,21 @@ export default function ActivityBalance({ balance }: IActivityBalanceProps) {
     );
   }
 
-  /* Con ingresos sueltos (inscripciones, ventas del día), se separan de lo vendido. */
+  /*
+    Con entregas del equipo («Venta de bingos») o con ingresos sueltos (inscripciones, ventas del
+    día), lo vendido va en su propio renglón.
+  */
   const incomeLines: IBalanceLine[] =
-    balance.incomes > 0
+    balance.incomes > 0 || balance.isFromDeliveries
       ? [
           {
-            label: "Ventas",
+            label: salesLabel,
             current: balance.collected - balance.incomes,
             expected: balance.expected - balance.incomes,
           },
-          { label: "Otros ingresos", current: balance.incomes, expected: balance.incomes },
+          ...(balance.incomes > 0
+            ? [{ label: "Otros ingresos", current: balance.incomes, expected: balance.incomes }]
+            : []),
         ]
       : [{ label: "Ingresos", current: balance.collected, expected: balance.expected }];
 
@@ -63,16 +70,21 @@ export default function ActivityBalance({ balance }: IActivityBalanceProps) {
     { label: "Gastos", current: balance.expenses, expected: balance.expenses, isDeduction: true },
   ];
 
+  /* Con entregas no hay «si todos pagan»: solo lo que entró (Thony, 2026-12-08). */
+  const isExpectedShown = !balance.isFromDeliveries;
+
   return (
     <DetailSection title="Balance" isBordered>
       <table className={`w-full text-sm tabular-nums ${FADE_IN_CLASS}`}>
-        <thead>
-          <tr className="text-muted-foreground">
-            <th className="pb-2 text-left font-medium" />
-            <th className="pb-2 text-right font-medium">Actual</th>
-            <th className="pb-2 text-right font-medium">Esperado</th>
-          </tr>
-        </thead>
+        {isExpectedShown && (
+          <thead>
+            <tr className="text-muted-foreground">
+              <th className="pb-2 text-left font-medium" />
+              <th className="pb-2 text-right font-medium">Actual</th>
+              <th className="pb-2 text-right font-medium">Esperado</th>
+            </tr>
+          </thead>
+        )}
         <tbody>
           {lines.map(({ label, current, expected, isDeduction }) => (
             <tr key={label}>
@@ -81,13 +93,13 @@ export default function ActivityBalance({ balance }: IActivityBalanceProps) {
                 {label}
               </td>
               <td className="py-1.5 text-right text-foreground">{formatSoles(current)}</td>
-              <td className="py-1.5 text-right text-foreground">{formatSoles(expected)}</td>
+              {isExpectedShown && <td className="py-1.5 text-right text-foreground">{formatSoles(expected)}</td>}
             </tr>
           ))}
           <tr className="border-t border-border font-heading text-base font-bold">
             <td className="pt-2.5 text-foreground">Ganancia</td>
             <ProfitCell value={balance.currentProfit} />
-            <ProfitCell value={balance.expectedProfit} />
+            {isExpectedShown && <ProfitCell value={balance.expectedProfit} />}
           </tr>
         </tbody>
       </table>
