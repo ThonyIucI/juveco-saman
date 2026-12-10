@@ -37,6 +37,7 @@ import { useListActivityMovements } from "@/modules/activities/hooks/use-list-ac
 import { useListActivityPrizes } from "@/modules/activities/hooks/use-list-activity-prizes";
 import { useSetPrizeWinner } from "@/modules/activities/hooks/use-set-prize-winner";
 import type { TMovementKind } from "@/modules/activities/utils/movements";
+import ContributionsSection from "@/modules/contributions/components/contributions-section";
 import ActivityPurchasesSection from "@/modules/supplies/components/activity-purchases-section";
 import { useListUsers } from "@/modules/users/hooks/use-list-users";
 
@@ -324,6 +325,20 @@ function ActivitySummaryPage() {
         <ActivityPurchasesSection
           activityId={activityId}
           users={ListUsers.users}
+          currentUserId={user.personId}
+          onChanged={refreshBalance}
+        />
+      )}
+
+      {/*
+        Lo que se dio para esta actividad (Thony, 2026-12-09): se anota y se ve solo acá, no en
+        Aportes del proyecto. Los premios donados no van: ya salen en Premios con su donante.
+      */}
+      {activity?.projectId && (
+        <ContributionsSection
+          projectId={activity.projectId}
+          activityId={activityId}
+          isClosed={false}
           currentUserId={user.personId}
           onChanged={refreshBalance}
         />

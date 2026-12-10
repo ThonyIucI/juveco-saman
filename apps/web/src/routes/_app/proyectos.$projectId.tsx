@@ -193,7 +193,6 @@ function ProjectDetailPage() {
               {section === ESection.SUPPLIES ? null : section === ESection.CONTRIBUTIONS ? (
                 <ContributionsSection
                   projectId={detail.project.id}
-                  activities={detail.activities}
                   isClosed={isClosed}
                   currentUserId={me.personId}
                   onChanged={() => load()}

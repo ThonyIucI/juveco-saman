@@ -29,7 +29,7 @@ import {
 import { PAYMENT_METHODS } from "@juveco/shared/activity-item-payments";
 import { PRIZE_SOURCE_DELETE_MESSAGE } from "@juveco/shared/activity-prizes";
 import { INVALID_SOLES_MESSAGE, hasAtMostTwoDecimals } from "@juveco/shared/money";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -37,7 +37,7 @@ import { z } from "zod";
 import type { TAppEnv } from "../lib/app-env";
 import { badRequest, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
-import { isPrizeContribution } from "../lib/prize-sources";
+import { isNotPrizeContribution, isPrizeContribution } from "../lib/prize-sources";
 import { assertProjectOpen } from "../lib/project-guards";
 import { ok } from "../lib/response";
 import { validateJson } from "../lib/validator";
@@ -281,13 +281,19 @@ const findProjectIdOf = async (db: TDb, contributionId: string): Promise<string>
  * Aportes de un proyecto (acordado 2026-12-09), con oficio o sin él. Cualquier administrador los
  * anota mientras el proyecto esté abierto. Al editar, las líneas llegan completas y reemplazan a
  * las anteriores, en un solo `batch`.
+ *
+ * El listado va por dueño (Thony, 2026-12-09): sin `activityId`, los del proyecto en general; con
+ * él, solo los de esa actividad, que se ven en su resumen. Los de premios no se listan: el premio
+ * ya muestra a su donante. Todos siguen contando para agradecer en el balance impreso.
  */
 export const contributionRoutes = new Hono<TAppEnv>()
   .get(CONTRIBUTION_ROUTES.PROJECT_CONTRIBUTIONS, requireAdmin, async (context) => {
     const db = createDb();
     const { project } = await findProject(db, context.req.param("id"));
+    const activityId = context.req.query("activityId");
+    const owner = activityId ? eq(contributions.activityId, activityId) : isNull(contributions.activityId);
     const rows = await selectContributions(db)
-      .where(eq(contributions.projectId, project.id))
+      .where(and(eq(contributions.projectId, project.id), owner, isNotPrizeContribution(db)))
       .orderBy(asc(contributions.createdAt));
     const lines = await loadLines(
       db,

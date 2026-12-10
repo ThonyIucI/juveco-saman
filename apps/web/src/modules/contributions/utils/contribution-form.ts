@@ -80,7 +80,6 @@ export const contributionFormSchema = z
     /* Uno de los dos: la persona o el negocio, que ya trae a su encargada. */
     userId: z.string(),
     organizationId: z.string(),
-    activityId: z.string(),
     hasLetter: z.boolean(),
     status: z.enum(PENDING_LETTER_STATUSES as [TContributionStatus, ...TContributionStatus[]]),
     followerId: z.string(),
@@ -139,7 +138,6 @@ export const buildContributionDefaults = (
   contributor?: IContributorIds,
 ): TContributionFormValues => ({
   ...(contribution ? contributorIdsOf(contribution) : (contributor ?? { userId: "", organizationId: "" })),
-  activityId: contribution?.activity?.id ?? "",
   hasLetter: contribution?.hasLetter ?? false,
   status: pendingStatusOf(contribution?.status),
   followerId: contribution?.follower?.id ?? "",
@@ -166,10 +164,11 @@ const toLineInput = (line: TContributionFormValues["lines"][number]): IContribut
   };
 };
 
-export const toContributionPayload = (value: TContributionFormValues): IContributionInput => ({
+/* La actividad no se elige: la pone la sección donde se anota (la del proyecto o la de una actividad). */
+export const toContributionPayload = (value: TContributionFormValues, activityId: string | null): IContributionInput => ({
   userId: value.organizationId ? null : value.userId,
   organizationId: value.organizationId || null,
-  activityId: value.activityId || null,
+  activityId,
   hasLetter: value.hasLetter,
   status: value.status,
   followerId: value.hasLetter ? value.followerId || null : null,

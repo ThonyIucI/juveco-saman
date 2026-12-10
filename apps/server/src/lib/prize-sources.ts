@@ -6,7 +6,7 @@ import { EPrizeOrigin, type TPrizeOrigin } from "@juveco/shared/activity-prizes"
 import { EArticleCategory, EArticleUnit } from "@juveco/shared/articles";
 import { EContributionStatus } from "@juveco/shared/contributions";
 import { todayInLima } from "@juveco/shared/dates";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, isNotNull, notExists } from "drizzle-orm";
 
 import type { TDb } from "../routes/activities";
 
@@ -172,9 +172,15 @@ export const updatePrizeSource = async (
 };
 
 /*
-  Si un aporte es de un premio: entonces se borra desde Premios. Las compras de premios ni se
-  listan ni se editan en Compras (ver `isNotPrizePurchase`).
+  Si un aporte es de un premio: entonces se borra desde Premios, y no se lista en Aportes (el
+  premio ya muestra a su donante). Las compras de premios ni se listan ni se editan en Compras
+  (ver `isNotPrizePurchase`).
 */
+export const isNotPrizeContribution = (db: TDb) =>
+  notExists(
+    db.select({ id: activityPrizes.id }).from(activityPrizes).where(eq(activityPrizes.contributionId, contributions.id)),
+  );
+
 export const isPrizeContribution = async (db: TDb, contributionId: string): Promise<boolean> =>
   Boolean(
     await db.select({ id: activityPrizes.id }).from(activityPrizes).where(eq(activityPrizes.contributionId, contributionId)).get(),

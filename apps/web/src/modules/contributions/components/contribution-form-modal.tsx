@@ -47,9 +47,6 @@ import OrganizationFormModal from "./organization-form-modal";
 
 const FORM_ID = "contribution-form";
 
-/* Vacío en el select = sin actividad. */
-const WHOLE_PROJECT_OPTION: IOption = { value: "", label: "Para el proyecto en general" };
-
 const METHOD_OPTIONS: IButtonGroupOption<TPaymentMethod>[] = [
   { value: EPaymentMethod.YAPE, label: paymentMethodLabels.YAPE, icon: Smartphone },
   { value: EPaymentMethod.CASH, label: paymentMethodLabels.CASH, icon: Banknote },
@@ -65,8 +62,8 @@ const isMember = (user: IUserResource) => user.role === EUserRole.ADMIN || user.
 interface IContributionFormModalProps {
   open: boolean;
   projectId: string;
-  /** Las actividades del proyecto, para un aporte que es de una de ellas. */
-  activities: { id: string; name: string }[];
+  /** De quién es el aporte: `null` es del proyecto en general; si no, de esa actividad. */
+  activityId: string | null;
   /** Sin aporte: nuevo. Con aporte: edición, también para anotar lo que llegó de un oficio. */
   contribution?: IContributionResource;
   /** Solo al crear: quien apoya ya elegido (el «+» de su fila). */
@@ -108,7 +105,7 @@ const contributorOf = (
 export default function ContributionFormModal({
   open,
   projectId,
-  activities,
+  activityId,
   contribution,
   contributor: initialContributor,
   users,
@@ -130,7 +127,7 @@ export default function ContributionFormModal({
     defaultValues: buildContributionDefaults(contribution, initialContributor),
     validators: { onSubmit: contributionFormSchema },
     onSubmit: async ({ value }) => {
-      const saved = await SaveContribution.handler(projectId, toContributionPayload(value), contribution);
+      const saved = await SaveContribution.handler(projectId, toContributionPayload(value, activityId), contribution);
       if (!saved) {
         return;
       }
@@ -154,10 +151,6 @@ export default function ContributionFormModal({
 
   const members = useMemo(() => users.filter(isMember), [users]);
   const memberOptions: IOption[] = members.map((member) => ({ value: member.id, label: fullName(member) }));
-  const activityOptions: IOption[] = [
-    WHOLE_PROJECT_OPTION,
-    ...activities.map((activity) => ({ value: activity.id, label: activity.name })),
-  ];
   const articleOptions: IOption[] = articles.map((article) => ({
     value: article.id,
     label: article.name,
@@ -220,21 +213,6 @@ export default function ContributionFormModal({
                     onStartCreateOrganization={setOrganizationDraft}
                   />
                   <FieldError errors={field.state.meta.errors} />
-                </div>
-              )}
-            </form.Field>
-
-            <form.Field name="activityId">
-              {(field) => (
-                <div className="space-y-2">
-                  <Label htmlFor={field.name}>Para</Label>
-                  <Select
-                    inputId={field.name}
-                    isSearchable={false}
-                    options={activityOptions}
-                    value={activityOptions.find((option) => option.value === field.state.value) ?? WHOLE_PROJECT_OPTION}
-                    onChange={(option) => field.handleChange(option?.value ?? "")}
-                  />
                 </div>
               )}
             </form.Field>

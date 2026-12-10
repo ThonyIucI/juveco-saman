@@ -4,8 +4,12 @@ import type { IOrganizationInput, IOrganizationResource } from "@juveco/shared/o
 
 import { apiRequest } from "@/lib/api";
 
-export const listContributionsRequest = (projectId: string, signal?: AbortSignal) =>
-  apiRequest<IContributionResource[]>(`/projects/${projectId}/contributions`, { signal });
+/** Sin actividad, los del proyecto en general; con ella, solo los de esa actividad. */
+export const listContributionsRequest = (projectId: string, activityId: string | null, signal?: AbortSignal) =>
+  apiRequest<IContributionResource[]>(
+    `/projects/${projectId}/contributions${activityId ? `?activityId=${encodeURIComponent(activityId)}` : ""}`,
+    { signal },
+  );
 
 export const createContributionRequest = (projectId: string, payload: IContributionInput) =>
   apiRequest<IContributionResource>(`/projects/${projectId}/contributions`, { method: "POST", body: payload });

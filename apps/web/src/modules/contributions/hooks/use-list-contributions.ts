@@ -3,12 +3,15 @@ import type { IContributionResource } from "@juveco/shared/contributions";
 import { useRequest } from "@/common/hooks/use-request";
 import { listContributionsRequest } from "@/modules/contributions/services/contribution.service";
 
-/** Los aportes de un proyecto. `onUpsert` y `onRemove` la mantienen al día. */
+/**
+ * Los aportes del proyecto en general o, con `activityId`, los de esa actividad. `onUpsert` y
+ * `onRemove` la mantienen al día.
+ */
 export const useListContributions = () => {
   const request = useRequest<IContributionResource[]>();
 
-  const handler = (projectId: string, signal?: AbortSignal) =>
-    request.handleRequest(() => listContributionsRequest(projectId, signal));
+  const handler = (projectId: string, activityId: string | null, signal?: AbortSignal) =>
+    request.handleRequest(() => listContributionsRequest(projectId, activityId, signal));
 
   const onUpsert = (saved: IContributionResource) =>
     request.setData((previous) => {

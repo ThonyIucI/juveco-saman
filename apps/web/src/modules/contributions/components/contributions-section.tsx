@@ -6,6 +6,7 @@ import { HandHeart, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
+import { DetailSection } from "@/common/components/detail-section";
 import EmptyState from "@/common/components/empty-state";
 import Loadable from "@/common/components/loadable";
 import type { IRowAction } from "@/common/components/row-actions";
@@ -30,7 +31,8 @@ const SKELETON_ROWS = 4;
 
 interface IContributionsSectionProps {
   projectId: string;
-  activities: { id: string; name: string }[];
+  /** Sin actividad: los aportes del proyecto en general. Con ella: los de esa actividad, en su resumen. */
+  activityId?: string | null;
   isClosed: boolean;
   currentUserId: string;
   /** El balance del proyecto cambia con el dinero recibido: la página lo vuelve a pedir. */
@@ -47,10 +49,13 @@ const contributorIdsOf = (group: IContributorGroup): IContributorIds =>
  * Aportes del proyecto (acordado 2026-12-09): una fila por aportante con todo lo que dio sumado,
  * con oficio o sin él. Al desplegarla se ven sus aportes uno por uno. En escritorio va una tabla
  * desplegable; en celular, cards.
+ *
+ * Cada aporte es de quien lo recibe (Thony, 2026-12-09): lo dado para una actividad se anota y se
+ * ve solo en el resumen de esa actividad; en el proyecto, solo lo del proyecto en general.
  */
 export default function ContributionsSection({
   projectId,
-  activities,
+  activityId = null,
   isClosed,
   currentUserId,
   onChanged,
@@ -68,13 +73,13 @@ export default function ContributionsSection({
 
   useEffect(() => {
     const controller = new AbortController();
-    ListContributions.handler(projectId, controller.signal);
+    ListContributions.handler(projectId, activityId, controller.signal);
     ListArticles.handler(controller.signal);
     ListOrganizations.handler(controller.signal);
     ListUsers.handler(controller.signal);
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
+  }, [projectId, activityId]);
 
   const contributions = ListContributions.contributions;
   const groups = groupByContributor(contributions ?? []);
@@ -134,28 +139,20 @@ export default function ContributionsSection({
     setDeleteTarget(null);
   };
 
-  return (
-    <section className="space-y-4">
-      {/*
-        Sin KPIs propios: el resumen de aportes ya va en la card de arriba del proyecto (Thony,
-        2026-12-09). «Nuevo aporte» en secondary: con borde se leía al mismo nivel que los tabs.
-      */}
-      {!isClosed && (
-        <div className="flex justify-end">
-          <Button type="button" variant="secondary" onClick={() => openCreate()}>
-            <Plus />
-            Nuevo aporte
-          </Button>
-        </div>
-      )}
+  const emptyState = activityId ? (
+    <p className="py-1 text-sm text-muted-foreground">Todavía no hay aportes para esta actividad.</p>
+  ) : (
+    <EmptyState
+      icon={HandHeart}
+      title="Todavía no hay aportes"
+      description="Anota los oficios que entregues y lo que llegue, con oficio o sin él."
+    />
+  );
 
+  const content = (
       <Loadable isLoading={contributions === null} skeleton={<ContributionsSkeleton />}>
         {groups.length === 0 ? (
-          <EmptyState
-            icon={HandHeart}
-            title="Todavía no hay aportes"
-            description="Anota los oficios que entregues y lo que llegue, con oficio o sin él."
-          />
+          emptyState
         ) : (
           <>
             <ContributionsTable
@@ -180,11 +177,14 @@ export default function ContributionsSection({
           </>
         )}
       </Loadable>
+  );
 
+  const modals = (
+    <>
       <ContributionFormModal
         open={showForm.active}
         projectId={projectId}
-        activities={activities}
+        activityId={activityId}
         contribution={editTarget}
         contributor={contributorTarget}
         users={ListUsers.users}
@@ -212,6 +212,48 @@ export default function ContributionsSection({
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
       />
+    </>
+  );
+
+  /* En el resumen de la actividad, un bloque más como Compras, con su «Agregar». */
+  if (activityId) {
+    return (
+      <>
+        <DetailSection
+          title="Aportes"
+          isBordered
+          action={
+            isClosed ? undefined : (
+              <Button type="button" size="sm" variant="outline" onClick={() => openCreate()}>
+                <Plus />
+                Agregar
+              </Button>
+            )
+          }
+        >
+          {content}
+        </DetailSection>
+        {modals}
+      </>
+    );
+  }
+
+  return (
+    <section className="space-y-4">
+      {/*
+        Sin KPIs propios: el resumen de aportes ya va en la card de arriba del proyecto (Thony,
+        2026-12-09). «Nuevo aporte» en secondary: con borde se leía al mismo nivel que los tabs.
+      */}
+      {!isClosed && (
+        <div className="flex justify-end">
+          <Button type="button" variant="secondary" onClick={() => openCreate()}>
+            <Plus />
+            Nuevo aporte
+          </Button>
+        </div>
+      )}
+      {content}
+      {modals}
     </section>
   );
 }
