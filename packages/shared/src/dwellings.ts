@@ -74,6 +74,14 @@ export const dwellingStatusLabels: Record<EDwellingStatus, string> = {
 
 export const DEFAULT_DWELLING_STATUS = EDwellingStatus.NONE;
 
+/** De más daño a menos: para listar primero las más afectadas (Thony, 2026-12-09). */
+export const DWELLING_STATUS_SEVERITY: Record<EDwellingStatus, number> = {
+  [EDwellingStatus.DESTROYED]: 3,
+  [EDwellingStatus.UNINHABITABLE]: 2,
+  [EDwellingStatus.AFFECTED]: 1,
+  [EDwellingStatus.NONE]: 0,
+};
+
 export const isDwellingStatus = (value: string): value is EDwellingStatus => value in dwellingStatusLabels;
 
 /** Material predominante de las paredes, con la lista del censo del INEI. */

@@ -1,6 +1,7 @@
 import { cn } from "@juveco/ui/lib/utils";
 import {
-  type IDwellingDetailResource,
+  type IDwellingInput,
+  type IDwellingResource,
   dwellingStatusLabels,
   floorMaterialText,
   ownershipText,
@@ -16,6 +17,7 @@ import {
   livelihoodLabels,
 } from "@juveco/shared/families";
 import { ADMINISTRATIVE_LOCATION } from "@juveco/shared/neighborhoods";
+import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
 import type { IPhotoResource } from "@juveco/shared/photos";
 import {
   EPersonalDamage,
@@ -121,20 +123,44 @@ function ExtraTable({ title, valueHeader, rows }: IExtraTableProps) {
   );
 }
 
+/** Lo de la vivienda que usa la ficha: de una vivienda registrada o de una solicitud. */
+export type TCensusSheetDwelling = IDwellingInput & Pick<IDwellingResource, "code" | "neighborhood" | "photoCount">;
+
+/** A quién llamar: va arriba en las fichas de solicitudes, para colegas de otros pueblos. */
+export interface ICensusSheetContact {
+  name: string;
+  phone: IPhone;
+}
+
 interface ICensusSheetProps {
-  dwelling: IDwellingDetailResource;
+  dwelling: TCensusSheetDwelling;
+  /** Cuántas familias hay en la vivienda, para «Familia 2 de 3». */
+  familyCount: number;
   family: IFamilyResource;
   /** Su lugar en la vivienda (0, 1…), para «Familia 2 de 3». */
   familyIndex: number;
   event: ICensusEvent;
   /** Las fotos de la vivienda; `undefined` mientras se cargan. */
   photos: IPhotoResource[] | undefined;
+  photoUrlOf: (photoId: string) => string;
+  /** Delante del código: «Vivienda» o «Solicitud». */
+  codeLabel?: string;
+  contact?: ICensusSheetContact | null;
 }
 
 /** La ficha de una familia. Al imprimir empieza en una hoja nueva. */
-export default function CensusSheet({ dwelling, family, familyIndex, event, photos }: ICensusSheetProps) {
+export default function CensusSheet({
+  dwelling,
+  familyCount,
+  family,
+  familyIndex,
+  event,
+  photos,
+  photoUrlOf,
+  codeLabel = "Vivienda",
+  contact = null,
+}: ICensusSheetProps) {
   const { members } = family;
-  const familyCount = dwelling.families.length;
   const head = members.find((member) => member.relationship === EFamilyRelationship.HEAD);
   const hasDamages = members.some((member) => member.personalDamage !== null);
   const withCondition = (condition: EUserCondition) =>
@@ -197,29 +223,52 @@ export default function CensusSheet({ dwelling, family, familyIndex, event, phot
   return (
     <section className="census-sheet-page rounded-sm bg-white p-8 shadow-sm">
       {/* La franja marca dónde empieza cada familia. */}
-      <header className="census-sheet-title mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-sm bg-[#002060] px-4 py-2.5 text-white">
-        <div>
-          <h2 className="text-sm font-bold tracking-wide">EMPADRONAMIENTO FAMILIAR Y MEDIOS DE VIDA</h2>
-          <p className="text-base font-bold">{familyNameOf(head)}</p>
-        </div>
-        <div className="flex items-center gap-4 text-xs">
+      {/*
+        La franja azul con el título y, al lado y fuera de ella, la etiqueta de la vivienda con el
+        color de su estado (Thony, 2026-12-09): dentro de la franja casi no tenía contraste.
+      */}
+      <header className="mb-4 flex items-stretch gap-2">
+        <div className="census-sheet-title flex min-w-0 flex-1 items-center justify-between gap-x-6 rounded-sm bg-[#002060] px-4 py-2.5 text-white">
+          <div>
+            <h2 className="text-sm font-bold tracking-wide">EMPADRONAMIENTO FAMILIAR Y MEDIOS DE VIDA</h2>
+            <p className="text-base font-bold">{familyNameOf(head)}</p>
+          </div>
           {familyCount > 1 && (
-            <span>
+            <span className="text-xs">
               Familia: <span className="font-bold">{`${familyIndex + 1} de ${familyCount}`}</span>
             </span>
           )}
-          {/* El código y, debajo, el estado, en un recuadro del color del estado (Thony, 2026-12-08). */}
-          <dl className={cn("rounded-sm px-3 py-1.5 leading-snug", STATUS_SOLID_CLASS[dwelling.status])}>
-            <div className="flex gap-1">
-              <dt>Vivienda:</dt>
-              <dd className="font-bold">{dwelling.code}</dd>
-            </div>
-            <div className="flex gap-1">
-              <dt>Estado:</dt>
-              <dd className="font-bold">{dwellingStatusLabels[dwelling.status]}</dd>
-            </div>
-          </dl>
         </div>
+        <dl
+          className={cn(
+            "census-sheet-title flex shrink-0 flex-col justify-center rounded-sm px-4 py-1.5 text-xs leading-snug",
+            STATUS_SOLID_CLASS[dwelling.status],
+          )}
+        >
+          <div className="flex gap-1">
+            <dt>{`${codeLabel}:`}</dt>
+            <dd className="font-bold">{dwelling.code}</dd>
+          </div>
+          <div className="flex gap-1">
+            <dt>Estado:</dt>
+            <dd className="font-bold">{dwellingStatusLabels[dwelling.status]}</dd>
+          </div>
+          {/* El número arriba, a la vista (Thony, 2026-12-09): solo en las fichas de solicitudes. */}
+          {contact && (
+            <>
+              <div className="flex gap-1">
+                <dt>Contacto:</dt>
+                <dd className="font-bold tabular-nums">
+                  {formatInternationalPhone(contact.phone.countryPrefix, contact.phone.number)}
+                </dd>
+              </div>
+              <div className="flex gap-1">
+                <dt>Nombre:</dt>
+                <dd>{contact.name}</dd>
+              </div>
+            </>
+          )}
+        </dl>
       </header>
 
       <SectionTitle>DATOS GENERALES</SectionTitle>
@@ -335,7 +384,8 @@ export default function CensusSheet({ dwelling, family, familyIndex, event, phot
       )}
 
       <CensusEvidence
-        dwellingId={dwelling.id}
+        photoUrlOf={photoUrlOf}
+        codeLabel={codeLabel}
         dwellingCode={dwelling.code}
         photoCount={dwelling.photoCount}
         photos={photos}

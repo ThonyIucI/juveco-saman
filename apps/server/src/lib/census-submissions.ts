@@ -15,6 +15,7 @@ import {
   type ICensusMemberMatch,
   type ICensusSubmissionDetailResource,
   type ICensusSubmissionResource,
+  type ICensusSubmissionSheetResource,
   type ICensusSubmitterLookup,
   censusMemberTakenMessage,
   familyIndexOf,
@@ -25,7 +26,7 @@ import { neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import type { IPhone } from "@juveco/shared/phones";
 import { type IPhotoResource, PHOTO_NOT_FOUND_MESSAGE } from "@juveco/shared/photos";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 
 import { findCandidates, mergedPersonBody } from "./census-candidates";
@@ -188,6 +189,33 @@ export const listSubmissions = async (db: TDb): Promise<ICensusSubmissionResourc
   return [...rows.filter(isUnseen), ...rows.filter((row) => !isUnseen(row))].map(toResource);
 };
 
+const submitterPhoneOf = (row: TSubmissionRow): IPhone | null =>
+  row.submitterCountryPrefix && row.submitterPhone
+    ? { countryPrefix: row.submitterCountryPrefix, number: row.submitterPhone }
+    : null;
+
+/**
+ * Las solicitudes pendientes y en revisión con todo lo enviado, para sus fichas (Thony,
+ * 2026-12-09): las comparten con colegas de otros pueblos. Las aprobadas ya son viviendas y salen
+ * en sus propias fichas; las rechazadas no se comparten.
+ */
+export const listOpenSubmissionSheets = async (db: TDb): Promise<ICensusSubmissionSheetResource[]> => {
+  const rows = await db
+    .select()
+    .from(censusSubmissions)
+    .where(inArray(censusSubmissions.status, [ECensusSubmissionStatus.PENDING, ECensusSubmissionStatus.IN_REVIEW]))
+    .orderBy(asc(censusSubmissions.createdAt));
+  return rows.map((row) => ({
+    id: row.id,
+    status: row.status,
+    payload: row.payload,
+    submitterName: row.submitterName,
+    submitterPhone: submitterPhoneOf(row),
+    hasPhotos: row.photosFolderId !== null,
+    createdAt: row.createdAt.toISOString(),
+  }));
+};
+
 const findSubmissionRow = async (db: TDb, id: string): Promise<TSubmissionRow> => {
   const row = await db.select().from(censusSubmissions).where(eq(censusSubmissions.id, id)).get();
   if (!row) {
@@ -248,10 +276,7 @@ export const findSubmissionDetail = async (db: TDb, id: string): Promise<ICensus
     matches,
     /* Ya revisada no hay nada que decidir: no se busca. */
     candidates: isPending ? await candidatesOf(db, row.payload, matches) : row.payload.members.map(() => []),
-    submitterPhone:
-      row.submitterCountryPrefix && row.submitterPhone
-        ? { countryPrefix: row.submitterCountryPrefix, number: row.submitterPhone }
-        : null,
+    submitterPhone: submitterPhoneOf(row),
     rejectReason: row.rejectReason,
     reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
     dwellingId: row.dwellingId,

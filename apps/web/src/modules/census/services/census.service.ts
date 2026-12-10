@@ -5,6 +5,7 @@ import type {
   ICensusSubmissionDetailResource,
   ICensusSubmissionInput,
   ICensusSubmissionResource,
+  ICensusSubmissionSheetResource,
   ICensusSubmitterLookup,
 } from "@juveco/shared/census-submissions";
 import type { IPhone } from "@juveco/shared/phones";
@@ -67,7 +68,11 @@ export const findCensusSubmitterRequest = (phone: IPhone, signal?: AbortSignal) 
 export const listCensusSubmissionsRequest = (signal?: AbortSignal) =>
   apiRequest<ICensusSubmissionResource[]>(SUBMISSIONS_PATH, { signal });
 
-export const getCensusSubmissionRequest = (id: string, signal?: AbortSignal) =>
+/** Las pendientes y en revisión con todo lo enviado, para sus fichas. */
+export const listCensusSubmissionSheetsRequest = (signal?: AbortSignal) =>
+  apiRequest<ICensusSubmissionSheetResource[]>(`${SUBMISSIONS_PATH}/sheets`, { signal });
+
+export const getCensusSubmissionRequest =(id: string, signal?: AbortSignal) =>
   apiRequest<ICensusSubmissionDetailResource>(submissionPath(id), { signal });
 
 export const approveCensusSubmissionRequest = (id: string, payload: ICensusApproveInput) =>

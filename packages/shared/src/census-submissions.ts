@@ -167,6 +167,20 @@ export interface ICensusSubmissionDetailResource extends ICensusSubmissionResour
   dwellingId: string | null;
 }
 
+/**
+ * Una solicitud abierta (pendiente o en revisión) para sus fichas descargables (Thony,
+ * 2026-12-09): las aprobadas ya salen en las fichas de viviendas.
+ */
+export interface ICensusSubmissionSheetResource {
+  id: string;
+  status: ECensusSubmissionStatus;
+  payload: Omit<ICensusSubmissionInput, "captchaToken">;
+  submitterName: string;
+  submitterPhone: IPhone | null;
+  hasPhotos: boolean;
+  createdAt: string;
+}
+
 /*
   Al aprobar, una persona cuyo DNI ya existe se vincula siempre (el DNI es único: no puede haber
   otra con el mismo) y se actualiza con lo de la solicitud. Si ya integra otra vivienda, la

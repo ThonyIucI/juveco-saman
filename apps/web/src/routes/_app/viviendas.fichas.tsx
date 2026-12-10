@@ -1,7 +1,6 @@
 import { Button, buttonVariants } from "@juveco/ui/components/button";
-import { Skeleton } from "@juveco/ui/components/skeleton";
 import { Switch } from "@juveco/ui/components/switch";
-import { EDwellingStatus } from "@juveco/shared/dwellings";
+import { DWELLING_STATUS_SEVERITY, EDwellingStatus } from "@juveco/shared/dwellings";
 import { type TPopulatedCenterId, populatedCenterById } from "@juveco/shared/neighborhoods";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { ChevronLeft, Loader2, Printer, TriangleAlert } from "lucide-react";
@@ -10,9 +9,12 @@ import { useEffect } from "react";
 import Loadable from "@/common/components/loadable";
 import { isInPopulatedCenter } from "@/common/hooks/use-active-populated-center";
 import CensusSheet from "@/modules/dwellings/components/census-sheet";
+import CensusSheetsSkeleton from "@/modules/dwellings/components/census-sheets-skeleton";
 import { useDwellingsPhotos } from "@/modules/dwellings/hooks/use-dwellings-photos";
 import { useGetDwellingsExport } from "@/modules/dwellings/hooks/use-get-dwellings-export";
+import { dwellingPhotoUrl } from "@/modules/dwellings/services/dwelling-photo.service";
 import type { ICensusEvent } from "@/modules/dwellings/utils/census-event";
+import { CENSUS_SHEET_PRINT_CSS } from "@/modules/dwellings/utils/census-sheet-print";
 
 /** Lo que llega de la ventana «Descargar padrón»: el pueblo y los datos del evento. */
 interface ISheetsSearch {
@@ -40,26 +42,6 @@ export const Route = createFileRoute("/_app/viviendas/fichas")({
   component: CensusSheetsPage,
 });
 
-/*
-  A4 horizontal, como el formato. Cada familia empieza en una hoja nueva; si no entra en una, sigue
-  en la siguiente sin cortar filas. La franja del título se imprime con su color (sin
-  `print-color-adjust` el navegador quita los fondos). En pantalla se ven como hojas sobre fondo
-  gris; la barra de arriba no se imprime.
-*/
-const PRINT_CSS = `
-@page { size: A4 landscape; margin: 10mm; }
-@media print {
-  html, body { background: #fff !important; }
-  .census-sheet-page { break-before: page; box-shadow: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
-  .census-sheet-page:first-child { break-before: auto; }
-  .census-sheet-page tr { break-inside: avoid; }
-  .census-sheet-title { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  /* Cada evidencia en su hoja: 190 mm de alto útil (210 − 2 × 10 de margen), un poco menos por el pie. */
-  .census-evidence-page { break-before: page; break-inside: avoid; display: flex; flex-direction: column; height: 185mm; margin: 0; }
-  .census-evidence-image { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: contain; }
-}
-`;
-
 /**
  * Las fichas de empadronamiento de todas las familias del pueblo elegido (o de todos), una tras
  * otra (Thony, 2026-12-01). «Imprimir o guardar PDF» abre la impresión del navegador: ahí se elige
@@ -83,10 +65,18 @@ function CensusSheetsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  /* Una ficha por familia con al menos una persona, en el orden de los códigos. */
+  /*
+    Una ficha por familia con al menos una persona. Primero las viviendas más dañadas (destruidas,
+    inhabitables, afectadas, sin daño) y, con el mismo daño, por código (Thony, 2026-12-09).
+  */
   const sheets = (Export.dwellings ?? [])
     .filter((dwelling) => isInPopulatedCenter(dwelling.neighborhood.id, populatedCenterId))
     .filter((dwelling) => !isOnlyDamaged || dwelling.status !== EDwellingStatus.NONE)
+    .sort(
+      (a, b) =>
+        DWELLING_STATUS_SEVERITY[b.status] - DWELLING_STATUS_SEVERITY[a.status] ||
+        a.code.localeCompare(b.code, "es", { numeric: true }),
+    )
     .flatMap((dwelling) =>
       dwelling.families
         .filter((family) => family.members.length > 0)
@@ -113,7 +103,7 @@ function CensusSheetsPage() {
 
   return (
     <div className="min-h-svh bg-page print:bg-white">
-      <style>{PRINT_CSS}</style>
+      <style>{CENSUS_SHEET_PRINT_CSS}</style>
 
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-3 print:hidden">
         <Link to="/viviendas" className={buttonVariants({ variant: "outline" })}>
@@ -144,7 +134,7 @@ function CensusSheetsPage() {
         )}
       </div>
 
-      <Loadable isLoading={Export.loading && !Export.dwellings} skeleton={<SheetsSkeleton />}>
+      <Loadable isLoading={Export.loading && !Export.dwellings} skeleton={<CensusSheetsSkeleton />}>
         {sheets.length === 0 ? (
           <p className="p-8 text-center text-muted-foreground print:hidden">
             {isOnlyDamaged
@@ -157,34 +147,17 @@ function CensusSheetsPage() {
               <CensusSheet
                 key={family.id}
                 dwelling={dwelling}
+                familyCount={dwelling.families.length}
                 family={family}
                 familyIndex={familyIndex}
                 event={event}
                 photos={dwelling.photoCount > 0 ? Photos.photosByDwelling.get(dwelling.id) : []}
+                photoUrlOf={(photoId) => dwellingPhotoUrl(dwelling.id, photoId)}
               />
             ))}
           </div>
         )}
       </Loadable>
-    </div>
-  );
-}
-
-/* La forma de una hoja: título, datos y la tabla de personas. */
-function SheetsSkeleton() {
-  return (
-    <div className="mx-auto max-w-[297mm] space-y-6 p-4">
-      {[0, 1].map((sheet) => (
-        <div key={sheet} className="space-y-4 rounded-sm bg-white p-8 shadow-sm">
-          <Skeleton className="mx-auto h-5 w-96" />
-          <div className="grid grid-cols-2 gap-x-8 gap-y-2">
-            {Array.from({ length: 8 }, (_, index) => (
-              <Skeleton key={index} className="h-4" />
-            ))}
-          </div>
-          <Skeleton className="h-48 w-full" />
-        </div>
-      ))}
     </div>
   );
 }

@@ -9,9 +9,12 @@ const CONCURRENT_REQUESTS = 4;
 /**
  * Las fotos de varias viviendas, para las evidencias de las fichas (Thony, 2026-12-01). Se piden
  * solo las de viviendas que tienen fotos. Mientras llegan, `pendingCount` dice cuántas faltan; las
- * que fallan quedan en `failedIds` para avisarlo, no se pierden en silencio.
+ * que fallan quedan en `failedIds` para avisarlo, no se pierden en silencio. Con `listRequest`
+ * sirve también para las fotos de las solicitudes.
  */
-export const useDwellingsPhotos = () => {
+export const useDwellingsPhotos = (
+  listRequest: (id: string) => Promise<IPhotoResource[]> = listDwellingPhotosRequest,
+) => {
   const [photosByDwelling, setPhotosByDwelling] = useState<ReadonlyMap<string, IPhotoResource[]>>(new Map());
   const [pendingCount, setPendingCount] = useState(0);
   const [failedIds, setFailedIds] = useState<string[]>([]);
@@ -25,7 +28,7 @@ export const useDwellingsPhotos = () => {
       for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
         const dwellingId = id;
         try {
-          const photos = await listDwellingPhotosRequest(dwellingId);
+          const photos = await listRequest(dwellingId);
           setPhotosByDwelling((current) => new Map(current).set(dwellingId, photos));
         } catch {
           setFailedIds((current) => [...current, dwellingId]);

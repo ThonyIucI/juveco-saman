@@ -4,8 +4,9 @@ import {
   submissionReferenceOf,
 } from "@juveco/shared/census-submissions";
 import { Button } from "@juveco/ui/components/button";
+import { IconButton } from "@juveco/ui/components/icon-button";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Inbox, Search } from "lucide-react";
+import { FileDown, Inbox, Search } from "lucide-react";
 import { type ChangeEvent, useEffect, useState } from "react";
 
 import CountTabs, { type ICountTabOption } from "@/common/components/count-tabs";
@@ -210,12 +211,24 @@ function SubmissionsPage() {
           /* En escritorio, los filtros de lugar en el encabezado, a la derecha (Thony, 2026-11-30). */
           action={
             allSubmissions.length > 0 && (
-              <PlaceFilterSelects
-                isInline
-                neighborhoodId={barrioFilter}
-                onNeighborhoodChange={changeNeighborhood}
-                className="hidden md:flex"
-              />
+              <div className="flex items-center gap-2">
+                <PlaceFilterSelects
+                  isInline
+                  neighborhoodId={barrioFilter}
+                  onNeighborhoodChange={changeNeighborhood}
+                  className="hidden md:flex"
+                />
+                {/* Las fichas de las pendientes y en revisión del pueblo elegido, con su contacto (2026-12-09). */}
+                <IconButton
+                  label="Descargar fichas de las pendientes y en revisión"
+                  isBordered
+                  onClick={() =>
+                    navigate({ to: "/viviendas/solicitudes/fichas", search: { centro: populatedCenterId ?? undefined } })
+                  }
+                >
+                  <FileDown />
+                </IconButton>
+              </div>
             )
           }
         />

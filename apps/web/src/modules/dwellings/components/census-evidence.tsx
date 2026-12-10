@@ -8,11 +8,13 @@ import { toast } from "sonner";
 import FeedbackIconButton from "@/common/components/feedback-icon-button";
 import { PhotoViewer } from "@/common/components/photo-grid";
 import { copyImageFromUrl, downloadImageFromUrl, downloadImagesInOrder } from "@/common/utils/image-files";
-import { dwellingPhotoUrl } from "@/modules/dwellings/services/dwelling-photo.service";
 
 interface ICensusEvidenceProps {
-  dwellingId: string;
-  /** «SR-0001»: va en el nombre de cada archivo descargado. */
+  /** La dirección de cada foto: de la vivienda o de la solicitud. */
+  photoUrlOf: (photoId: string) => string;
+  /** «Vivienda» o «Solicitud», delante del código en la hoja impresa. */
+  codeLabel: string;
+  /** «SR-0001» o «S-4F2A9C»: va en el nombre de cada archivo descargado. */
   dwellingCode: string;
   /** Cuántas tiene, para el esqueleto mientras llegan. */
   photoCount: number;
@@ -32,7 +34,13 @@ type TDownloadAllState = "idle" | "working" | "done";
  * En pantalla, tocar una la abre en grande; cada una tiene copiar y descargar, y «Descargar todo»
  * baja todas una por una, cada una como su propio archivo (sin .zip). Sin fotos, no sale.
  */
-export default function CensusEvidence({ dwellingId, dwellingCode, photoCount, photos }: ICensusEvidenceProps) {
+export default function CensusEvidence({
+  photoUrlOf,
+  codeLabel,
+  dwellingCode,
+  photoCount,
+  photos,
+}: ICensusEvidenceProps) {
   const [viewing, setViewing] = useState<number | null>(null);
   const [downloadAllState, setDownloadAllState] = useState<TDownloadAllState>("idle");
   const doneTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -52,7 +60,7 @@ export default function CensusEvidence({ dwellingId, dwellingCode, photoCount, p
 
   const items = (photos ?? []).map((photo, index) => ({
     key: photo.id,
-    src: dwellingPhotoUrl(dwellingId, photo.id),
+    src: photoUrlOf(photo.id),
     baseName: fileBaseName(dwellingCode, index),
   }));
 
@@ -96,24 +104,25 @@ export default function CensusEvidence({ dwellingId, dwellingCode, photoCount, p
   return (
     <div className="census-evidence mt-4">
       {/*
-        Impresa, cada evidencia ocupa su propia hoja para que se vea bien (Thony, 2026-12-08); la
-        grilla de miniaturas queda solo en pantalla.
+        Impresas, todas juntas en una hoja aparte (Thony, 2026-12-09): 3 por fila, hasta 5 por
+        vivienda. La grilla de miniaturas con sus botones queda solo en pantalla.
       */}
       {photos && (
-        <div className="hidden print:block">
-          {items.map((item, index) => (
-            <figure key={item.key} className="census-evidence-page">
-              <figcaption className="mb-2 flex gap-4 text-xs">
-                <span>
-                  Vivienda: <span className="font-bold">{dwellingCode}</span>
-                </span>
-                <span>
-                  Evidencia: <span className="font-bold">{`${index + 1} de ${items.length}`}</span>
-                </span>
-              </figcaption>
-              <img src={item.src} alt={`Evidencia ${index + 1}`} loading="eager" className="census-evidence-image" />
-            </figure>
-          ))}
+        <div className="census-evidence-page hidden print:block">
+          <p className="mb-2 flex gap-4 text-xs">
+            <span>
+              {`${codeLabel}: `}
+              <span className="font-bold">{dwellingCode}</span>
+            </span>
+            <span className="font-bold">{`EVIDENCIAS (${items.length})`}</span>
+          </p>
+          <ul className="census-evidence-grid">
+            {items.map((item, index) => (
+              <li key={item.key} className="census-evidence-cell">
+                <img src={item.src} alt={`Evidencia ${index + 1}`} loading="eager" className="census-evidence-image" />
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

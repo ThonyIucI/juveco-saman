@@ -4,6 +4,7 @@ import type {
   ICensusSubmissionDetailResource,
   ICensusSubmissionInput,
   ICensusSubmissionResource,
+  ICensusSubmissionSheetResource,
 } from "@juveco/shared/census-submissions";
 import type { ICensusSubmitResult, IPhotoResource } from "@juveco/shared/photos";
 import { toast } from "sonner";
@@ -14,6 +15,7 @@ import {
   approveCensusSubmissionRequest,
   getCensusSubmissionRequest,
   listCensusSubmissionPhotosRequest,
+  listCensusSubmissionSheetsRequest,
   listCensusSubmissionsRequest,
   markCensusSubmissionNotifiedRequest,
   rejectCensusSubmissionRequest,
@@ -85,6 +87,13 @@ export const useListCensusSubmissions = () => {
       current ? current.map((submission) => (submission.id === id ? { ...submission, status } : submission)) : current,
     );
   return { submissions: request.data, loading: request.loading, handler, onStatusChange };
+};
+
+/** Las pendientes y en revisión con todo lo enviado, para sus fichas. */
+export const useListCensusSubmissionSheets = () => {
+  const request = useRequest<ICensusSubmissionSheetResource[]>();
+  const handler = (signal?: AbortSignal) => request.handleRequest(() => listCensusSubmissionSheetsRequest(signal));
+  return { submissions: request.data, loading: request.loading, handler };
 };
 
 /** Marca que ya se le mandó a la familia el mensaje de confirmación: queda «En revisión». */

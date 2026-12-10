@@ -30,6 +30,7 @@ import {
   createSubmission,
   findSubmissionDetail,
   findSubmitterName,
+  listOpenSubmissionSheets,
   listSubmissionPhotos,
   listSubmissions,
   markSubmissionNotified,
@@ -54,6 +55,7 @@ export const CENSUS_ROUTES = {
   PUBLIC_DOCUMENT_LOOKUP: "/public/census-submissions/document-lookup",
   PUBLIC_SUBMITTER: "/public/census-submissions/submitter",
   SUBMISSIONS: "/census-submissions",
+  SHEETS: "/census-submissions/sheets",
   SUBMISSION: "/census-submissions/:id",
   APPROVE: "/census-submissions/:id/approve",
   REJECT: "/census-submissions/:id/reject",
@@ -169,6 +171,9 @@ export const censusSubmissionRoutes = new Hono<TAppEnv>()
   })
 
   .get(CENSUS_ROUTES.SUBMISSIONS, requireAuth, async (context) => ok(context, await listSubmissions(createDb())))
+
+  /* Antes que `/:id`: si no, «sheets» se leería como un id. */
+  .get(CENSUS_ROUTES.SHEETS, requireAuth, async (context) => ok(context, await listOpenSubmissionSheets(createDb())))
 
   .get(CENSUS_ROUTES.SUBMISSION, requireAuth, async (context) =>
     ok(context, await findSubmissionDetail(createDb(), context.req.param("id"))),
