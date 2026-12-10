@@ -19,6 +19,7 @@ import type { TDb } from "../routes/activities";
 interface IGroup {
   contributor: IReportContributor;
   activityName: string | null;
+  note: string | null;
   money: number;
   /** Por artículo, para sumar si se anotó en varias líneas. */
   articles: Map<string, IReportContributedArticle>;
@@ -36,6 +37,7 @@ export const loadReportContributions = async (db: TDb, projectId: string): Promi
       person: users,
       organizationName: organizations.name,
       activityName: activities.name,
+      note: contributions.note,
       article: articles,
       quantity: contributionLines.quantity,
     })
@@ -52,6 +54,7 @@ export const loadReportContributions = async (db: TDb, projectId: string): Promi
     const current: IGroup = byContribution.get(row.contributionId) ?? {
       contributor: { person: fullName(row.person), organization: row.organizationName },
       activityName: row.activityName,
+      note: row.note?.trim() || null,
       money: 0,
       articles: new Map(),
     };
@@ -70,13 +73,19 @@ export const loadReportContributions = async (db: TDb, projectId: string): Promi
   const list = [...groups.values()];
   const money: IReportMoneyContribution[] = list
     .filter((group) => group.money > 0)
-    .map(({ contributor, activityName, money: amount }) => ({ contributor, activityName, amount: roundSoles(amount) }));
+    .map(({ contributor, activityName, note, money: amount }) => ({
+      contributor,
+      activityName,
+      amount: roundSoles(amount),
+      note,
+    }));
   const articleContributions: IReportArticleContribution[] = list
     .filter((group) => group.articles.size > 0)
-    .map(({ contributor, activityName, articles: articlesOf }) => ({
+    .map(({ contributor, activityName, note, articles: articlesOf }) => ({
       contributor,
       activityName,
       articles: [...articlesOf.values()],
+      note,
     }));
 
   return { money, articles: articleContributions };

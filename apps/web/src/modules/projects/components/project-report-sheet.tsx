@@ -37,6 +37,13 @@ interface IAmountRow {
   amount: number;
   /** Una columna más entre el concepto y el monto (por ejemplo, «25 cartillas»). */
   detail?: string;
+  /** Va entre paréntesis después del concepto. */
+  note?: string | null;
+}
+
+/** La nota en gris y entre paréntesis, después del concepto (Thony, 2026-12-09). */
+function NoteText({ note }: { note?: string | null }) {
+  return note ? <span className="text-[#6B7280]"> ({note})</span> : null;
 }
 
 interface IAmountTableProps {
@@ -77,9 +84,14 @@ function AmountTable({ title, rows, total, totalLabel, headers, emptyText = "Sin
           ) : (
             rows.map((row, index) => (
               <tr key={`${row.label}-${index}`} className="border-b border-[#E5E7EB]">
-                <td className="px-2.5 py-1.5">{row.labelNode ?? row.label}</td>
-                {hasDetail && <td className="px-2.5 py-1.5 text-right text-[#4B5563]">{row.detail ?? "-"}</td>}
-                <td className="px-2.5 py-1.5 text-right">{formatSoles(row.amount)}</td>
+                <td className="px-2.5 py-1.5">
+                  {row.labelNode ?? row.label}
+                  <NoteText note={row.note} />
+                </td>
+                {hasDetail && (
+                  <td className="px-2.5 py-1.5 text-right align-top whitespace-nowrap text-[#4B5563]">{row.detail ?? "-"}</td>
+                )}
+                <td className="px-2.5 py-1.5 text-right align-top whitespace-nowrap">{formatSoles(row.amount)}</td>
               </tr>
             ))
           )}
@@ -89,7 +101,7 @@ function AmountTable({ title, rows, total, totalLabel, headers, emptyText = "Sin
             <td className="px-2.5 pt-2" colSpan={hasDetail ? 2 : 1}>
               {totalLabel}
             </td>
-            <td className="px-2.5 pt-2 text-right">{formatSoles(total)}</td>
+            <td className="px-2.5 pt-2 text-right whitespace-nowrap">{formatSoles(total)}</td>
           </tr>
         </tfoot>
       </table>
@@ -171,6 +183,7 @@ function ActivityBlock({ activity }: { activity: IReportActivity }) {
           headers={["Persona", `Equivale a`, "Entregado"]}
           rows={activity.deliveries.map((delivery) => ({
             label: titleCaseName(delivery.name),
+            note: delivery.note,
             amount: delivery.amount,
             detail: `${delivery.itemCount} ${delivery.itemCount === 1 ? labels.singular : labels.plural}`,
           }))}
@@ -225,7 +238,15 @@ function ContributorName({ contributor }: { contributor: IReportContributor }) {
 }
 
 /** Quién dio qué artículos: sin montos, cada artículo con su cantidad. */
-function ArticleContributionsTable({ rows, hasDestination }: { rows: IReportArticleContribution[]; hasDestination: boolean }) {
+function ArticleContributionsTable({
+  rows,
+  hasDestination,
+  isNoteShown,
+}: {
+  rows: IReportArticleContribution[];
+  hasDestination: boolean;
+  isNoteShown: boolean;
+}) {
   return (
     <section className="report-block space-y-1.5">
       <h3 className="text-[10px] font-bold uppercase tracking-wider text-[#002060]">En artículos</h3>
@@ -242,6 +263,7 @@ function ArticleContributionsTable({ rows, hasDestination }: { rows: IReportArti
             <tr key={`${contributorText(row.contributor)}-${index}`} className="border-b border-[#E5E7EB] align-top">
               <td className="px-2.5 py-1.5">
                 <ContributorName contributor={row.contributor} />
+                {isNoteShown && <NoteText note={row.note} />}
               </td>
               {hasDestination && <td className="px-2.5 py-1.5 text-[#4B5563]">{destinationOf(row.activityName)}</td>}
               <td className="px-2.5 py-1.5">
@@ -261,9 +283,10 @@ function ArticleContributionsTable({ rows, hasDestination }: { rows: IReportArti
 
 /**
  * Quiénes apoyaron, como un bloque más después de las actividades (Thony, 2026-12-09): una lista
- * en dinero (ya sumada en los ingresos) y otra en artículos. En los dos balances.
+ * en dinero (ya sumada en los ingresos) y otra en artículos. En los dos balances; las notas son
+ * internas y solo salen en el de la directiva.
  */
-function ContributionsBlock({ contributions }: { contributions: IReportContributions }) {
+function ContributionsBlock({ contributions, isNoteShown }: { contributions: IReportContributions; isNoteShown: boolean }) {
   const { money, articles } = contributions;
   if (money.length === 0 && articles.length === 0) {
     return null;
@@ -289,6 +312,7 @@ function ContributionsBlock({ contributions }: { contributions: IReportContribut
               labelNode: <ContributorName contributor={row.contributor} />,
               detail: hasDestination ? destinationOf(row.activityName) : undefined,
               amount: row.amount,
+              note: isNoteShown ? row.note : null,
             }))}
             total={moneyTotal}
             totalLabel="Total en dinero"
@@ -297,7 +321,9 @@ function ContributionsBlock({ contributions }: { contributions: IReportContribut
         </>
       )}
 
-      {articles.length > 0 && <ArticleContributionsTable rows={articles} hasDestination={hasDestination} />}
+      {articles.length > 0 && (
+        <ArticleContributionsTable rows={articles} hasDestination={hasDestination} isNoteShown={isNoteShown} />
+      )}
     </section>
   );
 }
@@ -311,45 +337,45 @@ function ActivitiesSummary({ report }: { report: IProjectReport }) {
         <thead>
           <tr className="report-tint bg-[#EEF2F8] text-left text-[10px] uppercase tracking-wide text-[#3B4A66]">
             <th className="px-2.5 py-1.5 font-semibold">Actividad</th>
-            <th className="px-2.5 py-1.5 text-right font-semibold">Ingresos</th>
-            <th className="px-2.5 py-1.5 text-right font-semibold">Egresos</th>
-            <th className="px-2.5 py-1.5 text-right font-semibold">Ganancia</th>
+            <th className="px-2.5 py-1.5 text-right font-semibold whitespace-nowrap">Ingresos</th>
+            <th className="px-2.5 py-1.5 text-right font-semibold whitespace-nowrap">Egresos</th>
+            <th className="px-2.5 py-1.5 text-right font-semibold whitespace-nowrap">Ganancia</th>
           </tr>
         </thead>
         <tbody>
           {report.activities.map(({ id, name, balance }) => (
             <tr key={id} className="border-b border-[#E5E7EB]">
               <td className="px-2.5 py-1.5">{name}</td>
-              <td className="px-2.5 py-1.5 text-right">{formatSoles(balance.collected)}</td>
-              <td className="px-2.5 py-1.5 text-right">{formatSoles(balance.purchasedPrizes + balance.expenses)}</td>
-              <td className="px-2.5 py-1.5 text-right font-semibold">{signed(balance.currentProfit)}</td>
+              <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{formatSoles(balance.collected)}</td>
+              <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{formatSoles(balance.purchasedPrizes + balance.expenses)}</td>
+              <td className="px-2.5 py-1.5 text-right font-semibold whitespace-nowrap">{signed(balance.currentProfit)}</td>
             </tr>
           ))}
           {/* El dinero de los aportes al evento en sí, sin actividad: suma al total. */}
           {report.projectContributions > 0 && (
             <tr className="border-b border-[#E5E7EB]">
               <td className="px-2.5 py-1.5">Aportes al proyecto</td>
-              <td className="px-2.5 py-1.5 text-right">{formatSoles(report.projectContributions)}</td>
-              <td className="px-2.5 py-1.5 text-right">{formatSoles(0)}</td>
-              <td className="px-2.5 py-1.5 text-right font-semibold">{signed(report.projectContributions)}</td>
+              <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{formatSoles(report.projectContributions)}</td>
+              <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{formatSoles(0)}</td>
+              <td className="px-2.5 py-1.5 text-right font-semibold whitespace-nowrap">{signed(report.projectContributions)}</td>
             </tr>
           )}
           {/* Lo comprado para el evento en sí, sin actividad: resta del total. */}
           {report.progress.projectPurchases > 0 && (
             <tr className="border-b border-[#E5E7EB]">
               <td className="px-2.5 py-1.5">Compras del proyecto</td>
-              <td className="px-2.5 py-1.5 text-right">{formatSoles(0)}</td>
-              <td className="px-2.5 py-1.5 text-right">{formatSoles(report.progress.projectPurchases)}</td>
-              <td className="px-2.5 py-1.5 text-right font-semibold">{signed(-report.progress.projectPurchases)}</td>
+              <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{formatSoles(0)}</td>
+              <td className="px-2.5 py-1.5 text-right whitespace-nowrap">{formatSoles(report.progress.projectPurchases)}</td>
+              <td className="px-2.5 py-1.5 text-right font-semibold whitespace-nowrap">{signed(-report.progress.projectPurchases)}</td>
             </tr>
           )}
         </tbody>
         <tfoot>
           <tr className="font-bold">
             <td className="px-2.5 pt-2">Total</td>
-            <td className="px-2.5 pt-2 text-right">{formatSoles(report.progress.collected)}</td>
-            <td className="px-2.5 pt-2 text-right">{formatSoles(spentOf(report.progress))}</td>
-            <td className="px-2.5 pt-2 text-right">{signed(report.progress.currentProfit)}</td>
+            <td className="px-2.5 pt-2 text-right whitespace-nowrap">{formatSoles(report.progress.collected)}</td>
+            <td className="px-2.5 pt-2 text-right whitespace-nowrap">{formatSoles(spentOf(report.progress))}</td>
+            <td className="px-2.5 pt-2 text-right whitespace-nowrap">{signed(report.progress.currentProfit)}</td>
           </tr>
         </tfoot>
       </table>
@@ -372,7 +398,7 @@ function BoardBody({ report }: { report: IProjectReport }) {
       {report.activities.map((activity) => (
         <ActivityBlock key={activity.id} activity={activity} />
       ))}
-      <ContributionsBlock contributions={report.contributions} />
+      <ContributionsBlock contributions={report.contributions} isNoteShown />
     </>
   );
 }
@@ -391,7 +417,7 @@ function PublicBody({ report }: { report: IProjectReport }) {
       <AmountTable title="Ingresos" rows={accounts.incomes} total={accounts.collected} totalLabel="Total ingresos" />
       <AmountTable title="Egresos" rows={accounts.expenses} total={accounts.spent} totalLabel="Total egresos" />
       <ResultRow label="Saldo" value={accounts.remaining} />
-      <ContributionsBlock contributions={report.contributions} />
+      <ContributionsBlock contributions={report.contributions} isNoteShown={false} />
     </>
   );
 }

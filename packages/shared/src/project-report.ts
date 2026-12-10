@@ -26,6 +26,8 @@ export const reportAudienceLabels: Record<TReportAudience, string> = {
 export interface IReportLine {
   label: string;
   amount: number;
+  /** La nota del ingreso, si tiene; sale entre paréntesis (Thony, 2026-12-09). */
+  note?: string | null;
 }
 
 /** Lo que entregó una persona del equipo: el total y a cuántas equivale al precio de la actividad. */
@@ -33,6 +35,8 @@ export interface IReportDelivery {
   name: string;
   amount: number;
   itemCount: number;
+  /** La nota de la entrega, si tiene; sale entre paréntesis. */
+  note: string | null;
 }
 
 export interface IReportActivity {
@@ -61,6 +65,8 @@ export interface IReportMoneyContribution {
   contributor: IReportContributor;
   activityName: string | null;
   amount: number;
+  /** La nota del aporte, si tiene; sale entre paréntesis. */
+  note: string | null;
 }
 
 export interface IReportContributedArticle {
@@ -74,6 +80,7 @@ export interface IReportArticleContribution {
   contributor: IReportContributor;
   activityName: string | null;
   articles: IReportContributedArticle[];
+  note: string | null;
 }
 
 /** Quiénes apoyaron (Thony, 2026-12-09): un aporte con dinero y artículos sale en las dos listas. */

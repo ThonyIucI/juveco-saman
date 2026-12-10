@@ -31,12 +31,14 @@ interface IActivityRow {
   activityId: string;
   concept: string;
   amount: number;
+  note?: string | null;
 }
 
 const byActivity = <TRow extends { activityId: string }>(rows: TRow[], activityId: string): TRow[] =>
   rows.filter((row) => row.activityId === activityId);
 
-const toLines = (rows: IActivityRow[]): IReportLine[] => rows.map(({ concept, amount }) => ({ label: concept, amount }));
+const toLines = (rows: IActivityRow[]): IReportLine[] =>
+  rows.map(({ concept, amount, note }) => ({ label: concept, amount, note: note?.trim() || null }));
 
 /* El dinero de los aportes a la actividad va en un renglón propio de sus ingresos. */
 const withContributions = (lines: IReportLine[], contributions: number): IReportLine[] =>
@@ -52,7 +54,12 @@ const loadRows = async (db: TDb, ids: string[]) => {
   }
   const [incomes, expenses, deliveries] = await Promise.all([
     db
-      .select({ activityId: activityIncomes.activityId, concept: activityIncomes.concept, amount: activityIncomes.amount })
+      .select({
+        activityId: activityIncomes.activityId,
+        concept: activityIncomes.concept,
+        amount: activityIncomes.amount,
+        note: activityIncomes.note,
+      })
       .from(activityIncomes)
       .where(and(inArray(activityIncomes.activityId, ids), isNull(activityIncomes.deliveredById)))
       .orderBy(asc(activityIncomes.createdAt)),
@@ -62,7 +69,7 @@ const loadRows = async (db: TDb, ids: string[]) => {
       .where(inArray(activityExpenses.activityId, ids))
       .orderBy(asc(activityExpenses.createdAt)),
     db
-      .select({ activityId: activityIncomes.activityId, amount: activityIncomes.amount, person: users })
+      .select({ activityId: activityIncomes.activityId, amount: activityIncomes.amount, note: activityIncomes.note, person: users })
       .from(activityIncomes)
       .innerJoin(users, eq(users.id, activityIncomes.deliveredById))
       .where(and(inArray(activityIncomes.activityId, ids), isNotNull(activityIncomes.deliveredById))),
@@ -110,9 +117,10 @@ export const projectReportRoutes = new Hono<TAppEnv>().get(PROJECT_REPORT_ROUTES
       (balances[index] as IActivityBalance).purchases,
     ),
     deliveries: byActivity(loaded.deliveries, row.id)
-      .map(({ amount, person }) => ({
+      .map(({ amount, note, person }) => ({
         name: fullName(person),
         amount,
+        note: note?.trim() || null,
         itemCount: itemsFromAmount(amount, row.defaultPrice),
       }))
       .sort((first, second) => second.amount - first.amount),
