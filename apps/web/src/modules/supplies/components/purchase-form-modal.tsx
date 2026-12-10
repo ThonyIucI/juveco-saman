@@ -5,7 +5,7 @@ import { type IArticleResource, articleUnitLabels } from "@juveco/shared/article
 import { formatSoles, roundSoles } from "@juveco/shared/money";
 import { fullName } from "@juveco/shared/people";
 import { EUserRole } from "@juveco/shared/roles";
-import { type IProjectSupplies, type IPurchaseResource, PURCHASE_NOTE_MAX_LENGTH } from "@juveco/shared/supplies";
+import { type IPurchaseInput, type IPurchaseResource, PURCHASE_NOTE_MAX_LENGTH } from "@juveco/shared/supplies";
 import type { IUserResource } from "@juveco/shared/users";
 import { useForm, useStore } from "@tanstack/react-form";
 import { Plus, Trash2 } from "lucide-react";
@@ -21,7 +21,6 @@ import TextField from "@/common/components/text-field";
 import { todayIso } from "@/common/utils/format-date";
 import ArticleFormModal from "@/modules/contributions/components/article-form-modal";
 import NoteField from "@/modules/contributions/components/note-field";
-import { useSavePurchase } from "@/modules/supplies/hooks/use-save-purchase";
 import {
   buildPurchaseDefaults,
   lineAmountOf,
@@ -32,15 +31,10 @@ import {
 
 const FORM_ID = "purchase-form";
 
-/* Vacío en el select = sin actividad. */
-const WHOLE_PROJECT_OPTION: IOption = { value: "", label: "Para el proyecto en general" };
-
 const isMember = (user: IUserResource) => user.role === EUserRole.ADMIN || user.role === EUserRole.SUPERADMIN;
 
 interface IPurchaseFormModalProps {
   open: boolean;
-  projectId: string;
-  activities: { id: string; name: string }[];
   /** Sin compra: nueva. */
   purchase?: IPurchaseResource;
   users: IUserResource[];
@@ -48,27 +42,28 @@ interface IPurchaseFormModalProps {
   /** Quien anota: por defecto, quien compró. */
   currentUserId: string;
   onArticleSaved: (article: IArticleResource) => void;
-  onSaved: (supplies: IProjectSupplies) => void;
+  /**
+   * Guarda donde corresponda (el evento o una actividad) y dice si salió bien: así el mismo
+   * formulario sirve en el presupuesto y en el resumen de una actividad.
+   */
+  onSubmit: (payload: IPurchaseInput) => Promise<boolean>;
   onClose: () => void;
 }
 
 /**
- * Una compra como boleta (acordado 2026-12-09): fecha, quién compró, para qué y una línea por
- * artículo con cantidad y precio unitario. El subtotal y el total se calculan al escribir.
+ * Una compra como boleta (acordado 2026-12-09): fecha, quién compró y una línea por artículo con
+ * cantidad y precio unitario. El subtotal y el total se calculan al escribir.
  */
 export default function PurchaseFormModal({
   open,
-  projectId,
-  activities,
   purchase,
   users,
   articles,
   currentUserId,
   onArticleSaved,
-  onSaved,
+  onSubmit,
   onClose,
 }: IPurchaseFormModalProps) {
-  const SavePurchase = useSavePurchase();
   const [articleDraft, setArticleDraft] = useState<{ index: number; name: string } | null>(null);
 
   /*
@@ -84,12 +79,9 @@ export default function PurchaseFormModal({
     defaultValues: defaults,
     validators: { onSubmit: purchaseFormSchema },
     onSubmit: async ({ value }) => {
-      const saved = await SavePurchase.handler(projectId, toPurchasePayload(value), purchase?.id ?? null);
-      if (!saved) {
-        return;
+      if (await onSubmit(toPurchasePayload(value))) {
+        onClose();
       }
-      onSaved(saved);
-      onClose();
     },
   });
 
@@ -105,10 +97,6 @@ export default function PurchaseFormModal({
   }, [open, defaults]);
 
   const memberOptions: IOption[] = users.filter(isMember).map((member) => ({ value: member.id, label: fullName(member) }));
-  const activityOptions: IOption[] = [
-    WHOLE_PROJECT_OPTION,
-    ...activities.map((activity) => ({ value: activity.id, label: activity.name })),
-  ];
   const articleOptions: IOption[] = articles.map((article) => ({
     value: article.id,
     label: article.name,
@@ -146,7 +134,7 @@ export default function PurchaseFormModal({
           }}
           className="space-y-4"
         >
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2">
             <form.Field name="purchasedOn">
               {(field) => (
                 <div className="space-y-2">
@@ -174,20 +162,6 @@ export default function PurchaseFormModal({
                     onChange={(option) => field.handleChange(option?.value ?? "")}
                   />
                   <FieldError errors={field.state.meta.errors} />
-                </div>
-              )}
-            </form.Field>
-            <form.Field name="activityId">
-              {(field) => (
-                <div className="space-y-2">
-                  <Label htmlFor={field.name}>Para</Label>
-                  <Select
-                    inputId={field.name}
-                    isSearchable={false}
-                    options={activityOptions}
-                    value={activityOptions.find((option) => option.value === field.state.value) ?? WHOLE_PROJECT_OPTION}
-                    onChange={(option) => field.handleChange(option?.value ?? "")}
-                  />
                 </div>
               )}
             </form.Field>

@@ -21,12 +21,18 @@ import { parseQuantity } from "@/modules/contributions/utils/contribution-form";
 /* «0», «1,5»: lo que había puede ser cero. */
 const parseInitial = (input: string): number | null => (input.trim() === "" || input.trim() === "0" ? 0 : parseQuantity(input));
 
-/* ---------- Insumo de la lista ---------- */
+/* El costo estimado es opcional: vacío, sin costo. */
+const parseOptionalSoles = (input: string): number | null => (input.trim() === "" ? null : parseSoles(input));
+
+/* ---------- Fila del presupuesto ---------- */
 
 export const supplyFormSchema = z.object({
   articleId: z.string().min(1, SUPPLY_ARTICLE_REQUIRED_MESSAGE),
   neededQuantity: z.string().refine((value) => parseQuantity(value) !== null, SUPPLY_NEEDED_MESSAGE),
   initialQuantity: z.string().refine((value) => parseInitial(value) !== null, SUPPLY_INITIAL_MESSAGE),
+  estimatedUnitPrice: z
+    .string()
+    .refine((value) => value.trim() === "" || parseSoles(value) !== null, INVALID_SOLES_MESSAGE),
 });
 
 export type TSupplyFormValues = z.input<typeof supplyFormSchema>;
@@ -35,12 +41,14 @@ export const buildSupplyDefaults = (row?: ISupplyRow): TSupplyFormValues => ({
   articleId: row?.article.id ?? "",
   neededQuantity: row?.neededQuantity ? String(row.neededQuantity) : "",
   initialQuantity: row?.initialQuantity ? String(row.initialQuantity) : "",
+  estimatedUnitPrice: row?.estimatedUnitPrice ? toSolesInput(row.estimatedUnitPrice) : "",
 });
 
 export const toSupplyPayload = (value: TSupplyFormValues): ISupplyInput => ({
   articleId: value.articleId,
   neededQuantity: parseQuantity(value.neededQuantity) ?? 0,
   initialQuantity: parseInitial(value.initialQuantity) ?? 0,
+  estimatedUnitPrice: parseOptionalSoles(value.estimatedUnitPrice),
 });
 
 /* ---------- Compra (boleta) ---------- */
@@ -61,7 +69,6 @@ const purchaseLineSchema = z.object({
 });
 
 export const purchaseFormSchema = z.object({
-  activityId: z.string(),
   purchasedOn: z.string().min(1, PURCHASE_DATE_MESSAGE),
   purchasedById: z.string().min(1, PURCHASE_BUYER_MESSAGE),
   note: z.string().max(PURCHASE_NOTE_MAX_LENGTH, PURCHASE_NOTE_LENGTH_MESSAGE),
@@ -84,7 +91,6 @@ export const buildPurchaseDefaults = (
   today: string,
   currentUserId: string,
 ): TPurchaseFormValues => ({
-  activityId: purchase?.activity?.id ?? "",
   purchasedOn: purchase?.purchasedOn ?? today,
   purchasedById: purchase?.purchasedBy.id ?? currentUserId,
   note: purchase?.note ?? "",
@@ -106,7 +112,6 @@ export const lineAmountOf = (line: Pick<IPurchaseLineDraft, "quantity" | "unitPr
 };
 
 export const toPurchasePayload = (value: TPurchaseFormValues): IPurchaseInput => ({
-  activityId: value.activityId || null,
   purchasedOn: value.purchasedOn,
   purchasedById: value.purchasedById,
   note: value.note.trim() || null,

@@ -14,7 +14,7 @@ const HEAD_ROW = "bg-secondary hover:bg-secondary";
 
 interface IPurchasesListProps {
   purchases: IPurchaseResource[];
-  /** `null` con el proyecto cerrado: no hay acciones. */
+  /** `null` cerrado el proyecto o la actividad: no hay acciones. */
   buildActions: ((purchase: IPurchaseResource) => IRowAction[]) | null;
 }
 
@@ -35,8 +35,9 @@ function PurchaseLines({ purchase }: { purchase: IPurchaseResource }) {
 }
 
 /**
- * Las compras del proyecto como boletas (acordado 2026-12-09): fecha, quién compró (iniciales),
- * para qué, lo comprado y el total. En escritorio una tabla; en celular, cards.
+ * Compras como boletas (acordado 2026-12-09): fecha, quién compró (iniciales), lo comprado y el
+ * total. Las del evento o las de una actividad, según dónde se muestre. En escritorio una tabla;
+ * en celular, cards.
  */
 export default function PurchasesList({ purchases, buildActions }: IPurchasesListProps) {
   return (
@@ -47,7 +48,6 @@ export default function PurchasesList({ purchases, buildActions }: IPurchasesLis
             <TableRow className={HEAD_ROW}>
               <TableHead className={HEAD}>Fecha</TableHead>
               <TableHead className={HEAD}>Compró</TableHead>
-              <TableHead className={HEAD}>Para</TableHead>
               <TableHead className={HEAD}>Artículos</TableHead>
               <TableHead className={cn(HEAD, "text-right")}>Total</TableHead>
               <TableHead />
@@ -60,7 +60,6 @@ export default function PurchasesList({ purchases, buildActions }: IPurchasesLis
                 <TableCell className="align-top">
                   <PersonAvatarHint name={fullName(purchase.purchasedBy)} />
                 </TableCell>
-                <TableCell className="align-top text-foreground">{purchase.activity?.name ?? "Proyecto"}</TableCell>
                 <TableCell className="align-top">
                   <PurchaseLines purchase={purchase} />
                   {purchase.note && <p className="mt-1 text-xs text-muted-foreground">Nota: {purchase.note}</p>}
@@ -87,9 +86,7 @@ export default function PurchasesList({ purchases, buildActions }: IPurchasesLis
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="font-medium text-foreground tabular-nums">{formatSoles(purchase.total)}</p>
-                <p className="text-xs text-muted-foreground">
-                  {formatShortDate(purchase.purchasedOn)}, {purchase.activity?.name ?? "Proyecto"}
-                </p>
+                <p className="text-xs text-muted-foreground tabular-nums">{formatShortDate(purchase.purchasedOn)}</p>
               </div>
               <div className="flex items-center gap-2">
                 <PersonAvatarHint name={fullName(purchase.purchasedBy)} />

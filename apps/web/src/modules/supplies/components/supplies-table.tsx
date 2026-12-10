@@ -1,6 +1,7 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@juveco/ui/components/table";
 import { cn } from "@juveco/ui/lib/utils";
 import { formatQuantity } from "@juveco/shared/articles";
+import { formatSoles } from "@juveco/shared/money";
 import type { ISupplyRow } from "@juveco/shared/supplies";
 
 import RowActions, { type IRowAction } from "@/common/components/row-actions";
@@ -12,6 +13,9 @@ const HEAD_ROW = "bg-secondary hover:bg-secondary";
 /* Una cantidad o «-» si no hay nada: menos ruido que «0 kg». */
 const quantityText = (quantity: number | null, row: ISupplyRow) =>
   quantity ? formatQuantity(quantity, row.article.unit) : "-";
+
+/* Igual con los soles: sin costo anotado o sin nada por gastar, «-». */
+const solesText = (amount: number | null) => (amount ? formatSoles(amount) : "-");
 
 interface ISuppliesTableProps {
   rows: ISupplyRow[];
@@ -30,8 +34,9 @@ function MissingText({ row }: { row: ISupplyRow }) {
 }
 
 /**
- * Insumos y materiales por artículo (acordado 2026-12-09): lo que se necesita, lo que había, lo
- * donado, lo comprado y lo que falta. En escritorio una tabla; en celular, cards.
+ * El presupuesto por artículo o servicio (acordado 2026-12-09): lo que se necesita, lo que había,
+ * lo donado, lo comprado, lo que falta, el costo unitario estimado y lo que falta gastar. En
+ * escritorio una tabla; en celular, cards.
  */
 export default function SuppliesTable({ rows, buildActions }: ISuppliesTableProps) {
   return (
@@ -46,6 +51,8 @@ export default function SuppliesTable({ rows, buildActions }: ISuppliesTableProp
               <TableHead className={cn(HEAD, "text-right")}>Donado</TableHead>
               <TableHead className={cn(HEAD, "text-right")}>Comprado</TableHead>
               <TableHead className={cn(HEAD, "text-right")}>Falta</TableHead>
+              <TableHead className={cn(HEAD, "text-right")}>Costo unit.</TableHead>
+              <TableHead className={cn(HEAD, "text-right")}>Por gastar</TableHead>
               <TableHead />
             </TableRow>
           </TableHeader>
@@ -67,6 +74,12 @@ export default function SuppliesTable({ rows, buildActions }: ISuppliesTableProp
                 </TableCell>
                 <TableCell className="text-right">
                   <MissingText row={row} />
+                </TableCell>
+                <TableCell className="text-right whitespace-nowrap text-foreground tabular-nums">
+                  {solesText(row.estimatedUnitPrice)}
+                </TableCell>
+                <TableCell className="text-right whitespace-nowrap text-foreground tabular-nums">
+                  {solesText(row.remainingAmount)}
                 </TableCell>
                 <TableCell className="w-16 text-right">
                   {buildActions && (
@@ -110,6 +123,14 @@ export default function SuppliesTable({ rows, buildActions }: ISuppliesTableProp
                 <dd>
                   <MissingText row={row} />
                 </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Costo unit.</dt>
+                <dd className="text-foreground tabular-nums">{solesText(row.estimatedUnitPrice)}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Por gastar</dt>
+                <dd className="text-foreground tabular-nums">{solesText(row.remainingAmount)}</dd>
               </div>
             </dl>
           </article>

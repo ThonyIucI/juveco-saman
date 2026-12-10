@@ -1,6 +1,7 @@
 import { Button } from "@juveco/ui/components/button";
 import { Skeleton } from "@juveco/ui/components/skeleton";
-import type { IPurchaseResource, ISupplyRow } from "@juveco/shared/supplies";
+import { formatSoles } from "@juveco/shared/money";
+import type { IPurchaseInput, IPurchaseResource, ISupplyRow, ISupplyTotals } from "@juveco/shared/supplies";
 import { Package, Pencil, Plus, ReceiptText, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -12,6 +13,7 @@ import { useBoolean } from "@/common/hooks/use-boolean";
 import { useListArticles } from "@/modules/contributions/hooks/use-list-articles";
 import { type TSupplyEntry, useDeleteSupplyEntry } from "@/modules/supplies/hooks/use-delete-supply-entry";
 import { useGetProjectSupplies } from "@/modules/supplies/hooks/use-get-project-supplies";
+import { useSavePurchase } from "@/modules/supplies/hooks/use-save-purchase";
 import { useListUsers } from "@/modules/users/hooks/use-list-users";
 
 import PurchaseFormModal from "./purchase-form-modal";
@@ -23,7 +25,6 @@ const SKELETON_ROWS = 3;
 
 interface ISuppliesSectionProps {
   projectId: string;
-  activities: { id: string; name: string }[];
   isClosed: boolean;
   currentUserId: string;
   /** Las compras restan del balance: la página lo vuelve a pedir. */
@@ -31,20 +32,16 @@ interface ISuppliesSectionProps {
 }
 
 /**
- * Insumos y materiales del proyecto en una sola pestaña (Thony, 2026-12-09): arriba la lista por
- * artículo y abajo las compras. Cada bloque con su botón en secondary, sin primario que compita.
+ * Presupuesto del evento en una sola pestaña (Thony, 2026-12-09): arriba los totales y la lista por
+ * artículo o servicio; abajo las compras del evento. Lo de cada actividad va en su resumen. Cada
+ * bloque con su botón en secondary, sin primario que compita.
  */
-export default function SuppliesSection({
-  projectId,
-  activities,
-  isClosed,
-  currentUserId,
-  onChanged,
-}: ISuppliesSectionProps) {
+export default function SuppliesSection({ projectId, isClosed, currentUserId, onChanged }: ISuppliesSectionProps) {
   const GetSupplies = useGetProjectSupplies();
   const ListArticles = useListArticles();
   const ListUsers = useListUsers();
   const DeleteEntry = useDeleteSupplyEntry();
+  const SavePurchase = useSavePurchase();
   const showSupplyForm = useBoolean();
   const showPurchaseForm = useBoolean();
   const [supplyTarget, setSupplyTarget] = useState<ISupplyRow | undefined>();
@@ -97,9 +94,14 @@ export default function SuppliesSection({
     },
   ];
 
-  const handlePurchaseSaved = (...args: Parameters<typeof GetSupplies.onReplace>) => {
-    GetSupplies.onReplace(...args);
+  const savePurchase = async (payload: IPurchaseInput) => {
+    const saved = await SavePurchase.handler(projectId, payload, purchaseTarget?.id ?? null);
+    if (!saved) {
+      return false;
+    }
+    GetSupplies.onReplace(saved);
     onChanged();
+    return true;
   };
 
   const confirmDelete = async () => {
@@ -126,23 +128,26 @@ export default function SuppliesSection({
                 {!isClosed && (
                   <Button type="button" variant="secondary" onClick={() => openSupply()}>
                     <Plus />
-                    Agregar insumo
+                    Agregar
                   </Button>
                 )}
               </BlockHeader>
               {supplies.rows.length === 0 ? (
                 <EmptyState
                   icon={Package}
-                  title="Todavía no hay insumos"
-                  description="Anota lo que se necesita. Lo donado y lo comprado se suman solos."
+                  title="Todavía no hay nada en el presupuesto"
+                  description="Anota lo que necesita el evento, también servicios. Lo donado y lo comprado se suman solos."
                 />
               ) : (
-                <SuppliesTable rows={supplies.rows} buildActions={isClosed ? null : buildSupplyActions} />
+                <>
+                  <SupplyTotals totals={supplies.totals} />
+                  <SuppliesTable rows={supplies.rows} buildActions={isClosed ? null : buildSupplyActions} />
+                </>
               )}
             </div>
 
             <div className="space-y-3">
-              <BlockHeader title="Compras">
+              <BlockHeader title="Compras del evento">
                 {!isClosed && (
                   <Button type="button" variant="secondary" onClick={() => openPurchase()}>
                     <Plus />
@@ -172,14 +177,12 @@ export default function SuppliesSection({
 
       <PurchaseFormModal
         open={showPurchaseForm.active}
-        projectId={projectId}
-        activities={activities}
         purchase={purchaseTarget}
         users={ListUsers.users}
         articles={ListArticles.articles}
         currentUserId={currentUserId}
         onArticleSaved={ListArticles.onUpsert}
-        onSaved={handlePurchaseSaved}
+        onSubmit={savePurchase}
         onClose={showPurchaseForm.off}
       />
 
@@ -198,6 +201,25 @@ export default function SuppliesSection({
         onCancel={() => setDeleteTarget(null)}
       />
     </section>
+  );
+}
+
+/* Etiqueta y valor en línea, sin cajas: estimado, gastado y lo que falta gastar. */
+function SupplyTotals({ totals }: { totals: ISupplyTotals }) {
+  const entries = [
+    { label: "Estimado", amount: totals.estimated },
+    { label: "Gastado", amount: totals.spent },
+    { label: "Por gastar", amount: totals.remaining },
+  ];
+  return (
+    <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+      {entries.map((entry) => (
+        <div key={entry.label} className="flex items-baseline gap-1.5">
+          <dt className="text-muted-foreground">{entry.label}:</dt>
+          <dd className="font-medium whitespace-nowrap text-foreground tabular-nums">{formatSoles(entry.amount)}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

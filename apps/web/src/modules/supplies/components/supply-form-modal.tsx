@@ -1,13 +1,15 @@
 import { Label } from "@juveco/ui/components/label";
-import { EArticleCategory, type IArticleResource, articleUnitLabels } from "@juveco/shared/articles";
+import { type IArticleResource, articleUnitLabels } from "@juveco/shared/articles";
 import type { IProjectSupplies, ISupplyRow } from "@juveco/shared/supplies";
 import { useForm, useStore } from "@tanstack/react-form";
 import { useEffect, useState } from "react";
 
 import FieldError from "@/common/components/field-error";
+import FieldLabel from "@/common/components/field-label";
 import FormSubmitButtons from "@/common/components/form-submit-buttons";
 import Modal from "@/common/components/modal";
 import { CreatableSelect, type IOption } from "@/common/components/select";
+import SolesInput from "@/common/components/soles-input";
 import TextField from "@/common/components/text-field";
 import ArticleFormModal from "@/modules/contributions/components/article-form-modal";
 import { useSaveSupply } from "@/modules/supplies/hooks/use-save-supply";
@@ -30,9 +32,14 @@ interface ISupplyFormModalProps {
 const withUnit = (label: string, article: IArticleResource | undefined) =>
   article ? `${label} (${articleUnitLabels[article.unit].plural})` : label;
 
+/* «Costo estimado (por kg)»: el costo es por unidad del artículo. */
+const priceLabel = (article: IArticleResource | undefined) =>
+  article ? `Costo estimado (por ${articleUnitLabels[article.unit].singular})` : "Costo estimado por unidad";
+
 /**
- * Un insumo de la lista (acordado 2026-12-09): el artículo, cuánto se necesita y cuánto había de la
- * gestión pasada. Lo donado y lo comprado se suman solos. Los servicios no se ofrecen.
+ * Una fila del presupuesto (acordado 2026-12-09): el artículo o servicio, cuánto se necesita,
+ * cuánto había de la gestión pasada y su costo unitario estimado. Lo donado y lo comprado se suman
+ * solos.
  */
 export default function SupplyFormModal({
   open,
@@ -71,16 +78,18 @@ export default function SupplyFormModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, row]);
 
-  const articleOptions: IOption[] = articles
-    .filter((entry) => entry.category !== EArticleCategory.SERVICES)
-    .map((entry) => ({ value: entry.id, label: entry.name, description: articleUnitLabels[entry.unit].plural }));
+  const articleOptions: IOption[] = articles.map((entry) => ({
+    value: entry.id,
+    label: entry.name,
+    description: articleUnitLabels[entry.unit].plural,
+  }));
 
   return (
     <>
       <Modal
         isDirty={isDirty}
         open={open}
-        title={supplyId ? "Editar insumo" : "Agregar insumo"}
+        title={supplyId ? "Editar del presupuesto" : "Agregar al presupuesto"}
         onClose={onClose}
         footer={
           <form.Subscribe selector={(state) => state.isSubmitting}>
@@ -153,6 +162,24 @@ export default function SupplyFormModal({
                   onBlur={field.handleBlur}
                   onValueChange={field.handleChange}
                 />
+              )}
+            </form.Field>
+            <form.Field name="estimatedUnitPrice">
+              {(field) => (
+                <div className="space-y-2">
+                  <FieldLabel htmlFor={field.name} isOptional>
+                    {priceLabel(article)}
+                  </FieldLabel>
+                  <SolesInput
+                    id={field.name}
+                    placeholder="Ingresa costo"
+                    isInvalid={field.state.meta.errors.length > 0}
+                    value={field.state.value}
+                    onBlur={field.handleBlur}
+                    onChange={field.handleChange}
+                  />
+                  <FieldError errors={field.state.meta.errors} />
+                </div>
               )}
             </form.Field>
           </div>

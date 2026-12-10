@@ -1,10 +1,8 @@
 import { createDb } from "@juveco/db";
-import { activities } from "@juveco/db/schema/activities";
 import { articles } from "@juveco/db/schema/articles";
 import { contributionLines, contributions } from "@juveco/db/schema/contributions";
 import { projectSupplies, purchaseLines, purchases } from "@juveco/db/schema/supplies";
 import { users } from "@juveco/db/schema/users";
-import { EArticleCategory } from "@juveco/shared/articles";
 import type { IContributionArticle } from "@juveco/shared/contributions";
 import { isIsoDate } from "@juveco/shared/dates";
 import { roundSoles } from "@juveco/shared/money";
@@ -13,7 +11,8 @@ import {
   type IPurchaseLineResource,
   type IPurchaseResource,
   type ISupplyRow,
-  PURCHASE_ACTIVITY_INVALID_MESSAGE,
+  type ISupplyTotals,
+  PURCHASE_ACTIVITY_PROJECT_MESSAGE,
   PURCHASE_ARTICLE_NOT_FOUND_MESSAGE,
   PURCHASE_BUYER_MESSAGE,
   PURCHASE_DATE_MESSAGE,
@@ -26,23 +25,23 @@ import {
   SUPPLY_ARTICLE_REQUIRED_MESSAGE,
   SUPPLY_INITIAL_MESSAGE,
   SUPPLY_NEEDED_MESSAGE,
-  SUPPLY_SERVICE_MESSAGE,
   SUPPLY_TAKEN_MESSAGE,
+  estimateOf,
   missingOf,
 } from "@juveco/shared/supplies";
-import { type SQL, and, asc, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { type SQL, and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import type { TAppEnv } from "../lib/app-env";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
-import { assertProjectOpen } from "../lib/project-guards";
+import { assertActivityOpen, assertProjectOpen } from "../lib/project-guards";
 import { ok } from "../lib/response";
 import { validateJson } from "../lib/validator";
 import { requireAdmin } from "../middleware/require-role";
 
-import { type TDb, assertIsAdmin, priceSchema } from "./activities";
+import { type TDb, assertIsAdmin, findActivity, priceSchema } from "./activities";
 import { optionalLongText } from "./organizations";
 import { findProject } from "./projects";
 
@@ -51,9 +50,11 @@ export const SUPPLY_ROUTES = {
   SUPPLY: "/supplies/:id",
   PROJECT_PURCHASES: "/projects/:id/purchases",
   PURCHASE: "/purchases/:id",
+  ACTIVITY_PURCHASES: "/activities/:id/purchases",
+  ACTIVITY_PURCHASE: "/activities/:id/purchases/:purchaseId",
 } as const;
 
-const SUPPLY_NOT_FOUND = "No encontramos ese insumo.";
+const SUPPLY_NOT_FOUND = "No encontramos esa fila del presupuesto.";
 const PURCHASE_NOT_FOUND = "No encontramos esa compra.";
 
 const quantitySchema = (message: string) => z.number(message).positive(message);
@@ -62,6 +63,10 @@ const supplySchema = z.object({
   articleId: z.string(SUPPLY_ARTICLE_REQUIRED_MESSAGE).min(1, SUPPLY_ARTICLE_REQUIRED_MESSAGE),
   neededQuantity: quantitySchema(SUPPLY_NEEDED_MESSAGE),
   initialQuantity: z.number(SUPPLY_INITIAL_MESSAGE).min(0, SUPPLY_INITIAL_MESSAGE),
+  estimatedUnitPrice: priceSchema
+    .nullable()
+    .optional()
+    .transform((value) => value ?? null),
 });
 
 const purchaseLineSchema = z.object({
@@ -71,12 +76,6 @@ const purchaseLineSchema = z.object({
 });
 
 const purchaseSchema = z.object({
-  activityId: z
-    .string()
-    .min(1)
-    .nullable()
-    .optional()
-    .transform((value) => value ?? null),
   purchasedOn: z.string(PURCHASE_DATE_MESSAGE).refine(isIsoDate, PURCHASE_DATE_MESSAGE),
   purchasedById: z.string(PURCHASE_BUYER_MESSAGE).min(1, PURCHASE_BUYER_MESSAGE),
   note: optionalLongText(PURCHASE_NOTE_MAX_LENGTH, PURCHASE_NOTE_LENGTH_MESSAGE),
@@ -99,13 +98,18 @@ const toArticle = (article: TArticleRow): IContributionArticle => ({
 
 const lineAmount = (quantity: number, unitPrice: number) => roundSoles(quantity * unitPrice);
 
-/* Las compras del proyecto con sus líneas, de la más reciente a la más antigua. */
+const sumSoles = (amounts: (number | null)[]) => roundSoles(amounts.reduce<number>((total, amount) => total + (amount ?? 0), 0));
+
+/* Lo del evento: sin actividad. Lo de una actividad: solo esa. */
+const eventPurchases = (projectId: string) => and(eq(purchases.projectId, projectId), isNull(purchases.activityId)) as SQL;
+const activityPurchases = (activityId: string) => eq(purchases.activityId, activityId);
+
+/* Las compras con sus líneas, de la más reciente a la más antigua. */
 const loadPurchases = async (db: TDb, where: SQL): Promise<IPurchaseResource[]> => {
   const rows = await db
-    .select({ purchase: purchases, buyer: users, activity: { id: activities.id, name: activities.name } })
+    .select({ purchase: purchases, buyer: users })
     .from(purchases)
     .innerJoin(users, eq(users.id, purchases.purchasedById))
-    .leftJoin(activities, eq(activities.id, purchases.activityId))
     .where(where)
     .orderBy(desc(purchases.purchasedOn), desc(purchases.createdAt));
   if (rows.length === 0) {
@@ -136,12 +140,11 @@ const loadPurchases = async (db: TDb, where: SQL): Promise<IPurchaseResource[]> 
     linesByPurchase.set(line.purchaseId, [...(linesByPurchase.get(line.purchaseId) ?? []), resource]);
   }
 
-  return rows.map(({ purchase, buyer, activity }) => {
+  return rows.map(({ purchase, buyer }) => {
     const lines = linesByPurchase.get(purchase.id) ?? [];
     return {
       id: purchase.id,
       projectId: purchase.projectId,
-      activity: activity?.id ? { id: activity.id, name: activity.name } : null,
       purchasedOn: purchase.purchasedOn,
       purchasedBy: {
         id: buyer.id,
@@ -151,7 +154,7 @@ const loadPurchases = async (db: TDb, where: SQL): Promise<IPurchaseResource[]> 
       },
       note: purchase.note,
       lines,
-      total: roundSoles(lines.reduce((total, line) => total + line.amount, 0)),
+      total: sumSoles(lines.map((line) => line.amount)),
     };
   });
 };
@@ -163,8 +166,8 @@ const sumPurchasedAmount = sql<number>`coalesce(sum(round(${purchaseLines.quanti
 );
 
 /**
- * Una fila por artículo: los de la lista y los que llegaron donados o comprados sin estar en
- * ella. Lo donado y lo comprado cuentan todo el proyecto, con sus actividades. Servicios no entra.
+ * Una fila por artículo o servicio: los de la lista y los que llegaron donados o comprados para el
+ * evento sin estar en ella. Lo donado o comprado para una actividad no entra: queda en ella.
  */
 const buildSupplyRows = async (db: TDb, projectId: string): Promise<ISupplyRow[]> => {
   const [supplies, donated, purchased] = await Promise.all([
@@ -173,13 +176,19 @@ const buildSupplyRows = async (db: TDb, projectId: string): Promise<ISupplyRow[]
       .select({ articleId: contributionLines.articleId, quantity: sumQuantity })
       .from(contributionLines)
       .innerJoin(contributions, eq(contributions.id, contributionLines.contributionId))
-      .where(and(eq(contributions.projectId, projectId), isNotNull(contributionLines.articleId)))
+      .where(
+        and(
+          eq(contributions.projectId, projectId),
+          isNull(contributions.activityId),
+          isNotNull(contributionLines.articleId),
+        ),
+      )
       .groupBy(contributionLines.articleId),
     db
       .select({ articleId: purchaseLines.articleId, quantity: sumPurchasedQuantity, amount: sumPurchasedAmount })
       .from(purchaseLines)
       .innerJoin(purchases, eq(purchases.id, purchaseLines.purchaseId))
-      .where(eq(purchases.projectId, projectId))
+      .where(eventPurchases(projectId))
       .groupBy(purchaseLines.articleId),
   ]);
 
@@ -191,11 +200,7 @@ const buildSupplyRows = async (db: TDb, projectId: string): Promise<ISupplyRow[]
     return [];
   }
 
-  const articleRows = await db
-    .select()
-    .from(articles)
-    .where(and(inArray(articles.id, articleIds), ne(articles.category, EArticleCategory.SERVICES)))
-    .orderBy(asc(articles.name));
+  const articleRows = await db.select().from(articles).where(inArray(articles.id, articleIds)).orderBy(asc(articles.name));
 
   return articleRows.map((article): ISupplyRow => {
     const supply = supplyByArticle.get(article.id);
@@ -203,37 +208,43 @@ const buildSupplyRows = async (db: TDb, projectId: string): Promise<ISupplyRow[]
     const purchasedRow = purchasedByArticle.get(article.id);
     const purchasedQuantity = purchasedRow?.quantity ?? 0;
     const initialQuantity = supply?.initialQuantity ?? 0;
+    const estimatedUnitPrice = supply?.estimatedUnitPrice ?? null;
+    const missingQuantity = supply
+      ? missingOf(supply.neededQuantity, initialQuantity, donatedQuantity, purchasedQuantity)
+      : null;
     return {
       article: toArticle(article),
       supplyId: supply?.id ?? null,
       neededQuantity: supply?.neededQuantity ?? null,
       initialQuantity,
+      estimatedUnitPrice,
       donatedQuantity,
       purchasedQuantity,
       purchasedAmount: roundSoles(purchasedRow?.amount ?? 0),
-      missingQuantity: supply
-        ? missingOf(supply.neededQuantity, initialQuantity, donatedQuantity, purchasedQuantity)
-        : null,
+      missingQuantity,
+      remainingAmount: estimateOf(missingQuantity, estimatedUnitPrice),
     };
   });
 };
 
+const buildTotals = (rows: ISupplyRow[], eventPurchaseList: IPurchaseResource[]): ISupplyTotals => ({
+  estimated: sumSoles(rows.map((row) => estimateOf(row.neededQuantity, row.estimatedUnitPrice))),
+  spent: sumSoles(eventPurchaseList.map((purchase) => purchase.total)),
+  remaining: sumSoles(rows.map((row) => row.remainingAmount)),
+});
+
 const buildProjectSupplies = async (db: TDb, projectId: string): Promise<IProjectSupplies> => {
   const [rows, projectPurchases] = await Promise.all([
     buildSupplyRows(db, projectId),
-    loadPurchases(db, eq(purchases.projectId, projectId)),
+    loadPurchases(db, eventPurchases(projectId)),
   ]);
-  return { rows, purchases: projectPurchases };
+  return { rows, totals: buildTotals(rows, projectPurchases), purchases: projectPurchases };
 };
 
-/* El artículo existe y no es un servicio: el trabajo no se cuenta como insumo. */
-const assertSupplyArticle = async (db: TDb, articleId: string) => {
-  const article = await db.select({ category: articles.category }).from(articles).where(eq(articles.id, articleId)).get();
+const assertArticleExists = async (db: TDb, articleId: string) => {
+  const article = await db.select({ id: articles.id }).from(articles).where(eq(articles.id, articleId)).get();
   if (!article) {
     throw badRequest(PURCHASE_ARTICLE_NOT_FOUND_MESSAGE);
-  }
-  if (article.category === EArticleCategory.SERVICES) {
-    throw badRequest(SUPPLY_SERVICE_MESSAGE);
   }
 };
 
@@ -248,18 +259,8 @@ const assertSupplyAvailable = async (db: TDb, projectId: string, body: TSupplyBo
   }
 };
 
-/** Que todo lo elegido exista y corresponda: la actividad, quien compró y los artículos. */
-const assertPurchaseReferences = async (db: TDb, projectId: string, body: TPurchaseBody) => {
-  if (body.activityId) {
-    const activity = await db
-      .select({ id: activities.id })
-      .from(activities)
-      .where(and(eq(activities.id, body.activityId), eq(activities.projectId, projectId)))
-      .get();
-    if (!activity) {
-      throw badRequest(PURCHASE_ACTIVITY_INVALID_MESSAGE);
-    }
-  }
+/** Que quien compró sea de la directiva y que los artículos existan. */
+const assertPurchaseReferences = async (db: TDb, body: TPurchaseBody) => {
   await assertIsAdmin(db, body.purchasedById, PURCHASE_BUYER_MESSAGE);
 
   const articleIds = [...new Set(body.lines.map((line) => line.articleId))];
@@ -270,7 +271,6 @@ const assertPurchaseReferences = async (db: TDb, projectId: string, body: TPurch
 };
 
 const toPurchaseValues = (body: TPurchaseBody) => ({
-  activityId: body.activityId,
   purchasedOn: body.purchasedOn,
   purchasedById: body.purchasedById,
   note: body.note,
@@ -285,6 +285,24 @@ const toLineValues = (purchaseId: string, body: TPurchaseBody) =>
     unitPrice: line.unitPrice,
   }));
 
+const insertPurchase = (db: TDb, values: { projectId: string; activityId: string | null }, body: TPurchaseBody) => {
+  const id = newId();
+  return db.batch([
+    db.insert(purchases).values({ id, ...values, ...toPurchaseValues(body) }),
+    ...toLineValues(id, body).map((line) => db.insert(purchaseLines).values(line)),
+  ]);
+};
+
+const replacePurchase = (db: TDb, id: string, body: TPurchaseBody) =>
+  db.batch([
+    db.update(purchases).set(toPurchaseValues(body)).where(eq(purchases.id, id)),
+    db.delete(purchaseLines).where(eq(purchaseLines.purchaseId, id)),
+    ...toLineValues(id, body).map((line) => db.insert(purchaseLines).values(line)),
+  ]);
+
+const removePurchase = (db: TDb, id: string) =>
+  db.batch([db.delete(purchaseLines).where(eq(purchaseLines.purchaseId, id)), db.delete(purchases).where(eq(purchases.id, id))]);
+
 const findSupplyProjectId = async (db: TDb, id: string): Promise<string> => {
   const row = await db.select({ projectId: projectSupplies.projectId }).from(projectSupplies).where(eq(projectSupplies.id, id)).get();
   if (!row) {
@@ -293,18 +311,34 @@ const findSupplyProjectId = async (db: TDb, id: string): Promise<string> => {
   return row.projectId;
 };
 
-const findPurchaseProjectId = async (db: TDb, id: string): Promise<string> => {
-  const row = await db.select({ projectId: purchases.projectId }).from(purchases).where(eq(purchases.id, id)).get();
+/* Una compra del evento: la de una actividad se edita desde la actividad. */
+const findEventPurchaseProjectId = async (db: TDb, id: string): Promise<string> => {
+  const row = await db
+    .select({ projectId: purchases.projectId })
+    .from(purchases)
+    .where(and(eq(purchases.id, id), isNull(purchases.activityId)))
+    .get();
   if (!row) {
     throw notFound(PURCHASE_NOT_FOUND);
   }
   return row.projectId;
 };
 
+const assertActivityPurchase = async (db: TDb, activityId: string, purchaseId: string) => {
+  const row = await db
+    .select({ id: purchases.id })
+    .from(purchases)
+    .where(and(eq(purchases.id, purchaseId), eq(purchases.activityId, activityId)))
+    .get();
+  if (!row) {
+    throw notFound(PURCHASE_NOT_FOUND);
+  }
+};
+
 /**
- * Insumos y materiales de un proyecto (acordado 2026-12-09): la lista de lo que se necesita y las
- * compras como boletas. Cualquier administrador anota mientras el proyecto esté abierto. Cada
- * cambio devuelve la pestaña entera: lo que falta depende de todo lo demás.
+ * Presupuesto del evento y compras (acordado 2026-12-09). Cualquier administrador anota mientras el
+ * proyecto esté abierto. En el presupuesto cada cambio devuelve la pestaña entera: lo que falta
+ * depende de todo lo demás. En una actividad, cada cambio devuelve sus compras.
  */
 export const supplyRoutes = new Hono<TAppEnv>()
   .get(SUPPLY_ROUTES.PROJECT_SUPPLIES, requireAdmin, async (context) => {
@@ -318,7 +352,7 @@ export const supplyRoutes = new Hono<TAppEnv>()
     const db = createDb();
     const { project } = await findProject(db, context.req.param("id"));
     await assertProjectOpen(db, project.id);
-    await assertSupplyArticle(db, body.articleId);
+    await assertArticleExists(db, body.articleId);
     await assertSupplyAvailable(db, project.id, body);
 
     await db.insert(projectSupplies).values({ id: newId(), projectId: project.id, ...body });
@@ -331,7 +365,7 @@ export const supplyRoutes = new Hono<TAppEnv>()
     const db = createDb();
     const projectId = await findSupplyProjectId(db, id);
     await assertProjectOpen(db, projectId);
-    await assertSupplyArticle(db, body.articleId);
+    await assertArticleExists(db, body.articleId);
     await assertSupplyAvailable(db, projectId, body, id);
 
     await db.update(projectSupplies).set(body).where(eq(projectSupplies.id, id));
@@ -353,13 +387,9 @@ export const supplyRoutes = new Hono<TAppEnv>()
     const db = createDb();
     const { project } = await findProject(db, context.req.param("id"));
     await assertProjectOpen(db, project.id);
-    await assertPurchaseReferences(db, project.id, body);
+    await assertPurchaseReferences(db, body);
 
-    const id = newId();
-    await db.batch([
-      db.insert(purchases).values({ id, projectId: project.id, ...toPurchaseValues(body) }),
-      ...toLineValues(id, body).map((values) => db.insert(purchaseLines).values(values)),
-    ]);
+    await insertPurchase(db, { projectId: project.id, activityId: null }, body);
     return ok(context, await buildProjectSupplies(db, project.id), 201);
   })
 
@@ -367,27 +397,66 @@ export const supplyRoutes = new Hono<TAppEnv>()
     const body = context.req.valid("json");
     const id = context.req.param("id");
     const db = createDb();
-    const projectId = await findPurchaseProjectId(db, id);
+    const projectId = await findEventPurchaseProjectId(db, id);
     await assertProjectOpen(db, projectId);
-    await assertPurchaseReferences(db, projectId, body);
+    await assertPurchaseReferences(db, body);
 
-    await db.batch([
-      db.update(purchases).set(toPurchaseValues(body)).where(eq(purchases.id, id)),
-      db.delete(purchaseLines).where(eq(purchaseLines.purchaseId, id)),
-      ...toLineValues(id, body).map((values) => db.insert(purchaseLines).values(values)),
-    ]);
+    await replacePurchase(db, id, body);
     return ok(context, await buildProjectSupplies(db, projectId));
   })
 
   .delete(SUPPLY_ROUTES.PURCHASE, requireAdmin, async (context) => {
     const id = context.req.param("id");
     const db = createDb();
-    const projectId = await findPurchaseProjectId(db, id);
+    const projectId = await findEventPurchaseProjectId(db, id);
     await assertProjectOpen(db, projectId);
 
-    await db.batch([
-      db.delete(purchaseLines).where(eq(purchaseLines.purchaseId, id)),
-      db.delete(purchases).where(eq(purchases.id, id)),
-    ]);
+    await removePurchase(db, id);
     return ok(context, await buildProjectSupplies(db, projectId));
+  })
+
+  /* Las compras de una actividad (Thony, 2026-12-09): se anotan en su resumen y restan de su balance. */
+  .get(SUPPLY_ROUTES.ACTIVITY_PURCHASES, requireAdmin, async (context) => {
+    const db = createDb();
+    const activity = await findActivity(db, context.req.param("id"));
+    return ok(context, await loadPurchases(db, activityPurchases(activity.id)));
+  })
+
+  .post(SUPPLY_ROUTES.ACTIVITY_PURCHASES, requireAdmin, validateJson(purchaseSchema), async (context) => {
+    const body = context.req.valid("json");
+    const db = createDb();
+    const activity = await findActivity(db, context.req.param("id"));
+    /* Una compra siempre es de un proyecto: una actividad suelta no lleva compras. */
+    if (!activity.projectId) {
+      throw badRequest(PURCHASE_ACTIVITY_PROJECT_MESSAGE);
+    }
+    await assertActivityOpen(db, activity);
+    await assertPurchaseReferences(db, body);
+
+    await insertPurchase(db, { projectId: activity.projectId, activityId: activity.id }, body);
+    return ok(context, await loadPurchases(db, activityPurchases(activity.id)), 201);
+  })
+
+  .patch(SUPPLY_ROUTES.ACTIVITY_PURCHASE, requireAdmin, validateJson(purchaseSchema), async (context) => {
+    const body = context.req.valid("json");
+    const purchaseId = context.req.param("purchaseId");
+    const db = createDb();
+    const activity = await findActivity(db, context.req.param("id"));
+    await assertActivityOpen(db, activity);
+    await assertActivityPurchase(db, activity.id, purchaseId);
+    await assertPurchaseReferences(db, body);
+
+    await replacePurchase(db, purchaseId, body);
+    return ok(context, await loadPurchases(db, activityPurchases(activity.id)));
+  })
+
+  .delete(SUPPLY_ROUTES.ACTIVITY_PURCHASE, requireAdmin, async (context) => {
+    const purchaseId = context.req.param("purchaseId");
+    const db = createDb();
+    const activity = await findActivity(db, context.req.param("id"));
+    await assertActivityOpen(db, activity);
+    await assertActivityPurchase(db, activity.id, purchaseId);
+
+    await removePurchase(db, purchaseId);
+    return ok(context, await loadPurchases(db, activityPurchases(activity.id)));
   });

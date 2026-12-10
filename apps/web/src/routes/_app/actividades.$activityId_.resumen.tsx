@@ -37,6 +37,7 @@ import { useListActivityMovements } from "@/modules/activities/hooks/use-list-ac
 import { useListActivityPrizes } from "@/modules/activities/hooks/use-list-activity-prizes";
 import { useSetPrizeWinner } from "@/modules/activities/hooks/use-set-prize-winner";
 import type { TMovementKind } from "@/modules/activities/utils/movements";
+import ActivityPurchasesSection from "@/modules/supplies/components/activity-purchases-section";
 import { useListUsers } from "@/modules/users/hooks/use-list-users";
 
 /*
@@ -66,6 +67,7 @@ type TMovementForm = { kind: TMovementKind; entry?: IActivityExpenseResource } |
  */
 function ActivitySummaryPage() {
   const { activityId } = Route.useParams();
+  const { user } = Route.useRouteContext();
   const navigate = useNavigate();
   const GetActivity = useGetActivity();
   const GetActivitySummary = useGetActivitySummary();
@@ -316,6 +318,16 @@ function ActivitySummaryPage() {
           />
         </div>
       </div>
+
+      {/* A todo el ancho, como las entregas: la boleta tiene varias columnas. Solo con proyecto. */}
+      {activity?.projectId && (
+        <ActivityPurchasesSection
+          activityId={activityId}
+          users={ListUsers.users}
+          currentUserId={user.personId}
+          onChanged={refreshBalance}
+        />
+      )}
       </Loadable>
       </PageBox>
 

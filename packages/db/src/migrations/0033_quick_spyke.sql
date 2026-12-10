@@ -1,0 +1,1 @@
+ALTER TABLE `project_supplies` ADD `estimated_unit_price` real;

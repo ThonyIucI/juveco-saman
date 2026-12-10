@@ -38,7 +38,7 @@ enum ESection {
 const SECTION_OPTIONS: IUnderlineTabOption<ESection>[] = [
   { value: ESection.ACTIVITIES, label: "Actividades" },
   { value: ESection.CONTRIBUTIONS, label: "Aportes" },
-  { value: ESection.SUPPLIES, label: "Insumos" },
+  { value: ESection.SUPPLIES, label: "Presupuesto" },
 ];
 
 export const Route = createFileRoute("/_app/proyectos/$projectId")({
@@ -185,7 +185,6 @@ function ProjectDetailPage() {
               {section === ESection.SUPPLIES && (
                 <SuppliesSection
                   projectId={detail.project.id}
-                  activities={detail.activities}
                   isClosed={isClosed}
                   currentUserId={me.personId}
                   onChanged={() => load()}

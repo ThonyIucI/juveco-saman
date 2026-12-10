@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { useRequest } from "@/common/hooks/use-request";
 import { deletePurchaseRequest, deleteSupplyRequest } from "@/modules/supplies/services/supply.service";
 
-/** Lo que se puede eliminar en la pestaña Insumos: un insumo de la lista o una compra. */
+/** Lo que se puede eliminar en la pestaña Presupuesto: una fila de la lista o una compra del evento. */
 export type TSupplyEntry = { kind: "supply"; id: string; name: string } | { kind: "purchase"; id: string };
 
 export const useDeleteSupplyEntry = () => {

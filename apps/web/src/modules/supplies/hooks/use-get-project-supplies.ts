@@ -3,7 +3,7 @@ import type { IProjectSupplies } from "@juveco/shared/supplies";
 import { useRequest } from "@/common/hooks/use-request";
 import { getProjectSuppliesRequest } from "@/modules/supplies/services/supply.service";
 
-/** La pestaña Insumos de un proyecto. `onReplace` la cambia por la que devuelve cada guardado. */
+/** La pestaña Presupuesto de un proyecto. `onReplace` la cambia por la que devuelve cada guardado. */
 export const useGetProjectSupplies = () => {
   const request = useRequest<IProjectSupplies>();
 

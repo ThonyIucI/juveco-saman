@@ -1,8 +1,8 @@
-import type { IProjectSupplies, IPurchaseInput, ISupplyInput } from "@juveco/shared/supplies";
+import type { IProjectSupplies, IPurchaseInput, IPurchaseResource, ISupplyInput } from "@juveco/shared/supplies";
 
 import { apiRequest } from "@/lib/api";
 
-/* Cada cambio devuelve la pestaña entera: lo que falta depende de todo lo demás. */
+/* Presupuesto: cada cambio devuelve la pestaña entera, porque lo que falta depende de todo lo demás. */
 
 export const getProjectSuppliesRequest = (projectId: string, signal?: AbortSignal) =>
   apiRequest<IProjectSupplies>(`/projects/${projectId}/supplies`, { signal });
@@ -23,3 +23,20 @@ export const updatePurchaseRequest = (id: string, payload: IPurchaseInput) =>
 
 export const deletePurchaseRequest = (id: string) =>
   apiRequest<IProjectSupplies>(`/purchases/${id}`, { method: "DELETE" });
+
+/* Compras de una actividad: cada cambio devuelve todas las de la actividad. */
+
+export const listActivityPurchasesRequest = (activityId: string, signal?: AbortSignal) =>
+  apiRequest<IPurchaseResource[]>(`/activities/${activityId}/purchases`, { signal });
+
+export const createActivityPurchaseRequest = (activityId: string, payload: IPurchaseInput) =>
+  apiRequest<IPurchaseResource[]>(`/activities/${activityId}/purchases`, { method: "POST", body: payload });
+
+export const updateActivityPurchaseRequest = (activityId: string, purchaseId: string, payload: IPurchaseInput) =>
+  apiRequest<IPurchaseResource[]>(`/activities/${activityId}/purchases/${purchaseId}`, {
+    method: "PATCH",
+    body: payload,
+  });
+
+export const deleteActivityPurchaseRequest = (activityId: string, purchaseId: string) =>
+  apiRequest<IPurchaseResource[]>(`/activities/${activityId}/purchases/${purchaseId}`, { method: "DELETE" });

@@ -1,10 +1,12 @@
 /**
- * Insumos y materiales de un proyecto (acordado 2026-12-09). Por artículo: lo que se necesita, lo
- * que había (sobrante de la gestión pasada), lo donado en aportes, lo comprado y lo que falta.
- * Las compras van como boletas: fecha, quién compró y líneas con artículo, cantidad y precio
- * unitario. Su total se resta del balance del proyecto o, si es de una actividad, de esa actividad.
+ * Presupuesto del evento (acordado 2026-12-09). Por artículo o servicio: lo que se necesita, lo
+ * que había (sobrante de la gestión pasada), lo donado en aportes, lo comprado, lo que falta y,
+ * si se anotó un costo unitario estimado, lo que falta gastar. Solo cuenta el evento: lo donado o
+ * comprado para una actividad queda en esa actividad.
  *
- * Los artículos de Servicios («Mano de obra») no entran en la lista: no se cuentan.
+ * Las compras van como boletas: fecha, quién compró y líneas con artículo, cantidad y precio
+ * unitario. Las del evento se restan del balance del proyecto; las de una actividad, de esa
+ * actividad, y se anotan desde su resumen.
  */
 import type { IActivityItemPerson } from "./activity-items";
 import type { IContributionArticle } from "./contributions";
@@ -17,8 +19,7 @@ export const SUPPLY_ARTICLE_REQUIRED_MESSAGE = "Elige el artículo.";
 export const SUPPLY_NEEDED_MESSAGE = "Escribe cuánto se necesita, mayor a cero.";
 export const SUPPLY_INITIAL_MESSAGE = "Escribe lo que había, cero o más.";
 export const SUPPLY_TAKEN_MESSAGE = "Ese artículo ya está en la lista: edítalo ahí.";
-export const SUPPLY_SERVICE_MESSAGE = "Los servicios no van en insumos y materiales.";
-export const PURCHASE_ACTIVITY_INVALID_MESSAGE = "Esa actividad no es de este proyecto.";
+export const PURCHASE_ACTIVITY_PROJECT_MESSAGE = "Las compras se anotan en actividades de un proyecto.";
 export const PURCHASE_DATE_MESSAGE = "Elige cuándo se compró.";
 export const PURCHASE_BUYER_MESSAGE = "Elige a un integrante de la directiva.";
 export const PURCHASE_LINES_REQUIRED_MESSAGE = "Anota al menos una cosa comprada.";
@@ -34,12 +35,26 @@ export interface ISupplyRow {
   supplyId: string | null;
   neededQuantity: number | null;
   initialQuantity: number;
+  /** Costo unitario estimado en soles; `null` si no se anotó. */
+  estimatedUnitPrice: number | null;
   donatedQuantity: number;
   purchasedQuantity: number;
   /** Lo que salió en soles por este artículo. */
   purchasedAmount: number;
   /** Lo que todavía falta; `null` si no se dijo cuánto se necesita. Nunca negativo. */
   missingQuantity: number | null;
+  /** Lo que falta × el costo estimado; `null` si falta alguno de los dos. */
+  remainingAmount: number | null;
+}
+
+/** Los totales del presupuesto, en soles. */
+export interface ISupplyTotals {
+  /** Lo necesitado × el costo estimado, solo de lo que tiene costo. */
+  estimated: number;
+  /** Todo lo comprado para el evento. */
+  spent: number;
+  /** Lo que falta gastar según los costos estimados. */
+  remaining: number;
 }
 
 export interface IPurchaseLineResource {
@@ -55,7 +70,6 @@ export interface IPurchaseLineResource {
 export interface IPurchaseResource {
   id: string;
   projectId: string;
-  activity: { id: string; name: string } | null;
   /** «2026-12-09». */
   purchasedOn: string;
   purchasedBy: IActivityItemPerson;
@@ -64,9 +78,10 @@ export interface IPurchaseResource {
   total: number;
 }
 
-/** Todo lo de la pestaña Insumos, en una sola respuesta. */
+/** Todo lo de la pestaña Presupuesto, en una sola respuesta. Solo el evento. */
 export interface IProjectSupplies {
   rows: ISupplyRow[];
+  totals: ISupplyTotals;
   purchases: IPurchaseResource[];
 }
 
@@ -74,6 +89,7 @@ export interface ISupplyInput {
   articleId: string;
   neededQuantity: number;
   initialQuantity: number;
+  estimatedUnitPrice: number | null;
 }
 
 export interface IPurchaseLineInput {
@@ -82,9 +98,11 @@ export interface IPurchaseLineInput {
   unitPrice: number;
 }
 
-/** Al editar, las líneas llegan completas y reemplazan a las anteriores. */
+/**
+ * Al editar, las líneas llegan completas y reemplazan a las anteriores. Si es del evento o de una
+ * actividad lo dice la ruta, no el cuerpo.
+ */
 export interface IPurchaseInput {
-  activityId: string | null;
   purchasedOn: string;
   purchasedById: string;
   note: string | null;
@@ -94,3 +112,7 @@ export interface IPurchaseInput {
 /** Lo que falta: lo necesitado menos lo que había, lo donado y lo comprado. Nunca negativo. */
 export const missingOf = (needed: number, initial: number, donated: number, purchased: number): number =>
   Math.max(0, Math.round((needed - initial - donated - purchased) * 100) / 100);
+
+/** Cantidad × costo unitario, a céntimo; `null` si falta alguno de los dos. */
+export const estimateOf = (quantity: number | null, unitPrice: number | null): number | null =>
+  quantity === null || unitPrice === null ? null : Math.round(quantity * unitPrice * 100) / 100;

@@ -7,8 +7,9 @@ import { projects } from "./projects";
 import { users } from "./users";
 
 /**
- * Lo que un proyecto necesita de cada artículo (acordado 2026-12-09) y lo que había de la gestión
- * pasada. Lo donado y lo comprado no se guardan acá: se suman de aportes y compras.
+ * El presupuesto del evento (acordado 2026-12-09): lo que necesita de cada artículo o servicio, lo
+ * que había de la gestión pasada y el costo unitario estimado. Lo donado y lo comprado no se
+ * guardan acá: se suman de aportes y compras del evento.
  */
 export const projectSupplies = sqliteTable(
   "project_supplies",
@@ -23,6 +24,8 @@ export const projectSupplies = sqliteTable(
     neededQuantity: real("needed_quantity").notNull(),
     /* Sobrante de la gestión pasada, en la unidad del artículo. */
     initialQuantity: real("initial_quantity").notNull().default(0),
+    /* En soles, por unidad del artículo. Opcional: sin él no se calcula lo que falta gastar. */
+    estimatedUnitPrice: real("estimated_unit_price"),
     ...timestamps(),
   },
   (table) => [
