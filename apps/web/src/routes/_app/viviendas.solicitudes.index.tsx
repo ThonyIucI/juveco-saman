@@ -6,11 +6,12 @@ import {
 import { Button } from "@juveco/ui/components/button";
 import { IconButton } from "@juveco/ui/components/icon-button";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { FileDown, Inbox, Search } from "lucide-react";
+import { Inbox, Search } from "lucide-react";
 import { type ChangeEvent, useEffect, useState } from "react";
 
-import CountTabs, { type ICountTabOption } from "@/common/components/count-tabs";
+import CountTabs,{ type ICountTabOption } from "@/common/components/count-tabs";
 import EmptyState from "@/common/components/empty-state";
+import DownloadIcon from "@/common/components/icons/download-icon";
 import ListPagination, { ResultsCounter } from "@/common/components/list-pagination";
 import Loadable from "@/common/components/loadable";
 import PageBox from "@/common/components/page-box";
@@ -226,7 +227,7 @@ function SubmissionsPage() {
                     navigate({ to: "/viviendas/solicitudes/fichas", search: { centro: populatedCenterId ?? undefined } })
                   }
                 >
-                  <FileDown />
+                  <DownloadIcon />
                 </IconButton>
               </div>
             )

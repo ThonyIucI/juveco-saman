@@ -17,7 +17,8 @@ export const STATUS_SELECTED_CLASS: Record<EDwellingStatus, string> = {
  */
 export const STATUS_SOLID_CLASS: Record<EDwellingStatus, string> = {
   [EDwellingStatus.NONE]: "bg-success text-white",
-  [EDwellingStatus.AFFECTED]: "bg-yellow text-neutral-900",
+  /* Letra blanca, como los demás: sobre este amarillo oscuro el negro casi no se leía (Thony, 2026-12-09). */
+  [EDwellingStatus.AFFECTED]: "bg-yellow text-white",
   [EDwellingStatus.UNINHABITABLE]: "bg-orange text-white",
   [EDwellingStatus.DESTROYED]: "bg-destructive text-white",
 };
