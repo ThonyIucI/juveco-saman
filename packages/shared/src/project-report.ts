@@ -1,10 +1,12 @@
 /**
  * Balance de un evento o proyecto para imprimir o guardar en PDF (Thony, 2026-12-09), en dos
  * versiones: **Directiva** (por actividad, con quién entregó cuánto) y **Público** (las mismas
- * cuentas claras de la portada: montos por concepto, sin nombres). Sin firmas por ahora.
+ * cuentas claras de la portada: montos por concepto). Las dos cierran con quiénes apoyaron, en
+ * dinero y en artículos, con sus nombres. Sin firmas por ahora.
  */
 import type { TActivityType } from "./activities";
 import type { IActivityBalance } from "./activity-expenses";
+import type { TArticleUnit } from "./articles";
 import type { IProjectProgress, IProjectResource } from "./projects";
 import type { IPublicAccounts } from "./public";
 
@@ -48,6 +50,38 @@ export interface IReportActivity {
   deliveries: IReportDelivery[];
 }
 
+/** Quién apoyó: la persona y, si apoyó como negocio, el negocio (la persona es su encargado). */
+export interface IReportContributor {
+  person: string;
+  organization: string | null;
+}
+
+/** Un aporte en dinero: quién, para qué actividad (null: el proyecto en general) y cuánto. */
+export interface IReportMoneyContribution {
+  contributor: IReportContributor;
+  activityName: string | null;
+  amount: number;
+}
+
+export interface IReportContributedArticle {
+  name: string;
+  quantity: number;
+  unit: TArticleUnit;
+}
+
+/** Un aporte en artículos (o servicios), cada artículo una vez con su cantidad sumada. */
+export interface IReportArticleContribution {
+  contributor: IReportContributor;
+  activityName: string | null;
+  articles: IReportContributedArticle[];
+}
+
+/** Quiénes apoyaron (Thony, 2026-12-09): un aporte con dinero y artículos sale en las dos listas. */
+export interface IReportContributions {
+  money: IReportMoneyContribution[];
+  articles: IReportArticleContribution[];
+}
+
 export interface IProjectReport {
   project: IProjectResource;
   progress: IProjectProgress;
@@ -56,4 +90,6 @@ export interface IProjectReport {
   /** Para la versión pública: lo mismo que la portada. */
   accounts: IPublicAccounts;
   activities: IReportActivity[];
+  /** De todo el proyecto, con sus actividades; su dinero ya está en `progress`. */
+  contributions: IReportContributions;
 }

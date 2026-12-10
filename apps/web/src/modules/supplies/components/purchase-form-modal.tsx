@@ -9,7 +9,7 @@ import { type IProjectSupplies, type IPurchaseResource, PURCHASE_NOTE_MAX_LENGTH
 import type { IUserResource } from "@juveco/shared/users";
 import { useForm, useStore } from "@tanstack/react-form";
 import { Plus, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import DateField from "@/common/components/date-field";
 import FieldError from "@/common/components/field-error";
@@ -71,8 +71,17 @@ export default function PurchaseFormModal({
   const SavePurchase = useSavePurchase();
   const [articleDraft, setArticleDraft] = useState<{ index: number; name: string } | null>(null);
 
+  /*
+    Los valores iniciales llevan una `key` nueva por línea: armarlos en cada render hace que el
+    formulario se reinicie sin fin. Se arman una vez por compra.
+  */
+  const defaults = useMemo(
+    () => buildPurchaseDefaults(purchase, todayIso(), currentUserId),
+    [purchase, currentUserId],
+  );
+
   const form = useForm({
-    defaultValues: buildPurchaseDefaults(purchase, todayIso(), currentUserId),
+    defaultValues: defaults,
     validators: { onSubmit: purchaseFormSchema },
     onSubmit: async ({ value }) => {
       const saved = await SavePurchase.handler(projectId, toPurchasePayload(value), purchase?.id ?? null);
@@ -90,10 +99,10 @@ export default function PurchaseFormModal({
 
   useEffect(() => {
     if (open) {
-      form.reset(buildPurchaseDefaults(purchase, todayIso(), currentUserId));
+      form.reset(defaults);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, purchase]);
+  }, [open, defaults]);
 
   const memberOptions: IOption[] = users.filter(isMember).map((member) => ({ value: member.id, label: fullName(member) }));
   const activityOptions: IOption[] = [

@@ -11,6 +11,7 @@ import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 
 import type { TAppEnv } from "../lib/app-env";
+import { loadReportContributions } from "../lib/report-contributions";
 import { ok } from "../lib/response";
 import { requireAdmin } from "../middleware/require-role";
 
@@ -83,13 +84,14 @@ export const projectReportRoutes = new Hono<TAppEnv>().get(PROJECT_REPORT_ROUTES
     .where(eq(activities.projectId, project.id))
     .orderBy(asc(activities.eventDate), asc(activities.createdAt));
 
-  const [balances, loaded, own] = await Promise.all([
+  const [balances, loaded, own, contributions] = await Promise.all([
     Promise.all(rows.map((row) => buildBalance(db, row.id))),
     loadRows(
       db,
       rows.map((row) => row.id),
     ),
     loadProjectOwnMoney(db, project.id),
+    loadReportContributions(db, project.id),
   ]);
   const projectContributions = own.contributions;
 
@@ -128,6 +130,7 @@ export const projectReportRoutes = new Hono<TAppEnv>().get(PROJECT_REPORT_ROUTES
       own.purchases,
     ),
     activities: reportActivities,
+    contributions,
   };
   return ok(context, report);
 });

@@ -19,6 +19,17 @@ export const PERSON_NOTE_LENGTH_MESSAGE = "La nota va hasta 200 letras.";
  */
 export const upperCaseName = (value: string): string => value.toLocaleUpperCase("es");
 
+/**
+ * Cada palabra con mayúscula inicial y el resto en minúscula, para hojas impresas donde las
+ * mayúsculas del DNI pesan demasiado (Thony, 2026-12-09): «ROSA PEÑA» → «Rosa Peña».
+ */
+export const titleCaseName = (value: string): string =>
+  value
+    .toLocaleLowerCase("es")
+    .split(" ")
+    .map((word) => word.charAt(0).toLocaleUpperCase("es") + word.slice(1))
+    .join(" ");
+
 /** Cómo se llama una persona: nombres y los dos apellidos por separado. */
 export interface IPersonName {
   firstName: string;
