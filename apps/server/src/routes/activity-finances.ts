@@ -4,6 +4,8 @@ import { activityIncomes } from "@juveco/db/schema/activity-incomes";
 import { activityItemPayments } from "@juveco/db/schema/activity-item-payments";
 import { activityItems } from "@juveco/db/schema/activity-items";
 import { activityPrizes } from "@juveco/db/schema/activity-prizes";
+import { contributions } from "@juveco/db/schema/contributions";
+import { purchaseLines } from "@juveco/db/schema/supplies";
 import { users } from "@juveco/db/schema/users";
 import {
   EXPENSE_CONCEPT_LENGTH_MESSAGE,
@@ -21,6 +23,7 @@ import {
   PRIZE_NAME_MAX_LENGTH,
   PRIZE_NAME_REQUIRED_MESSAGE,
   PRIZE_ORIGINS,
+  PRIZE_ACTIVITY_PROJECT_MESSAGE,
   PRIZE_ORIGIN_REQUIRED_MESSAGE,
   PRIZE_WINNER_ITEM_NOT_FOUND_MESSAGE,
 } from "@juveco/shared/activity-prizes";
@@ -32,7 +35,8 @@ import { z } from "zod";
 
 import type { TAppEnv } from "../lib/app-env";
 import { loadActivityContributionMoney } from "../lib/contribution-money";
-import { loadActivityPurchaseMoney } from "../lib/purchase-money";
+import { createPrizeSource, removePrizeSource, updatePrizeSource } from "../lib/prize-sources";
+import { loadActivityPurchaseMoney, purchaseTotal } from "../lib/purchase-money";
 import { loadDeliveryTotals } from "../lib/delivery-totals";
 import { badRequest, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
@@ -106,6 +110,7 @@ const winners = alias(users, "winners");
 interface IPrizeRow {
   prize: typeof activityPrizes.$inferSelect;
   donor: typeof users.$inferSelect | null;
+  cost: number | null;
   winningItem: typeof activityItems.$inferSelect | null;
   winner: typeof users.$inferSelect | null;
 }
@@ -122,13 +127,13 @@ const toPersonName = (person: {
   maternalLastName: person.maternalLastName,
 });
 
-export const toPrizeResource = ({ prize, donor, winningItem, winner }: IPrizeRow): IActivityPrizeResource => ({
+export const toPrizeResource = ({ prize, donor, cost, winningItem, winner }: IPrizeRow): IActivityPrizeResource => ({
   id: prize.id,
   activityId: prize.activityId,
   name: prize.name,
   origin: prize.origin,
-  donor: donor ? toPersonName(donor) : null,
-  cost: prize.cost,
+  donor: prize.origin === EPrizeOrigin.DONATED && donor ? toPersonName(donor) : null,
+  cost: prize.origin === EPrizeOrigin.PURCHASED && cost !== null ? Number(cost) : null,
   note: prize.note,
   winner:
     winningItem && winner
@@ -151,11 +156,20 @@ export const toMovementResource = (row: typeof activityExpenses.$inferSelect): I
   createdAt: row.createdAt.toISOString(),
 });
 
+/* El costo del premio comprado es el total de su compra, redondeado por línea como en la boleta. */
+const prizeCost = sql<number | null>`(
+  select round(sum(round(${purchaseLines.quantity} * ${purchaseLines.unitPrice}, 2)), 2)
+  from ${purchaseLines}
+  where ${purchaseLines.purchaseId} = ${activityPrizes.purchaseId}
+)`;
+
+/* El donante es la persona del aporte; el costo, el total de la compra (acordado 2026-12-09). */
 export const selectPrizes = (db: TDb) =>
   db
-    .select({ prize: activityPrizes, donor: users, winningItem: winningItems, winner: winners })
+    .select({ prize: activityPrizes, donor: users, cost: prizeCost, winningItem: winningItems, winner: winners })
     .from(activityPrizes)
-    .leftJoin(users, eq(users.id, activityPrizes.donorId))
+    .leftJoin(contributions, eq(contributions.id, activityPrizes.contributionId))
+    .leftJoin(users, eq(users.id, contributions.userId))
     .leftJoin(winningItems, eq(winningItems.id, activityPrizes.winningItemId))
     .leftJoin(winners, eq(winners.id, winningItems.buyerId));
 
@@ -167,6 +181,19 @@ const findPrize = async (db: TDb, activityId: string, prizeId: string) => {
     throw notFound(PRIZE_NOT_FOUND);
   }
   return row;
+};
+
+const sourceIdsOf = (prize: typeof activityPrizes.$inferSelect) => ({
+  contributionId: prize.contributionId,
+  purchaseId: prize.purchaseId,
+});
+
+/* Aportes y compras piden proyecto: un premio solo se anota en actividades de un proyecto. */
+const prizeContextOf = (activity: { id: string; projectId: string | null }, memberId: string) => {
+  if (!activity.projectId) {
+    throw badRequest(PRIZE_ACTIVITY_PROJECT_MESSAGE);
+  }
+  return { projectId: activity.projectId, activityId: activity.id, memberId };
 };
 
 const findExpense = async (db: TDb, activityId: string, expenseId: string) => {
@@ -226,10 +253,12 @@ export const buildBalance = async (db: TDb, activityId: string): Promise<IActivi
       .innerJoin(activityItems, eq(activityItems.id, activityItemPayments.itemId))
       .where(eq(activityItems.activityId, activityId))
       .get(),
+    /* Lo comprado para premios: sus compras no van en las compras de la actividad. */
     db
-      .select({ total: sumOf(activityPrizes.cost) })
+      .select({ total: purchaseTotal })
       .from(activityPrizes)
-      .where(and(eq(activityPrizes.activityId, activityId), eq(activityPrizes.origin, EPrizeOrigin.PURCHASED)))
+      .innerJoin(purchaseLines, eq(purchaseLines.purchaseId, activityPrizes.purchaseId))
+      .where(eq(activityPrizes.activityId, activityId))
       .get(),
     db
       .select({ count: sql<number>`count(*)`.mapWith(Number) })
@@ -295,10 +324,14 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
     await assertActivityOpen(db, activity);
+    const sourceContext = prizeContextOf(activity, context.get("user").id);
     await assertDonorExists(db, body.donorId);
 
+    const source = await createPrizeSource(db, sourceContext, body);
     const id = newId();
-    await db.insert(activityPrizes).values({ id, activityId: activity.id, ...body });
+    await db
+      .insert(activityPrizes)
+      .values({ id, activityId: activity.id, name: body.name, origin: body.origin, note: body.note, ...source });
 
     return ok(context, toPrizeResource(await findPrize(db, activity.id, id)), 201);
   })
@@ -310,22 +343,31 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
     const prizeId = context.req.param("prizeId");
     const db = createDb();
 
-    await assertActivityOpen(db, await findActivity(db, activityId));
-    await findPrize(db, activityId, prizeId);
+    const activity = await findActivity(db, activityId);
+    await assertActivityOpen(db, activity);
+    const sourceContext = prizeContextOf(activity, context.get("user").id);
+    const { prize } = await findPrize(db, activityId, prizeId);
     await assertDonorExists(db, body.donorId);
-    await db.update(activityPrizes).set(body).where(eq(activityPrizes.id, prizeId));
+
+    const source = await updatePrizeSource(db, sourceContext, sourceIdsOf(prize), body);
+    await db
+      .update(activityPrizes)
+      .set({ name: body.name, origin: body.origin, note: body.note, ...source })
+      .where(eq(activityPrizes.id, prizeId));
 
     return ok(context, toPrizeResource(await findPrize(db, activityId, prizeId)));
   })
 
+  /* Se va con su aporte o su compra: sin premio no tienen razón de estar. */
   .delete(ACTIVITY_FINANCE_ROUTES.PRIZE, requireAdmin, async (context) => {
     const activityId = context.req.param("id");
     const prizeId = context.req.param("prizeId");
     const db = createDb();
 
     await assertActivityOpen(db, await findActivity(db, activityId));
-    await findPrize(db, activityId, prizeId);
+    const { prize } = await findPrize(db, activityId, prizeId);
     await db.delete(activityPrizes).where(eq(activityPrizes.id, prizeId));
+    await removePrizeSource(db, sourceIdsOf(prize));
 
     return ok(context, { id: prizeId });
   })

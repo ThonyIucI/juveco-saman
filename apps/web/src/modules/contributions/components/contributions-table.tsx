@@ -141,8 +141,7 @@ export default function ContributionsTable({
 
                 {isOpen && (
                   <TableRow className="bg-muted/50 hover:bg-muted/50">
-                    {/* El panel empieza donde empieza «Aportante»: se ve que cuelga de esa fila. */}
-                    <TableCell colSpan={COLUMN_COUNT} className="pt-0 pr-5 pb-4 pl-19">
+                    <TableCell colSpan={COLUMN_COUNT} className="px-3 pt-0 pb-4">
                       <ContributionsSubTable
                         contributions={group.contributions}
                         buildActions={buildContributionActions}

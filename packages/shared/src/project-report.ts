@@ -48,7 +48,10 @@ export interface IReportActivity {
   balance: IActivityBalance;
   /** Ingresos anotados a mano (inscripciones, donaciones…) y el dinero de los aportes, sin las entregas. */
   incomes: IReportLine[];
-  /** Gastos uno por uno; los premios comprados van en `balance.purchasedPrizes`, en un solo total. */
+  /**
+   * Egresos uno por uno: primero cada premio comprado («Premio: Licuadora», acordado 2026-12-09),
+   * luego los gastos y las compras. Suman `balance.purchasedPrizes + balance.expenses`.
+   */
   expenses: IReportLine[];
   /** Por persona, de mayor a menor. Vacío si la actividad no usa entregas. */
   deliveries: IReportDelivery[];

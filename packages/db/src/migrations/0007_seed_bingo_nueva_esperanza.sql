@@ -149,4 +149,9 @@ FROM data d
 JOIN activities a ON a.name = 'Bingo II - 2026'
 WHERE NOT EXISTS (
   SELECT 1 FROM activity_items i WHERE i.activity_id = a.id AND i.serial = d.serial
+)
+-- Sin la vendedora (p. ej. la base vacía de las pruebas) no se carga nada.
+AND EXISTS (
+  SELECT 1 FROM users s
+  WHERE lower(s.first_name) = 'francisca' AND lower(coalesce(s.last_name, '')) = 'sandoval gonzales'
 );

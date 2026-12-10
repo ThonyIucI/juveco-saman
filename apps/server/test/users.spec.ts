@@ -43,6 +43,10 @@ describe("/users", () => {
     return (await response.json<IBody<IUserData[]>>()).data;
   };
 
+  /* La de la prueba de acceso: la seed también tiene personas llamadas Rosa. */
+  const findRosaFarias = async () =>
+    (await list()).find((item) => item.firstName === "ROSA" && item.paternalLastName === "FARIAS")!;
+
   const remove = (id: string, cookie = superadminCookie) =>
     request(`/api/v1/users/${id}`, { method: "DELETE", headers: { cookie } });
 
@@ -73,8 +77,8 @@ describe("/users", () => {
     // Assert
     expect(response.status).toBe(201);
     expect(body.data).toMatchObject({
-      firstName: "Ana María",
-      paternalLastName: "Pérez",
+      firstName: "ANA MARÍA",
+      paternalLastName: "PÉREZ",
       neighborhood: { id: NEIGHBORHOOD_IDS.SANTA_ROSA, name: "Santa Rosa" },
       phone: PERU_PHONE,
       whatsappUsername: "Ana.pe",
@@ -104,9 +108,9 @@ describe("/users", () => {
     const sameUsername = await create({ firstName: "Otra Ana", whatsappUsername: "ana.PE" });
 
     expect(samePhone.status).toBe(409);
-    expect(await errorOf(samePhone)).toBe("«Ana María Pérez» ya tiene ese número.");
+    expect(await errorOf(samePhone)).toBe("«ANA MARÍA PÉREZ» ya tiene ese número.");
     expect(sameUsername.status).toBe(409);
-    expect(await errorOf(sameUsername)).toBe("«Ana María Pérez» ya tiene ese usuario de WhatsApp.");
+    expect(await errorOf(sameUsername)).toBe("«ANA MARÍA PÉREZ» ya tiene ese usuario de WhatsApp.");
   });
 
   it.each(["ab", "ana pe", "a".repeat(36)])("rechaza el usuario de WhatsApp «%s»", async (username) => {
@@ -153,12 +157,12 @@ describe("/users", () => {
     // Assert
     expect(response.status).toBe(200);
     expect(body.data).toMatchObject({ role: "ADMIN", email: ADMIN_ACCESS.email });
-    expect((await me.json<IBody<IUserData>>()).data).toMatchObject({ role: "ADMIN", firstName: "Rosa" });
+    expect((await me.json<IBody<IUserData>>()).data).toMatchObject({ role: "ADMIN", firstName: "ROSA" });
   });
 
   it("no da acceso dos veces ni con un correo ya usado", async () => {
     // Arrange
-    const rosa = (await list()).find((item) => item.firstName === "Rosa")!;
+    const rosa = await findRosaFarias();
     const other = await createUser({ firstName: "Pedro" });
 
     // Act
@@ -167,7 +171,7 @@ describe("/users", () => {
 
     // Assert
     expect(again.status).toBe(409);
-    expect(await errorOf(again)).toBe("«Rosa Farias» ya tiene acceso.");
+    expect(await errorOf(again)).toBe("«ROSA FARIAS» ya tiene acceso.");
     expect(sameEmail.status).toBe(409);
     expect(await errorOf(sameEmail)).toBe("Ya hay alguien que entra con ese correo.");
   });
@@ -228,10 +232,10 @@ describe("/users", () => {
     expect(response.status).toBe(403);
   });
 
-  it("elimina un usuario, pero no a un administrador", async () => {
+  it("elimina un usuario, pero no a quien entra a la app", async () => {
     // Arrange
     const created = await createUser({ firstName: "Para eliminar" });
-    const rosa = (await list()).find((item) => item.firstName === "Rosa")!;
+    const rosa = await findRosaFarias();
 
     // Act
     const deleted = await remove(created.id);
@@ -240,9 +244,9 @@ describe("/users", () => {
 
     // Assert
     expect(deleted.status).toBe(200);
-    expect(names).not.toContain("Para eliminar");
+    expect(names).not.toContain("PARA ELIMINAR");
     expect(blocked.status).toBe(403);
-    expect(await errorOf(blocked)).toBe("No se puede eliminar a un administrador.");
+    expect(await errorOf(blocked)).toBe("No se puede eliminar a quien entra a la app: primero quítale el acceso.");
   });
 
   it("lista en orden alfabético", async () => {

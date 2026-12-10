@@ -1,6 +1,8 @@
 import { Button } from "@juveco/ui/components/button";
 import { IconButton } from "@juveco/ui/components/icon-button";
+import { Input } from "@juveco/ui/components/input";
 import { Label } from "@juveco/ui/components/label";
+import { cn } from "@juveco/ui/lib/utils";
 import { type IArticleResource, articleUnitLabels } from "@juveco/shared/articles";
 import { formatSoles, roundSoles } from "@juveco/shared/money";
 import { fullName } from "@juveco/shared/people";
@@ -17,7 +19,6 @@ import FormSubmitButtons from "@/common/components/form-submit-buttons";
 import Modal from "@/common/components/modal";
 import Select, { CreatableSelect, type IOption } from "@/common/components/select";
 import SolesInput from "@/common/components/soles-input";
-import TextField from "@/common/components/text-field";
 import { todayIso } from "@/common/utils/format-date";
 import ArticleFormModal from "@/modules/contributions/components/article-form-modal";
 import NoteField from "@/modules/contributions/components/note-field";
@@ -30,6 +31,15 @@ import {
 } from "@/modules/supplies/utils/supply-form";
 
 const FORM_ID = "purchase-form";
+
+/*
+  Las líneas como tabla (Thony, 2026-12-09): en escritorio los nombres de los campos van una vez
+  arriba y cada artículo es una fila. En celular no caben cuatro columnas: cada fila lleva su
+  etiqueta chica y el artículo ocupa todo el ancho.
+*/
+const LINE_GRID =
+  "grid grid-cols-2 items-start gap-x-3 gap-y-2 px-3 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_6rem_2rem]";
+const LINE_LABEL = "text-xs font-normal text-muted-foreground md:sr-only";
 
 const isMember = (user: IUserResource) => user.role === EUserRole.ADMIN || user.role === EUserRole.SUPERADMIN;
 
@@ -179,84 +189,110 @@ export default function PurchaseFormModal({
                 </div>
                 <FieldError errors={linesField.state.meta.errors} />
 
-                {linesField.state.value.map((line, index) => {
-                  const article = articles.find((entry) => entry.id === line.articleId);
-                  const amount = lineAmountOf(line);
-                  return (
-                    <div
-                      key={line.key}
-                      className="grid grid-cols-2 items-start gap-3 rounded-sm border border-border p-3 md:grid-cols-[1.6fr_1fr_1fr_auto_auto]"
-                    >
-                      <div className="col-span-2 md:col-span-1">
-                        <form.Field name={`lines[${index}].articleId`}>
+                <div className="rounded-sm border border-border">
+                  <div className={cn(LINE_GRID, "hidden h-9 items-center border-b border-border bg-secondary text-sm font-medium text-foreground md:grid")}>
+                    <span>Artículo</span>
+                    <span>Cantidad</span>
+                    <span>Precio unitario</span>
+                    <span className="text-right">Subtotal</span>
+                    <span />
+                  </div>
+
+                  {linesField.state.value.map((line, index) => {
+                    const article = articles.find((entry) => entry.id === line.articleId);
+                    const amount = lineAmountOf(line);
+                    return (
+                      <div key={line.key} className={cn(LINE_GRID, "border-b border-border py-3 last:border-b-0 md:py-2")}>
+                        <div className="col-span-2 md:col-span-1">
+                          <form.Field name={`lines[${index}].articleId`}>
+                            {(field) => (
+                              <div className="space-y-1">
+                                <Label htmlFor={`${line.key}-article`} className={LINE_LABEL}>
+                                  Artículo
+                                </Label>
+                                <CreatableSelect
+                                  inputId={`${line.key}-article`}
+                                  placeholder="Busca o crea"
+                                  isInvalid={field.state.meta.errors.length > 0}
+                                  options={articleOptions}
+                                  value={articleOptions.find((option) => option.value === field.state.value) ?? null}
+                                  onChange={(option) => field.handleChange(option?.value ?? "")}
+                                  onCreateOption={(name) => setArticleDraft({ index, name: name.trim() })}
+                                />
+                                <FieldError errors={field.state.meta.errors} />
+                              </div>
+                            )}
+                          </form.Field>
+                        </div>
+                        <form.Field name={`lines[${index}].quantity`}>
                           {(field) => (
-                            <div className="space-y-2">
-                              <Label htmlFor={`${line.key}-article`}>Artículo</Label>
-                              <CreatableSelect
-                                inputId={`${line.key}-article`}
-                                placeholder="Busca o crea"
+                            <div className="space-y-1">
+                              <Label htmlFor={`${line.key}-quantity`} className={LINE_LABEL}>
+                                Cantidad
+                              </Label>
+                              <div className="relative">
+                                <Input
+                                  id={`${line.key}-quantity`}
+                                  inputMode="decimal"
+                                  autoComplete="off"
+                                  placeholder="Cantidad"
+                                  aria-invalid={field.state.meta.errors.length > 0}
+                                  className={cn("tabular-nums", article && "pr-20")}
+                                  value={field.state.value}
+                                  onBlur={field.handleBlur}
+                                  onChange={(event) => field.handleChange(event.target.value)}
+                                />
+                                {/* La unidad va dentro del campo: sin etiqueta por fila, aquí se lee «kg», «tarros». */}
+                                {article && (
+                                  <span
+                                    aria-hidden
+                                    className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground"
+                                  >
+                                    {articleUnitLabels[article.unit].plural}
+                                  </span>
+                                )}
+                              </div>
+                              <FieldError errors={field.state.meta.errors} />
+                            </div>
+                          )}
+                        </form.Field>
+                        <form.Field name={`lines[${index}].unitPrice`}>
+                          {(field) => (
+                            <div className="space-y-1">
+                              <Label htmlFor={`${line.key}-price`} className={LINE_LABEL}>
+                                Precio unitario
+                              </Label>
+                              <SolesInput
+                                id={`${line.key}-price`}
+                                placeholder="Precio"
                                 isInvalid={field.state.meta.errors.length > 0}
-                                options={articleOptions}
-                                value={articleOptions.find((option) => option.value === field.state.value) ?? null}
-                                onChange={(option) => field.handleChange(option?.value ?? "")}
-                                onCreateOption={(name) => setArticleDraft({ index, name: name.trim() })}
+                                value={field.state.value}
+                                onBlur={field.handleBlur}
+                                onChange={field.handleChange}
                               />
                               <FieldError errors={field.state.meta.errors} />
                             </div>
                           )}
                         </form.Field>
-                      </div>
-                      <form.Field name={`lines[${index}].quantity`}>
-                        {(field) => (
-                          <TextField
-                            id={`${line.key}-quantity`}
-                            label={`Cantidad${article ? ` (${articleUnitLabels[article.unit].plural})` : ""}`}
-                            inputMode="decimal"
-                            autoComplete="off"
-                            placeholder="Ingresa cantidad"
-                            value={field.state.value}
-                            errors={field.state.meta.errors}
-                            onBlur={field.handleBlur}
-                            onValueChange={field.handleChange}
-                          />
-                        )}
-                      </form.Field>
-                      <form.Field name={`lines[${index}].unitPrice`}>
-                        {(field) => (
-                          <div className="space-y-2">
-                            <Label htmlFor={`${line.key}-price`}>Precio unitario</Label>
-                            <SolesInput
-                              id={`${line.key}-price`}
-                              placeholder="Ingresa precio"
-                              isInvalid={field.state.meta.errors.length > 0}
-                              value={field.state.value}
-                              onBlur={field.handleBlur}
-                              onChange={field.handleChange}
-                            />
-                            <FieldError errors={field.state.meta.errors} />
-                          </div>
-                        )}
-                      </form.Field>
-                      <div className="space-y-2">
-                        <p className="text-sm font-medium text-foreground">Subtotal</p>
-                        <p className="flex h-control items-center text-sm text-foreground tabular-nums">
+                        <p className="flex h-control items-center text-sm text-foreground tabular-nums md:justify-end">
+                          <span className="mr-2 text-muted-foreground md:hidden">Subtotal</span>
                           {amount === null ? "-" : formatSoles(amount)}
                         </p>
+                        <div className="flex h-control items-center justify-end">
+                          <IconButton
+                            label="Quitar línea"
+                            size="sm"
+                            isBordered
+                            disabled={linesField.state.value.length === 1}
+                            onClick={() => linesField.removeValue(index)}
+                          >
+                            <Trash2 />
+                          </IconButton>
+                        </div>
                       </div>
-                      <div className="flex h-full items-end justify-end pb-1">
-                        <IconButton
-                          label="Quitar línea"
-                          size="sm"
-                          isBordered
-                          disabled={linesField.state.value.length === 1}
-                          onClick={() => linesField.removeValue(index)}
-                        >
-                          <Trash2 />
-                        </IconButton>
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
 
                 <p className="flex justify-end gap-2 text-sm">
                   <span className="text-muted-foreground">Total</span>

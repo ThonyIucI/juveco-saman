@@ -126,7 +126,7 @@ describe("/activities/:id/teams", () => {
     const response = await createTeam({ name: "Atlético El Patio", delegateId: people[4], playerIds: [people[1]] });
 
     expect(response.status).toBe(409);
-    expect(await errorOf(response)).toBe("Jugador1 Prueba ya juega en «Los Halcones».");
+    expect(await errorOf(response)).toBe("JUGADOR1 PRUEBA ya juega en «Los Halcones».");
   });
 
   it("rechaza más de 15 jugadores y jugadores repetidos", async () => {

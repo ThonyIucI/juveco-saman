@@ -37,6 +37,7 @@ import type { TAppEnv } from "../lib/app-env";
 import { badRequest, conflict, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
 import { assertActivityOpen, assertProjectOpen } from "../lib/project-guards";
+import { isNotPrizePurchase } from "../lib/purchase-money";
 import { ok } from "../lib/response";
 import { validateJson } from "../lib/validator";
 import { requireAdmin } from "../middleware/require-role";
@@ -100,9 +101,13 @@ const lineAmount = (quantity: number, unitPrice: number) => roundSoles(quantity 
 
 const sumSoles = (amounts: (number | null)[]) => roundSoles(amounts.reduce<number>((total, amount) => total + (amount ?? 0), 0));
 
-/* Lo del evento: sin actividad. Lo de una actividad: solo esa. */
+/*
+  Lo del evento: sin actividad. Lo de una actividad: solo esa y sin las de sus premios, que se
+  ven y se editan desde Premios.
+*/
 const eventPurchases = (projectId: string) => and(eq(purchases.projectId, projectId), isNull(purchases.activityId)) as SQL;
-const activityPurchases = (activityId: string) => eq(purchases.activityId, activityId);
+const activityPurchases = (db: TDb, activityId: string) =>
+  and(eq(purchases.activityId, activityId), isNotPrizePurchase(db)) as SQL;
 
 /* Las compras con sus líneas, de la más reciente a la más antigua. */
 const loadPurchases = async (db: TDb, where: SQL): Promise<IPurchaseResource[]> => {
@@ -328,7 +333,7 @@ const assertActivityPurchase = async (db: TDb, activityId: string, purchaseId: s
   const row = await db
     .select({ id: purchases.id })
     .from(purchases)
-    .where(and(eq(purchases.id, purchaseId), eq(purchases.activityId, activityId)))
+    .where(and(eq(purchases.id, purchaseId), activityPurchases(db, activityId)))
     .get();
   if (!row) {
     throw notFound(PURCHASE_NOT_FOUND);
@@ -419,7 +424,7 @@ export const supplyRoutes = new Hono<TAppEnv>()
   .get(SUPPLY_ROUTES.ACTIVITY_PURCHASES, requireAdmin, async (context) => {
     const db = createDb();
     const activity = await findActivity(db, context.req.param("id"));
-    return ok(context, await loadPurchases(db, activityPurchases(activity.id)));
+    return ok(context, await loadPurchases(db, activityPurchases(db, activity.id)));
   })
 
   .post(SUPPLY_ROUTES.ACTIVITY_PURCHASES, requireAdmin, validateJson(purchaseSchema), async (context) => {
@@ -434,7 +439,7 @@ export const supplyRoutes = new Hono<TAppEnv>()
     await assertPurchaseReferences(db, body);
 
     await insertPurchase(db, { projectId: activity.projectId, activityId: activity.id }, body);
-    return ok(context, await loadPurchases(db, activityPurchases(activity.id)), 201);
+    return ok(context, await loadPurchases(db, activityPurchases(db, activity.id)), 201);
   })
 
   .patch(SUPPLY_ROUTES.ACTIVITY_PURCHASE, requireAdmin, validateJson(purchaseSchema), async (context) => {
@@ -447,7 +452,7 @@ export const supplyRoutes = new Hono<TAppEnv>()
     await assertPurchaseReferences(db, body);
 
     await replacePurchase(db, purchaseId, body);
-    return ok(context, await loadPurchases(db, activityPurchases(activity.id)));
+    return ok(context, await loadPurchases(db, activityPurchases(db, activity.id)));
   })
 
   .delete(SUPPLY_ROUTES.ACTIVITY_PURCHASE, requireAdmin, async (context) => {
@@ -458,5 +463,5 @@ export const supplyRoutes = new Hono<TAppEnv>()
     await assertActivityPurchase(db, activity.id, purchaseId);
 
     await removePurchase(db, purchaseId);
-    return ok(context, await loadPurchases(db, activityPurchases(activity.id)));
+    return ok(context, await loadPurchases(db, activityPurchases(db, activity.id)));
   });

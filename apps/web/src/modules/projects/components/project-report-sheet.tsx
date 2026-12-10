@@ -162,10 +162,8 @@ function ActivityBlock({ activity }: { activity: IReportActivity }) {
     ...(!hasDeliveries && sales > 0 ? [{ label: labels.sales, amount: sales }] : []),
     ...activity.incomes,
   ];
-  const expenseRows: IAmountRow[] = [
-    ...(balance.purchasedPrizes > 0 ? [{ label: "Premios comprados", amount: balance.purchasedPrizes }] : []),
-    ...activity.expenses,
-  ];
+  /* Los premios comprados ya vienen uno por uno («Premio: …») al inicio de los egresos. */
+  const expenseRows: IAmountRow[] = activity.expenses;
   const deliveredItems = activity.deliveries.reduce((total, delivery) => total + delivery.itemCount, 0);
 
   return (

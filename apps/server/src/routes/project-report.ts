@@ -2,6 +2,8 @@ import { createDb } from "@juveco/db";
 import { activities } from "@juveco/db/schema/activities";
 import { activityExpenses } from "@juveco/db/schema/activity-expenses";
 import { activityIncomes } from "@juveco/db/schema/activity-incomes";
+import { activityPrizes } from "@juveco/db/schema/activity-prizes";
+import { purchaseLines } from "@juveco/db/schema/supplies";
 import { users } from "@juveco/db/schema/users";
 import { itemsFromAmount } from "@juveco/shared/activity-deliveries";
 import type { IActivityBalance } from "@juveco/shared/activity-expenses";
@@ -11,6 +13,7 @@ import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 
 import type { TAppEnv } from "../lib/app-env";
+import { purchaseTotal } from "../lib/purchase-money";
 import { loadReportContributions } from "../lib/report-contributions";
 import { ok } from "../lib/response";
 import { requireAdmin } from "../middleware/require-role";
@@ -48,11 +51,14 @@ const withContributions = (lines: IReportLine[], contributions: number): IReport
 const withPurchases = (lines: IReportLine[], purchases: number): IReportLine[] =>
   purchases > 0 ? [...lines, { label: PURCHASES_LABEL, amount: purchases }] : lines;
 
+/* Cada premio comprado es un egreso propio, «Premio: Licuadora» (Thony, 2026-12-09), no una compra. */
+const PRIZE_PREFIX = "Premio: ";
+
 const loadRows = async (db: TDb, ids: string[]) => {
   if (ids.length === 0) {
-    return { incomes: [], expenses: [], deliveries: [] };
+    return { incomes: [], expenses: [], deliveries: [], prizes: [] };
   }
-  const [incomes, expenses, deliveries] = await Promise.all([
+  const [incomes, expenses, deliveries, prizes] = await Promise.all([
     db
       .select({
         activityId: activityIncomes.activityId,
@@ -73,8 +79,20 @@ const loadRows = async (db: TDb, ids: string[]) => {
       .from(activityIncomes)
       .innerJoin(users, eq(users.id, activityIncomes.deliveredById))
       .where(and(inArray(activityIncomes.activityId, ids), isNotNull(activityIncomes.deliveredById))),
+    db
+      .select({ activityId: activityPrizes.activityId, name: activityPrizes.name, amount: purchaseTotal })
+      .from(activityPrizes)
+      .innerJoin(purchaseLines, eq(purchaseLines.purchaseId, activityPrizes.purchaseId))
+      .where(inArray(activityPrizes.activityId, ids))
+      .groupBy(activityPrizes.id)
+      .orderBy(asc(activityPrizes.createdAt)),
   ]);
-  return { incomes, expenses, deliveries };
+  return {
+    incomes,
+    expenses,
+    deliveries,
+    prizes: prizes.map(({ activityId, name, amount }) => ({ activityId, concept: `${PRIZE_PREFIX}${name}`, amount })),
+  };
 };
 
 /**
@@ -113,7 +131,7 @@ export const projectReportRoutes = new Hono<TAppEnv>().get(PROJECT_REPORT_ROUTES
       (balances[index] as IActivityBalance).contributions,
     ),
     expenses: withPurchases(
-      toLines(byActivity(loaded.expenses, row.id)),
+      toLines([...byActivity(loaded.prizes, row.id), ...byActivity(loaded.expenses, row.id)]),
       (balances[index] as IActivityBalance).purchases,
     ),
     deliveries: byActivity(loaded.deliveries, row.id)

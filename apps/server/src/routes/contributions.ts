@@ -27,6 +27,7 @@ import {
   type IContributionResource,
 } from "@juveco/shared/contributions";
 import { PAYMENT_METHODS } from "@juveco/shared/activity-item-payments";
+import { PRIZE_SOURCE_DELETE_MESSAGE } from "@juveco/shared/activity-prizes";
 import { INVALID_SOLES_MESSAGE, hasAtMostTwoDecimals } from "@juveco/shared/money";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
@@ -36,6 +37,7 @@ import { z } from "zod";
 import type { TAppEnv } from "../lib/app-env";
 import { badRequest, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
+import { isPrizeContribution } from "../lib/prize-sources";
 import { assertProjectOpen } from "../lib/project-guards";
 import { ok } from "../lib/response";
 import { validateJson } from "../lib/validator";
@@ -337,6 +339,9 @@ export const contributionRoutes = new Hono<TAppEnv>()
     const db = createDb();
     const projectId = await findProjectIdOf(db, id);
     await assertProjectOpen(db, projectId);
+    if (await isPrizeContribution(db, id)) {
+      throw badRequest(PRIZE_SOURCE_DELETE_MESSAGE);
+    }
 
     await db.batch([
       db.delete(contributionLines).where(eq(contributionLines.contributionId, id)),

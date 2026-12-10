@@ -2,6 +2,9 @@
  * Premios de una actividad (acordado 2026-11-07). Un premio es **donado** (por una persona;
  * si dona un negocio, va en la nota) o **comprado** (con su costo, que se resta de lo
  * recaudado en el balance). Los ganadores se ven después.
+ *
+ * Desde 2026-12-09 el donado se guarda como un aporte de la actividad y el comprado como una
+ * compra; el formulario del premio sigue igual y el donante y el costo se leen de ahí.
  */
 import type { IActivityItemPerson } from "./activity-items";
 
@@ -26,6 +29,9 @@ export const PRIZE_NAME_LENGTH_MESSAGE = "El nombre va hasta 80 caracteres.";
 export const PRIZE_ORIGIN_REQUIRED_MESSAGE = "Elige si fue donado o comprado.";
 export const PRIZE_DONOR_REQUIRED_MESSAGE = "Elige quién lo donó.";
 export const PRIZE_COST_REQUIRED_MESSAGE = "Escribe cuánto costó.";
+export const PRIZE_ACTIVITY_PROJECT_MESSAGE = "Los premios se anotan en actividades de un proyecto.";
+/** Un aporte o una compra que es de un premio se borra junto con el premio. */
+export const PRIZE_SOURCE_DELETE_MESSAGE = "Es de un premio: bórralo desde Premios de su actividad.";
 
 /**
  * Quién ganó el premio (acordado 2026-11-25): la cartilla ganadora y, de ella, su comprador.

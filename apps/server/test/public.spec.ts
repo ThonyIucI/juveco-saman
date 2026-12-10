@@ -67,8 +67,8 @@ describe("portada pública", () => {
 
     // Assert
     const bingo = data.project?.activities.find((activity) => activity.id === bingoId);
-    expect(bingo?.prizes).toContainEqual({ name: "Televisor", donorName: "Marta Apoyo", winner: null });
-    expect(data.project?.supporters).toContain("Marta Apoyo");
+    expect(bingo?.prizes).toContainEqual({ name: "Televisor", donorName: "MARTA APOYO", winner: null });
+    expect(data.project?.supporters).toContain("MARTA APOYO");
     /* Los donantes van como nombres: ni el premio ni la lista llevan montos. */
     expect(JSON.stringify(bingo?.prizes)).not.toMatch(/"(amount|cost|price)"/);
     expect(JSON.stringify(data.project?.supporters)).not.toMatch(/\d/);

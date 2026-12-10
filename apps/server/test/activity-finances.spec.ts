@@ -70,7 +70,7 @@ describe("premios, gastos y balance de una actividad", () => {
     expect(await dataOf<IPrizeData>(response)).toMatchObject({
       name: "Licuadora",
       origin: "DONATED",
-      donor: { id: donorId, firstName: "Rosa" },
+      donor: { id: donorId, firstName: "ROSA" },
       cost: null,
     });
   });
@@ -193,7 +193,7 @@ describe("premios, gastos y balance de una actividad", () => {
     expect((await dataOf<IPrizeData>(marked)).winner).toMatchObject({
       itemId: item.id,
       serial: "0777",
-      buyer: { id: buyer.id, firstName: "Lucho" },
+      buyer: { id: buyer.id, firstName: "LUCHO" },
     });
     expect((await dataOf<IPrizeData>(cleared)).winner).toBeNull();
   });

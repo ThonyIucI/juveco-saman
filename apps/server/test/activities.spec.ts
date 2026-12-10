@@ -89,11 +89,11 @@ describe("/activities", () => {
     expect(response.status).toBe(401);
   });
 
-  it("la migración crea el Bingo II del 21 de noviembre a S/ 10", () => {
+  it("la migración crea el Bingo II (postergado al 28 de noviembre) a S/ 10", () => {
     expect(bingo).toMatchObject({
       name: BINGO_NAME,
       type: "BINGO",
-      eventDate: "2026-11-21",
+      eventDate: "2026-11-28",
       defaultPrice: 10,
     });
   });
@@ -108,7 +108,7 @@ describe("/activities", () => {
     expect(body.data).toMatchObject({
       serial: "0125",
       price: 10,
-      buyer: { id: buyerId, firstName: "María", neighborhood: { name: "El Patio" } },
+      buyer: { id: buyerId, firstName: "MARÍA", neighborhood: { name: "El Patio" } },
       seller: { firstName: "Super Test" },
     });
   });
@@ -234,7 +234,7 @@ describe("/activities", () => {
 
       // Assert
       expect(response.status).toBe(201);
-      expect(body.data.payment.collector).toMatchObject({ firstName: "Francisca" });
+      expect(body.data.payment.collector).toMatchObject({ firstName: "FRANCISCA" });
     });
 
     it("no deja que cobre una persona sin rol de administrador", async () => {
