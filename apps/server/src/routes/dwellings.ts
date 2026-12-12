@@ -38,6 +38,7 @@ import {
   syncDwellingFolderName,
 } from "../lib/dwelling-photos";
 import { photosFromBody } from "../lib/photo-uploads";
+import { assertNeighborhoodInScope, filterInScope, placeScopeOf, requireInScope } from "../lib/place-scope";
 import { badRequest, conflict, forbidden, notFound } from "../lib/errors";
 import { newId } from "../lib/ids";
 import { ok } from "../lib/response";
@@ -95,8 +96,25 @@ const findFamilyRow = async (db: TDb, dwellingId: string, familyId: string) => {
  * escritura de familias e integrantes responde la vivienda completa, ya al día, para que la
  * pantalla se reemplace sin pedir nada más.
  */
+/* Un brigadista con pueblos asignados solo toca las viviendas de esos pueblos (Thony, 2026-12-10). */
+const dwellingInScope = requireInScope(
+  async (id) =>
+    (
+      await createDb()
+        .select({ neighborhoodId: dwellings.neighborhoodId })
+        .from(dwellings)
+        .where(eq(dwellings.id, id))
+        .get()
+    )?.neighborhoodId,
+);
+
 export const dwellingRoutes = new Hono<TAppEnv>()
-  .get(DWELLING_ROUTES.DWELLINGS, requireAuth, async (context) => ok(context, await listDwellings(createDb())))
+  .get(DWELLING_ROUTES.DWELLINGS, requireAuth, async (context) =>
+    ok(
+      context,
+      filterInScope(placeScopeOf(context), await listDwellings(createDb()), (dwelling) => dwelling.neighborhood.id),
+    ),
+  )
 
   /* El código que le tocaría hoy a una vivienda nueva del barrio. */
   .get(DWELLING_ROUTES.NEXT_CODE, requireAuth, async (context) => {
@@ -104,6 +122,7 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     if (!isKnownNeighborhood(neighborhoodId)) {
       throw badRequest(DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE);
     }
+    assertNeighborhoodInScope(placeScopeOf(context), neighborhoodId);
     const { code } = await nextCodeOf(createDb(), neighborhoodId);
     return ok(context, { code });
   })
@@ -130,14 +149,20 @@ export const dwellingRoutes = new Hono<TAppEnv>()
   })
 
   /* El padrón completo para el Excel (se arma en el navegador). */
-  .get(DWELLING_ROUTES.EXPORT, requireAuth, async (context) => ok(context, await listDwellingsForExport(createDb())))
+  .get(DWELLING_ROUTES.EXPORT, requireAuth, async (context) =>
+    ok(
+      context,
+      filterInScope(placeScopeOf(context), await listDwellingsForExport(createDb()), (dwelling) => dwelling.neighborhood.id),
+    ),
+  )
 
-  .get(DWELLING_ROUTES.DWELLING, requireAuth, async (context) =>
+  .get(DWELLING_ROUTES.DWELLING, requireAuth, dwellingInScope, async (context) =>
     ok(context, await findDwellingDetail(createDb(), context.req.param("id"))),
   )
 
   .post(DWELLING_ROUTES.DWELLINGS, requireAuth, validateJson(createDwellingSchema), async (context) => {
     const { expectedCode, ...body } = context.req.valid("json");
+    assertNeighborhoodInScope(placeScopeOf(context), body.neighborhoodId);
     const db = createDb();
 
     const { sequence, code } = await nextCodeOf(db, body.neighborhoodId);
@@ -155,7 +180,7 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     El barrio solo lo cambia el superadmin: el código lleva sus iniciales, así que la vivienda
     recibe uno nuevo y la carpeta de fotos se renombra.
   */
-  .patch(DWELLING_ROUTES.DWELLING, requireAuth, validateJson(updateDwellingSchema), async (context) => {
+  .patch(DWELLING_ROUTES.DWELLING, requireAuth, dwellingInScope, validateJson(updateDwellingSchema), async (context) => {
     const { neighborhoodId, ...body } = context.req.valid("json");
     const db = createDb();
     const current = await findDwellingRow(db, context.req.param("id"));
@@ -174,7 +199,7 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     return ok(context, await findDwellingDetail(db, current.id));
   })
 
-  .delete(DWELLING_ROUTES.DWELLING, requireAuth, async (context) => {
+  .delete(DWELLING_ROUTES.DWELLING, requireAuth, dwellingInScope, async (context) => {
     const db = createDb();
     const current = await findDwellingRow(db, context.req.param("id"));
     const family = await db
@@ -191,7 +216,7 @@ export const dwellingRoutes = new Hono<TAppEnv>()
   })
 
   /* Borra la familia y sus integrantes (nunca a las personas). */
-  .delete(DWELLING_ROUTES.FAMILY, requireAuth, async (context) => {
+  .delete(DWELLING_ROUTES.FAMILY, requireAuth, dwellingInScope, async (context) => {
     const db = createDb();
     const dwelling = await findDwellingRow(db, context.req.param("id"));
     const family = await findFamilyRow(db, dwelling.id, context.req.param("familyId"));
@@ -205,7 +230,7 @@ export const dwellingRoutes = new Hono<TAppEnv>()
   })
 
   /* La persona, su familia y su jefatura en una sola escritura; la familia se crea sola si hace falta. */
-  .post(DWELLING_ROUTES.MEMBERS, requireAuth, validateJson(createMemberSchema), async (context) => {
+  .post(DWELLING_ROUTES.MEMBERS, requireAuth, dwellingInScope, validateJson(createMemberSchema), async (context) => {
     const db = createDb();
     const dwelling = await findDwellingRow(db, context.req.param("id"));
     await addMember(db, dwelling, context.req.valid("json"));
@@ -215,16 +240,22 @@ export const dwellingRoutes = new Hono<TAppEnv>()
   })
 
   /* Varias personas a la vez, atómico: si una ya integra otra familia, no se guarda ninguna. */
-  .post(DWELLING_ROUTES.MEMBERS_BATCH, requireAuth, validateJson(createMembersBatchSchema), async (context) => {
-    const db = createDb();
-    const dwelling = await findDwellingRow(db, context.req.param("id"));
-    await addMembers(db, dwelling, context.req.valid("json"));
-    await syncFolderInBackground(context, db, dwelling.id);
+  .post(
+    DWELLING_ROUTES.MEMBERS_BATCH,
+    requireAuth,
+    dwellingInScope,
+    validateJson(createMembersBatchSchema),
+    async (context) => {
+      const db = createDb();
+      const dwelling = await findDwellingRow(db, context.req.param("id"));
+      await addMembers(db, dwelling, context.req.valid("json"));
+      await syncFolderInBackground(context, db, dwelling.id);
 
-    return ok(context, await findDwellingDetail(db, dwelling.id), 201);
-  })
+      return ok(context, await findDwellingDetail(db, dwelling.id), 201);
+    },
+  )
 
-  .patch(DWELLING_ROUTES.MEMBER, requireAuth, validateJson(updateMemberSchema), async (context) => {
+  .patch(DWELLING_ROUTES.MEMBER, requireAuth, dwellingInScope, validateJson(updateMemberSchema), async (context) => {
     const db = createDb();
     const dwelling = await findDwellingRow(db, context.req.param("id"));
     await updateMember(db, dwelling, context.req.param("memberId"), context.req.valid("json"));
@@ -233,7 +264,7 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     return ok(context, await findDwellingDetail(db, dwelling.id));
   })
 
-  .delete(DWELLING_ROUTES.MEMBER, requireAuth, async (context) => {
+  .delete(DWELLING_ROUTES.MEMBER, requireAuth, dwellingInScope, async (context) => {
     const db = createDb();
     const dwelling = await findDwellingRow(db, context.req.param("id"));
     await removeMember(db, dwelling, context.req.param("memberId"));
@@ -243,20 +274,20 @@ export const dwellingRoutes = new Hono<TAppEnv>()
   })
 
   /* Fotos en Drive (decisión 12). Cada escritura responde la lista completa, ya al día. */
-  .get(DWELLING_ROUTES.PHOTOS, requireAuth, async (context) =>
+  .get(DWELLING_ROUTES.PHOTOS, requireAuth, dwellingInScope, async (context) =>
     ok(context, await listDwellingPhotos(createDb(), context.req.param("id"))),
   )
 
-  .post(DWELLING_ROUTES.PHOTOS, requireAuth, async (context) => {
+  .post(DWELLING_ROUTES.PHOTOS, requireAuth, dwellingInScope, async (context) => {
     const files = photosFromBody(await context.req.parseBody({ all: true }));
     return ok(context, await addDwellingPhotos(createDb(), context.req.param("id"), files), 201);
   })
 
   /* La imagen pasa por acá: los archivos de Drive son privados. */
-  .get(DWELLING_ROUTES.PHOTO, requireAuth, async (context) =>
+  .get(DWELLING_ROUTES.PHOTO, requireAuth, dwellingInScope, async (context) =>
     dwellingPhotoResponse(createDb(), context.req.param("id"), context.req.param("fileId")),
   )
 
-  .delete(DWELLING_ROUTES.PHOTO, requireAuth, async (context) =>
+  .delete(DWELLING_ROUTES.PHOTO, requireAuth, dwellingInScope, async (context) =>
     ok(context, await removeDwellingPhoto(createDb(), context.req.param("id"), context.req.param("fileId"))),
   );

@@ -11,10 +11,11 @@ import FormSubmitButtons from "@/common/components/form-submit-buttons";
 import Modal from "@/common/components/modal";
 import Select, { type IOption } from "@/common/components/select";
 import TextField from "@/common/components/text-field";
+import PopulatedCenterAccessField from "@/modules/users/components/populated-center-access-field";
 import { useGrantAccess } from "@/modules/users/hooks/use-grant-access";
 
 const FORM_ID = "access-form";
-const DEFAULTS = { role: EUserRole.ADMIN as string, email: "", password: "" };
+const DEFAULTS = { role: EUserRole.ADMIN as string, email: "", password: "", populatedCenterIds: [] as string[] };
 
 /* Administrador o brigadista; el superadmin es solo Thony. */
 const ROLE_OPTIONS: IOption[] = ASSIGNABLE_ROLES.map((role) => ({ value: role, label: userRoleLabels[role] }));
@@ -23,6 +24,7 @@ const formSchema = z.object({
   role: z.string().refine(isAssignableRole, "Elige el rol"),
   email: z.email("Correo inválido"),
   password: z.string().min(USER_MIN_PASSWORD_LENGTH, "La contraseña debe tener al menos 8 caracteres"),
+  populatedCenterIds: z.array(z.string()),
 });
 
 interface IAccessFormModalProps {
@@ -50,6 +52,8 @@ export default function AccessFormModal({ user, onSaved, onClose }: IAccessFormM
         role: value.role,
         email: value.email.trim().toLowerCase(),
         password: value.password,
+        /* Solo el brigadista se limita a sus pueblos. */
+        populatedCenterIds: value.role === EUserRole.BRIGADIST ? value.populatedCenterIds : [],
       });
       if (saved) {
         onSaved(saved);
@@ -112,6 +116,17 @@ export default function AccessFormModal({ user, onSaved, onClose }: IAccessFormM
             </div>
           )}
         </form.Field>
+        <form.Subscribe selector={(state) => state.values.role}>
+          {(role) =>
+            role === EUserRole.BRIGADIST && (
+              <form.Field name="populatedCenterIds">
+                {(field) => (
+                  <PopulatedCenterAccessField id={field.name} value={field.state.value} onChange={field.handleChange} />
+                )}
+              </form.Field>
+            )
+          }
+        </form.Subscribe>
         <form.Field name="email">
           {(field) => (
             <TextField

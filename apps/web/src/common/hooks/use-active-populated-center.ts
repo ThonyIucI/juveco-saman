@@ -1,4 +1,10 @@
-import { type TPopulatedCenterId, isKnownPopulatedCenter, neighborhoodOf } from "@juveco/shared/neighborhoods";
+import {
+  type IPopulatedCenter,
+  POPULATED_CENTERS,
+  type TPopulatedCenterId,
+  isKnownPopulatedCenter,
+  neighborhoodOf,
+} from "@juveco/shared/neighborhoods";
 import { useSyncExternalStore } from "react";
 
 /*
@@ -27,6 +33,19 @@ const subscribe = (listener: () => void) => {
 
 const getSnapshot = () => active;
 
+/*
+  Los pueblos de quien entró, como las tiendas de cada usuario en id-pos (Thony, 2026-12-10):
+  `null` es todos. Se fija al entrar (con la sesión); el servidor igual lo hace cumplir.
+*/
+let allowed: readonly TPopulatedCenterId[] | null = null;
+
+/** Los pueblos que puede elegir quien entró, en el orden de siempre. */
+export const allowedPopulatedCenters = (): readonly IPopulatedCenter[] =>
+  allowed === null ? POPULATED_CENTERS : POPULATED_CENTERS.filter((center) => allowed!.includes(center.id));
+
+/** Si tiene la opción «Todos»: quien ve todos o tiene más de un pueblo. */
+export const canChooseAllPopulatedCenters = (): boolean => allowed === null || allowed.length > 1;
+
 export const setActivePopulatedCenter = (next: TPopulatedCenterId | null): void => {
   active = next;
   try {
@@ -39,6 +58,27 @@ export const setActivePopulatedCenter = (next: TPopulatedCenterId | null): void 
     /* Sin almacenamiento, vale solo mientras la página siga abierta. */
   }
   listeners.forEach((listener) => listener());
+};
+
+/**
+ * Fija los pueblos de quien entró (con su sesión). Si el elegido no es suyo, pasa a «Todos»; con
+ * un solo pueblo, queda en ese.
+ */
+export const setAllowedPopulatedCenters = (ids: readonly string[] | null): void => {
+  const known = (ids ?? []).filter(isKnownPopulatedCenter);
+  allowed = known.length > 0 ? known : null;
+  if (allowed === null) {
+    return;
+  }
+  if (allowed.length === 1) {
+    if (active !== allowed[0]) {
+      setActivePopulatedCenter(allowed[0]!);
+    }
+    return;
+  }
+  if (active !== null && !allowed.includes(active)) {
+    setActivePopulatedCenter(null);
+  }
 };
 
 /** El centro poblado elegido en el menú; `null` es «Todos». */

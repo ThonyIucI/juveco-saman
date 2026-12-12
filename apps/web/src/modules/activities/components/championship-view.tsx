@@ -25,6 +25,7 @@ import { useListActivityTeams } from "@/modules/activities/hooks/use-list-activi
 import { collectionOf } from "@/modules/activities/utils/activity-items";
 import type { TMovementKind } from "@/modules/activities/utils/movements";
 import { teamNumbersOf } from "@/modules/activities/utils/teams";
+import ContributionsSection from "@/modules/contributions/components/contributions-section";
 import { useListUsers } from "@/modules/users/hooks/use-list-users";
 
 import ActivityMeta from "./activity-meta";
@@ -251,6 +252,20 @@ export default function ChampionshipView({ activity, currentUserId }: IChampions
                 onOpen={(team) => setDetailId(team.id)}
               />
             </div>
+          )}
+          {/*
+            Lo que se dio para el campeonato (trofeos, balones, dinero), como en el resumen de las
+            demás actividades. Solo con proyecto. Los KPIs de arriba salen de ingresos y gastos,
+            así que no hay balance que volver a pedir.
+          */}
+          {activity.projectId && (
+            <ContributionsSection
+              projectId={activity.projectId}
+              activityId={activity.id}
+              isClosed={false}
+              currentUserId={currentUserId}
+              onChanged={() => undefined}
+            />
           )}
         </Loadable>
       </PageBox>

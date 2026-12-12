@@ -1,8 +1,9 @@
 import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 
-import { parseUserRole } from "@juveco/shared/roles";
+import { parseUserRole, populatedCenterScopeOf } from "@juveco/shared/roles";
 
 import { canOpenPath, homePathForRole } from "@/common/constants/routes";
+import { setAllowedPopulatedCenters } from "@/common/hooks/use-active-populated-center";
 import { getCachedSession } from "@/lib/session-cache";
 
 /**
@@ -23,6 +24,10 @@ export const Route = createFileRoute("/_app")({
     if (!canOpenPath(role, location.pathname)) {
       throw redirect({ to: homePathForRole(role), replace: true });
     }
+    /* El brigadista con pueblos asignados solo elige entre ellos (Thony, 2026-12-10). */
+    setAllowedPopulatedCenters(
+      populatedCenterScopeOf({ role, populatedCenterIds: session.user.populatedCenterIds ?? [] }),
+    );
     /* `user.id` es el del login; la persona (la que vende y cobra) es `userId`. */
     return { user: { ...session.user, role, personId: session.user.userId ?? "" } };
   },

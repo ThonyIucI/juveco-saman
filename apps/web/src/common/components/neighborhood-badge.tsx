@@ -1,6 +1,6 @@
 import { Badge } from "@juveco/ui/components/badge";
 import { cn } from "@juveco/ui/lib/utils";
-import { type INeighborhood, NEIGHBORHOOD_IDS } from "@juveco/shared/neighborhoods";
+import { type INeighborhood, NEIGHBORHOODS, NEIGHBORHOOD_IDS, neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { MapPin } from "lucide-react";
 
 /*
@@ -30,6 +30,27 @@ const NEIGHBORHOOD_COLOR_CLASS: Record<string, string> = {
   [NEIGHBORHOOD_IDS.MALLARES]: "bg-[#E8EDCF] text-[#4F5A16] dark:bg-[#4F5A16]/40 dark:text-[#CDD98F]",
   /* Café (2026-12-08). */
   [NEIGHBORHOOD_IDS.EL_YUCAL]: "bg-[#EFE4DA] text-[#6B4A2E] dark:bg-[#6B4A2E]/40 dark:text-[#DDC3AA]",
+  /* Los barrios de La Noria, cada uno con el suyo (Thony, 2026-12-10). Azul rey. */
+  [NEIGHBORHOOD_IDS.LN_FUERZA_CELESTE]: "bg-[#DCE4FF] text-[#1E3FA8] dark:bg-[#1E3FA8]/35 dark:text-[#A9BCF7]",
+  /* Carmesí. */
+  [NEIGHBORHOOD_IDS.LN_ESTRELLA_ROJA]: "bg-[#FDDDE2] text-[#A1182E] dark:bg-[#A1182E]/35 dark:text-[#F5A3B0]",
+  /* Fucsia. */
+  [NEIGHBORHOOD_IDS.LN_JUVENTUD_UNIDA]: "bg-[#F9DDF3] text-[#8E1F7A] dark:bg-[#8E1F7A]/35 dark:text-[#EBA6DD]",
+  /* Mostaza. */
+  [NEIGHBORHOOD_IDS.LN_PLAZA]: "bg-[#FFF0C2] text-[#75560A] dark:bg-[#75560A]/40 dark:text-[#EED68A]",
+  /* Índigo. */
+  [NEIGHBORHOOD_IDS.LN_BARRIO_NORTE]: "bg-[#E4E1FC] text-[#3F3A9E] dark:bg-[#3F3A9E]/40 dark:text-[#BDB8F5]",
+};
+
+/* Un barrio nuevo que todavía no tiene color propio toma el de la zona de su pueblo. */
+const colorClassOf = (id: string): string | undefined => {
+  const own = NEIGHBORHOOD_COLOR_CLASS[id];
+  if (own) {
+    return own;
+  }
+  const centerId = neighborhoodOf(id)?.populatedCenterId;
+  const zone = NEIGHBORHOODS.find((item) => item.isWholeCenter && item.populatedCenterId === centerId);
+  return zone ? NEIGHBORHOOD_COLOR_CLASS[zone.id] : undefined;
 };
 
 interface INeighborhoodBadgeProps {
@@ -51,7 +72,7 @@ export default function NeighborhoodBadge({ neighborhood, hasIcon = true }: INei
   }
 
   return (
-    <Badge className={cn(NEIGHBORHOOD_COLOR_CLASS[neighborhood.id])}>
+    <Badge className={cn(colorClassOf(neighborhood.id))}>
       {hasIcon && <MapPin aria-hidden />}
       {neighborhood.name}
     </Badge>

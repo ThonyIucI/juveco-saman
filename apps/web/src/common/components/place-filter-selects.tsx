@@ -1,17 +1,28 @@
 import { Label } from "@juveco/ui/components/label";
 import { cn } from "@juveco/ui/lib/utils";
-import { POPULATED_CENTERS, hasNeighborhoods, isKnownPopulatedCenter, neighborhoodsOf } from "@juveco/shared/neighborhoods";
+import {
+  hasNeighborhoods,
+  isKnownPopulatedCenter,
+  neighborhoodLabelOf,
+  neighborhoodsOf,
+} from "@juveco/shared/neighborhoods";
 import { useId } from "react";
 
 import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import Select, { type IOption } from "@/common/components/select";
-import { setActivePopulatedCenter, useActivePopulatedCenter } from "@/common/hooks/use-active-populated-center";
+import {
+  allowedPopulatedCenters,
+  canChooseAllPopulatedCenters,
+  setActivePopulatedCenter,
+  useActivePopulatedCenter,
+} from "@/common/hooks/use-active-populated-center";
 
 const ALL_VALUE = "ALL";
 const ALL_PLACEHOLDER = "Todos";
-const POPULATED_CENTER_OPTIONS: IOption[] = [
-  { value: ALL_VALUE, label: "Todos los pueblos" },
-  ...POPULATED_CENTERS.map((center) => ({ value: center.id, label: center.name })),
+/* Solo los pueblos de quien entró (Thony, 2026-12-10). */
+const populatedCenterOptionsOf = (): IOption[] => [
+  ...(canChooseAllPopulatedCenters() ? [{ value: ALL_VALUE, label: "Todos los pueblos" }] : []),
+  ...allowedPopulatedCenters().map((center) => ({ value: center.id, label: center.name })),
 ];
 
 interface IPlaceFilterSelectsProps {
@@ -39,9 +50,13 @@ export default function PlaceFilterSelects({
 }: IPlaceFilterSelectsProps) {
   const idPrefix = useId();
   const populatedCenterId = useActivePopulatedCenter();
+  const populatedCenterOptions = populatedCenterOptionsOf();
   const isBarrioShown = populatedCenterId !== null && hasNeighborhoods(populatedCenterId);
   const neighborhoodOptions: IOption[] = isBarrioShown
-    ? neighborhoodsOf(populatedCenterId).map(({ id, name }) => ({ value: id, label: name }))
+    ? neighborhoodsOf(populatedCenterId).map((neighborhood) => ({
+        value: neighborhood.id,
+        label: neighborhoodLabelOf(neighborhood),
+      }))
     : [];
 
   const changePopulatedCenter = (value: string) => {
@@ -64,10 +79,10 @@ export default function PlaceFilterSelects({
         <Select
           inputId={`${idPrefix}-center`}
           size="md"
-          options={POPULATED_CENTER_OPTIONS}
+          options={populatedCenterOptions}
           isSearchable={false}
           isHighlighted={populatedCenterId !== null}
-          value={POPULATED_CENTER_OPTIONS.find((option) => option.value === (populatedCenterId ?? ALL_VALUE)) ?? null}
+          value={populatedCenterOptions.find((option) => option.value === (populatedCenterId ?? ALL_VALUE)) ?? null}
           onChange={(option) => changePopulatedCenter(option?.value ?? ALL_VALUE)}
         />
       </div>

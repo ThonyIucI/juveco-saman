@@ -23,6 +23,7 @@ import {
   type INeighborhood,
   NEIGHBORHOODS,
   type TPopulatedCenterId,
+  neighborhoodLabelOf,
   neighborhoodsOf,
   populatedCenterById,
 } from "@juveco/shared/neighborhoods";
@@ -604,9 +605,12 @@ const buildWorkbook = (
   workbook.creator = "Juveco Samán";
   workbook.created = new Date();
 
-  const zones = populatedCenterId ? neighborhoodsOf(populatedCenterId) : NEIGHBORHOODS;
+  /* La zona retirada («La Noria (sin barrio)») sale solo si todavía le quedan viviendas. */
+  const zones = (populatedCenterId ? neighborhoodsOf(populatedCenterId) : NEIGHBORHOODS).filter(
+    (zone) => !zone.isRetired || dwellings.some((dwelling) => dwelling.neighborhood.id === zone.id),
+  );
   const groups: ISheetGroup[] = zones.map((zone) => ({
-    name: zone.name,
+    name: neighborhoodLabelOf(zone),
     dwellings: dwellings.filter((dwelling) => dwelling.neighborhood.id === zone.id),
   }));
   const center = populatedCenterById(populatedCenterId);

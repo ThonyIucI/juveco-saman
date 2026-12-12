@@ -22,8 +22,8 @@ import {
   POPULATED_CENTERS,
   hasNeighborhoods,
   neighborhoodOf,
-  neighborhoodsOf,
   populatedCenterOf,
+  selectableNeighborhoodsOf,
   wholeCenterZoneOf,
 } from "@juveco/shared/neighborhoods";
 import { formatInternationalPhone, phoneError } from "@juveco/shared/phones";
@@ -100,7 +100,7 @@ const OTHER_MATERIAL = "OTHER";
 const POPULATED_CENTER_OPTIONS = POPULATED_CENTERS.map((center) => ({ value: center.id as string, label: center.name }));
 
 const neighborhoodOptionsOf = (populatedCenterId: string) =>
-  neighborhoodsOf(populatedCenterId).map((neighborhood) => ({ value: neighborhood.id, label: neighborhood.name }));
+  selectableNeighborhoodsOf(populatedCenterId).map((neighborhood) => ({ value: neighborhood.id, label: neighborhood.name }));
 
 type TErrors = Partial<Record<string, string>>;
 

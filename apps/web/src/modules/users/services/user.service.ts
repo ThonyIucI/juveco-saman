@@ -10,6 +10,8 @@ export interface IEditAccessPayload {
   email: string;
   password?: string;
   role?: TAssignableRole;
+  /** Los pueblos del brigadista; vacío es todos. Sin él, no se tocan. */
+  populatedCenterIds?: string[];
 }
 
 /** `access` solo el superadmin: `null` quita el acceso; sin `access`, no se toca. */
@@ -24,6 +26,8 @@ export interface IGrantAccessPayload {
   role?: TAssignableRole;
   email: string;
   password: string;
+  /** Los pueblos del brigadista; vacío es todos. */
+  populatedCenterIds?: string[];
 }
 
 /** Alta de una persona; con `access` (solo superadmin) nace ya con su login. */

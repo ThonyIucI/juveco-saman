@@ -29,6 +29,8 @@ export const authClient = createAuthClient({
         role: { type: "string" },
         /* La persona (`users`) a la que apunta el login: es quien vende, cobra, etc. */
         userId: { type: "string", required: false },
+        /* Los pueblos del brigadista; vacío: todos (también lo agrega customSession). */
+        populatedCenterIds: { type: "string[]", required: false },
       },
     }),
   ],

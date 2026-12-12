@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { index, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
+import type { TPopulatedCenterId } from "@juveco/shared/neighborhoods";
 import type { TUserRole } from "@juveco/shared/roles";
 
 import { timestamps } from "./columns";
@@ -28,6 +29,14 @@ export const users = sqliteTable(
     whatsappUsername: text("whatsapp_username"),
     note: text("note"),
     role: text("role").$type<TUserRole>().default("USER").notNull(),
+    /*
+      Los centros poblados en los que trabaja un brigadista, como las tiendas de id-pos (Thony,
+      2026-12-10). Vacío: todos. Al administrador y al superadmin no los limita.
+    */
+    populatedCenterIds: text("populated_center_ids", { mode: "json" })
+      .$type<TPopulatedCenterId[]>()
+      .default([])
+      .notNull(),
     ...timestamps(),
   },
   (table) => [

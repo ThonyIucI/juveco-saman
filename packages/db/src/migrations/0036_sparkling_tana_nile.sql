@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `populated_center_ids` text DEFAULT '[]' NOT NULL;

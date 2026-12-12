@@ -1,4 +1,10 @@
-import { NEIGHBORHOODS, type TPopulatedCenterId, hasNeighborhoods, neighborhoodsOf } from "@juveco/shared/neighborhoods";
+import {
+  NEIGHBORHOODS,
+  type TPopulatedCenterId,
+  hasNeighborhoods,
+  neighborhoodLabelOf,
+  neighborhoodsOf,
+} from "@juveco/shared/neighborhoods";
 
 import type { IOption } from "@/common/components/select";
 
@@ -15,7 +21,7 @@ export interface IPlaceFilter {
 /** «Todos»: los barrios de Samán y los otros pueblos (también para las ventas, que no van por pueblo). */
 export const ALL_PLACES_FILTER: IPlaceFilter = {
   label: "Centro poblado o barrio",
-  options: NEIGHBORHOODS.map(({ id, name }) => ({ value: id, label: name })),
+  options: NEIGHBORHOODS.map((neighborhood) => ({ value: neighborhood.id, label: neighborhoodLabelOf(neighborhood) })),
 };
 
 export const placeFilterOf = (populatedCenterId: TPopulatedCenterId | null): IPlaceFilter | null => {
@@ -27,6 +33,10 @@ export const placeFilterOf = (populatedCenterId: TPopulatedCenterId | null): IPl
   }
   return {
     label: "Barrio",
-    options: neighborhoodsOf(populatedCenterId).map(({ id, name }) => ({ value: id, label: name })),
+    /* Con «La Noria (sin barrio)»: así se encuentra lo registrado antes de sus barrios. */
+    options: neighborhoodsOf(populatedCenterId).map((neighborhood) => ({
+      value: neighborhood.id,
+      label: neighborhoodLabelOf(neighborhood),
+    })),
   };
 };

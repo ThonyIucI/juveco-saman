@@ -102,7 +102,16 @@ export function createAuth() {
         const person = user.userId
           ? ((await db.select().from(users).where(eq(users.id, user.userId)).get()) ?? null)
           : null;
-        return { user: { ...user, role: person?.role ?? null, person }, session };
+        return {
+          user: {
+            ...user,
+            role: person?.role ?? null,
+            /* Los pueblos del brigadista (vacío: todos), para el selector de pueblo de la web. */
+            populatedCenterIds: person?.populatedCenterIds ?? [],
+            person,
+          },
+          session,
+        };
       }, options),
     ],
   });

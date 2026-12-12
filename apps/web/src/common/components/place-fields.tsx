@@ -1,10 +1,9 @@
 import { Label } from "@juveco/ui/components/label";
 import { cn } from "@juveco/ui/lib/utils";
 import {
-  POPULATED_CENTERS,
   hasNeighborhoods,
-  neighborhoodsOf,
   populatedCenterOf,
+  selectableNeighborhoodsOf,
   wholeCenterZoneOf,
 } from "@juveco/shared/neighborhoods";
 import { useEffect, useRef, useState } from "react";
@@ -12,13 +11,16 @@ import { useEffect, useRef, useState } from "react";
 import FieldError from "@/common/components/field-error";
 import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import Select, { type IOption } from "@/common/components/select";
+import { allowedPopulatedCenters } from "@/common/hooks/use-active-populated-center";
 
 const FULL_ROW_CLASS = "sm:col-span-2";
 
-const POPULATED_CENTER_OPTIONS: IOption[] = POPULATED_CENTERS.map((center) => ({ value: center.id, label: center.name }));
+/* Solo los pueblos de quien entró (Thony, 2026-12-10). */
+const populatedCenterOptionsOf = (): IOption[] =>
+  allowedPopulatedCenters().map((center) => ({ value: center.id, label: center.name }));
 
 const neighborhoodOptionsOf = (populatedCenterId: string): IOption[] =>
-  neighborhoodsOf(populatedCenterId).map((neighborhood) => ({ value: neighborhood.id, label: neighborhood.name }));
+  selectableNeighborhoodsOf(populatedCenterId).map((neighborhood) => ({ value: neighborhood.id, label: neighborhood.name }));
 
 interface IPlaceFieldsProps {
   /** El `id` del select del pueblo; el del barrio lleva `-barrio`. */
@@ -83,6 +85,7 @@ export default function PlaceFields({
 
   const isBarrioAsked = populatedCenterId !== "" && hasNeighborhoods(populatedCenterId);
   const neighborhoodOptions = isBarrioAsked ? neighborhoodOptionsOf(populatedCenterId) : [];
+  const populatedCenterOptions = populatedCenterOptionsOf();
   const isInvalid = errors.length > 0;
 
   return (
@@ -93,13 +96,13 @@ export default function PlaceFields({
         </Label>
         <Select
           inputId={id}
-          options={POPULATED_CENTER_OPTIONS}
+          options={populatedCenterOptions}
           placeholder="Elige el centro poblado"
           isClearable={isOptional}
           isDisabled={isDisabled}
           isSearchable={false}
           isInvalid={isInvalid && !isBarrioAsked}
-          value={POPULATED_CENTER_OPTIONS.find((option) => option.value === populatedCenterId) ?? null}
+          value={populatedCenterOptions.find((option) => option.value === populatedCenterId) ?? null}
           onBlur={onBlur}
           onChange={(option) => choosePopulatedCenter(option?.value ?? "")}
         />

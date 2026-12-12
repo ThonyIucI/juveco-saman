@@ -42,6 +42,7 @@ import {
 } from "../lib/user-access";
 import { validateJson } from "../lib/validator";
 import { requireAuth, requireSuperadmin } from "../middleware/require-role";
+import { assertNeighborhoodInScope, filterInScope, placeScopeOf, requireInScope } from "../lib/place-scope";
 
 export const USER_ROUTES = {
   USERS: "/users",
@@ -92,6 +93,13 @@ const assertCanEditAccess = (requester: IRequester, target: TUserRow) => {
 type TDb = ReturnType<typeof createDb>;
 type TUserRow = typeof users.$inferSelect;
 
+/* Por el barrio de la persona: un brigadista con pueblos asignados solo toca a la gente de ellos. */
+const userInScope = requireInScope(
+  async (id) =>
+    (await createDb().select({ neighborhoodId: users.neighborhoodId }).from(users).where(eq(users.id, id)).get())
+      ?.neighborhoodId,
+);
+
 const toUserResource = (row: TUserRow, email: string | null): IUserResource => ({
   id: row.id,
   firstName: row.firstName,
@@ -102,6 +110,7 @@ const toUserResource = (row: TUserRow, email: string | null): IUserResource => (
   whatsappUsername: row.whatsappUsername,
   note: row.note,
   role: row.role,
+  populatedCenterIds: row.populatedCenterIds,
   email,
   createdAt: row.createdAt.toISOString(),
 });
@@ -203,6 +212,7 @@ const matchesByName = async (db: TDb, person: INameMatchQuery, exceptId?: string
  * y eliminan; solo el superadmin da acceso a la app y elige el rol.
  */
 export const userRoutes = new Hono<TAppEnv>()
+  /* Un brigadista con pueblos asignados ve solo a la gente de esos pueblos (Thony, 2026-12-10). */
   .get(USER_ROUTES.USERS, requireAuth, async (context) => {
     const rows = await createDb()
       .select({ user: users, email: authUsers.email })
@@ -211,7 +221,9 @@ export const userRoutes = new Hono<TAppEnv>()
       .orderBy(asc(sql`lower(${users.firstName})`));
     return ok(
       context,
-      rows.map((row) => toUserResource(row.user, row.email)),
+      filterInScope(placeScopeOf(context), rows, (row) => row.user.neighborhoodId).map((row) =>
+        toUserResource(row.user, row.email),
+      ),
     );
   })
 
@@ -266,7 +278,7 @@ export const userRoutes = new Hono<TAppEnv>()
     return ok(context, await lookupDocument(documentNumber));
   })
 
-  .get(USER_ROUTES.USER, requireAuth, async (context) => {
+  .get(USER_ROUTES.USER, requireAuth, userInScope, async (context) => {
     const db = createDb();
     const id = context.req.param("id");
     const row = await findUser(db, id);
@@ -279,6 +291,7 @@ export const userRoutes = new Hono<TAppEnv>()
 
   .post(USER_ROUTES.USERS, requireAuth, validateJson(createUserSchema), async (context) => {
     const { access, ...body } = context.req.valid("json");
+    assertNeighborhoodInScope(placeScopeOf(context), body.neighborhoodId);
     const db = createDb();
 
     if (access && context.var.user.role !== EUserRole.SUPERADMIN) {
@@ -303,9 +316,13 @@ export const userRoutes = new Hono<TAppEnv>()
     }
   })
 
-  .patch(USER_ROUTES.USER, requireAuth, validateJson(updateUserSchema), async (context) => {
+  .patch(USER_ROUTES.USER, requireAuth, userInScope, validateJson(updateUserSchema), async (context) => {
     const id = context.req.param("id");
     const { access, ...body } = context.req.valid("json");
+    /* Tampoco se la puede mudar a un pueblo que no es suyo. */
+    if (body.neighborhoodId !== undefined) {
+      assertNeighborhoodInScope(placeScopeOf(context), body.neighborhoodId);
+    }
     const db = createDb();
 
     const current = await findUser(db, id);
@@ -332,17 +349,29 @@ export const userRoutes = new Hono<TAppEnv>()
         db,
         auth: context.var.auth,
         person,
-        access: { role: access.role ?? EUserRole.ADMIN, email: access.email, password: access.password! },
+        access: {
+          role: access.role ?? EUserRole.ADMIN,
+          email: access.email,
+          password: access.password!,
+          populatedCenterIds: access.populatedCenterIds ?? [],
+        },
       });
       return ok(context, toUserResource(withAccess, access.email));
     }
-    const { role } = access;
-    await updateLogin({ db, auth: context.var.auth, personId: id, email: access.email, password: access.password, role });
-    return ok(context, toUserResource(role ? { ...person, role } : person, access.email));
+    const updated = await updateLogin({
+      db,
+      auth: context.var.auth,
+      personId: id,
+      email: access.email,
+      password: access.password,
+      role: access.role,
+      populatedCenterIds: access.populatedCenterIds,
+    });
+    return ok(context, toUserResource(updated, access.email));
   })
 
   /* Quien entra a la app no se borra desde acá: primero habría que quitarle el acceso. */
-  .delete(USER_ROUTES.USER, requireAuth, async (context) => {
+  .delete(USER_ROUTES.USER, requireAuth, userInScope, async (context) => {
     const id = context.req.param("id");
     const db = createDb();
 

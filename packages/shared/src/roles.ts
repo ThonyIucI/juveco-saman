@@ -41,6 +41,19 @@ export const parseUserRole = (value: string | null | undefined): TUserRole => {
 /** Si el rol puede entrar a la app. */
 export const canSignIn = (role: TUserRole): boolean => role !== EUserRole.USER;
 
+export const POPULATED_CENTER_SCOPE_MESSAGE = "No tienes acceso a ese centro poblado.";
+export const POPULATED_CENTERS_REQUIRED_MESSAGE = "Elige al menos un centro poblado.";
+
+/**
+ * Los centros poblados que ve quien entró (Thony, 2026-12-10): `null` es todos. Solo el
+ * brigadista se limita, y sin ninguno marcado ve todos.
+ */
+export const populatedCenterScopeOf = (person: {
+  role: TUserRole;
+  populatedCenterIds: readonly string[];
+}): readonly string[] | null =>
+  person.role === EUserRole.BRIGADIST && person.populatedCenterIds.length > 0 ? person.populatedCenterIds : null;
+
 /** Si el rol ve todo (proyectos, actividades, finanzas): administrador o superadmin. */
 export const isAdminRole = (role: TUserRole): boolean =>
   role === EUserRole.ADMIN || role === EUserRole.SUPERADMIN;

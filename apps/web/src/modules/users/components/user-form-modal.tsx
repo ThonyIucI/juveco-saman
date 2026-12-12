@@ -63,6 +63,7 @@ import {
   PhoneMatchWarning,
   type TPersonFormApi,
 } from "./person-fields";
+import PopulatedCenterAccessField from "./populated-center-access-field";
 
 const FORM_ID = "user-form";
 /* Subtítulo pequeño de cada sección del formulario (Principal, Contacto, Prioridad). */
@@ -71,7 +72,16 @@ const SECTION_TITLE_CLASS = "text-sm font-semibold text-foreground";
 /* Administrador o brigadista; el superadmin es solo Thony. */
 const ROLE_OPTIONS: IOption[] = ASSIGNABLE_ROLES.map((role) => ({ value: role, label: userRoleLabels[role] }));
 
-const ACCESS_DEFAULTS = { hasAccess: false, role: EUserRole.ADMIN as string, email: "", password: "" };
+const ACCESS_DEFAULTS = {
+  hasAccess: false,
+  role: EUserRole.ADMIN as string,
+  email: "",
+  password: "",
+  populatedCenterIds: [] as string[],
+};
+
+const sameItems = (first: readonly string[], second: readonly string[]) =>
+  first.length === second.length && first.every((item) => second.includes(item));
 
 /*
   Con el switch encendido, el correo es obligatorio. La contraseña también, salvo que ya tenga
@@ -79,7 +89,13 @@ const ACCESS_DEFAULTS = { hasAccess: false, role: EUserRole.ADMIN as string, ema
 */
 const buildFormSchema = (hasLogin: boolean) =>
   personFormSchema
-    .extend({ hasAccess: z.boolean(), role: z.string(), email: z.string(), password: z.string() })
+    .extend({
+      hasAccess: z.boolean(),
+      role: z.string(),
+      email: z.string(),
+      password: z.string(),
+      populatedCenterIds: z.array(z.string()),
+    })
     .superRefine((value, context) => {
       addConditionDetailIssues(value, context);
       if (!value.hasAccess) {
@@ -106,7 +122,19 @@ type TUserFormValues = TPersonFormValues & TAccessValues;
 
 /* Al editar, el switch arranca como está: encendido si ya entra, con su correo y su rol. */
 const buildAccessDefaults = (user?: IUserResource): TAccessValues =>
-  user?.email ? { ...ACCESS_DEFAULTS, hasAccess: true, email: user.email, role: user.role } : ACCESS_DEFAULTS;
+  user?.email
+    ? {
+        ...ACCESS_DEFAULTS,
+        hasAccess: true,
+        email: user.email,
+        role: user.role,
+        populatedCenterIds: [...user.populatedCenterIds],
+      }
+    : ACCESS_DEFAULTS;
+
+/* Solo el brigadista lleva pueblos; vacío es todos. */
+const centersOf = (value: TAccessValues): string[] =>
+  value.role === EUserRole.BRIGADIST ? value.populatedCenterIds : [];
 
 /*
   Qué mandar de acceso al editar: nada si no cambió, `null` si se apagó el switch de alguien
@@ -120,10 +148,17 @@ const toEditAccess = (value: TAccessValues, user: IUserResource): IEditAccessPay
   const email = value.email.trim().toLowerCase();
   const password = value.password || undefined;
   const role = isAssignableRole(value.role) ? value.role : undefined;
-  if (hasLogin && email === user.email && !password && role === user.role) {
+  const populatedCenterIds = centersOf(value);
+  if (
+    hasLogin &&
+    email === user.email &&
+    !password &&
+    role === user.role &&
+    sameItems(populatedCenterIds, user.populatedCenterIds)
+  ) {
     return undefined;
   }
-  return { email, password, role };
+  return { email, password, role, populatedCenterIds };
 };
 
 const WHATSAPP_LABELS: Record<TWhatsAppMode, string> = {
@@ -247,7 +282,12 @@ export default function UserFormModal({
   const createNew = async (value: TUserFormValues) => {
     const access: IGrantAccessPayload | undefined =
       canShowAccess && value.hasAccess && isAssignableRole(value.role)
-        ? { role: value.role, email: value.email.trim().toLowerCase(), password: value.password }
+        ? {
+            role: value.role,
+            email: value.email.trim().toLowerCase(),
+            password: value.password,
+            populatedCenterIds: centersOf(value),
+          }
         : undefined;
     const details = hasDetailsData(value) ? toDetailsPayload(value) : undefined;
     const saved = await CreateUser.handler({ ...toPersonPayload(value), details, access });
@@ -627,6 +667,23 @@ export default function UserFormModal({
                         </div>
                       )}
                     </form.Field>
+                    {/* Solo el brigadista se limita a sus pueblos; sin ninguno marcado, ve todos. */}
+                    <form.Subscribe selector={(state) => state.values.role}>
+                      {(role) =>
+                        role === EUserRole.BRIGADIST && (
+                          <form.Field name="populatedCenterIds">
+                            {(field) => (
+                              <PopulatedCenterAccessField
+                                id={field.name}
+                                className="sm:col-span-2"
+                                value={field.state.value}
+                                onChange={field.handleChange}
+                              />
+                            )}
+                          </form.Field>
+                        )
+                      }
+                    </form.Subscribe>
                   </div>
                 )
               }
