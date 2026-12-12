@@ -2,6 +2,7 @@ import { Button } from "@juveco/ui/components/button";
 import { Skeleton } from "@juveco/ui/components/skeleton";
 import { cn } from "@juveco/ui/lib/utils";
 import { DWELLING_COORDINATE_DECIMALS } from "@juveco/shared/dwellings";
+import { mapCenterOf } from "@juveco/shared/neighborhoods";
 import { LocateFixed, MapPinOff, TriangleAlert } from "lucide-react";
 import { Suspense, lazy, useEffect, useState } from "react";
 
@@ -39,6 +40,30 @@ const geolocationPermissionOf = async (): Promise<PermissionState | null> => {
 */
 let hasExplainedPermission = false;
 
+/*
+  Más lejos que esto del pueblo de la vivienda, el GPS no pone el pin solo: quien llena está en
+  otro lado (transcribiendo desde su casa, Thony 2026-12-12) y el mapa se queda en el pueblo. Los
+  pueblos están a 2–5 km entre sí; 2 km cubre un pueblo entero sin tomar al vecino.
+*/
+const AUTO_LOCATE_MAX_KM = 2;
+const EARTH_RADIUS_KM = 6371;
+
+const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+
+/* Distancia en línea recta (haversine). */
+const distanceKm = (from: ICoordinates, to: ICoordinates): number => {
+  const latitudeDelta = toRadians(to.latitude - from.latitude);
+  const longitudeDelta = toRadians(to.longitude - from.longitude);
+  const a =
+    Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(toRadians(from.latitude)) * Math.cos(toRadians(to.latitude)) * Math.sin(longitudeDelta / 2) ** 2;
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(a));
+};
+
+/* Sin barrio todavía no hay pueblo contra qué comparar: el GPS vale. */
+const isNearDwellingPlace = (found: ICoordinates, neighborhoodId: string | null): boolean =>
+  !neighborhoodId || distanceKm(found, mapCenterOf(neighborhoodId)) <= AUTO_LOCATE_MAX_KM;
+
 interface IDwellingLocationStepProps {
   position: ICoordinates | null;
   /** El barrio o la zona de la vivienda: sin pin, el mapa abre en su pueblo. */
@@ -67,12 +92,13 @@ export default function DwellingLocationStep({
   const [flyTarget, setFlyTarget] = useState<IFlyTarget | null>(null);
   const [isAskOpen, setIsAskOpen] = useState(false);
 
-  const locate = async () => {
+  /* `isAuto`: al entrar al paso. Ahí, lejos del pueblo no se pone el pin; con el botón, siempre. */
+  const locate = async (isAuto = false) => {
     if (CurrentPosition.loading) {
       return;
     }
     const found = await CurrentPosition.handler();
-    if (found) {
+    if (found && (!isAuto || isNearDwellingPlace(found, neighborhoodId))) {
       onChange(found);
       setFlyTarget((previous) => ({ ...found, id: (previous?.id ?? 0) + 1 }));
     }
@@ -87,7 +113,7 @@ export default function DwellingLocationStep({
   const resolveOnEnter = async () => {
     const state = await geolocationPermissionOf();
     if (state === "granted") {
-      await locate();
+      await locate(true);
       return;
     }
     if (state !== "denied" && !hasExplainedPermission) {
@@ -106,7 +132,7 @@ export default function DwellingLocationStep({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button type="button" variant="outline" onClick={locate}>
+        <Button type="button" variant="outline" onClick={() => void locate()}>
           <LocateFixed className={cn(CurrentPosition.loading && "animate-pulse motion-reduce:animate-none")} />
           {CurrentPosition.loading ? "Buscando tu ubicación…" : locateLabel}
         </Button>

@@ -447,22 +447,23 @@ export const userRoutes = new Hono<TAppEnv>()
     validateJson(grantAccessSchema),
     async (context) => {
       const id = context.req.param("id");
-      const { role, email, password } = context.req.valid("json");
+      /* Con los pueblos del brigadista: sin ellos, el acceso quedaba abierto a todos. */
+      const access = context.req.valid("json");
       const db = createDb();
 
       const current = await findUser(db, id);
       if (current.email) {
         throw conflict(`«${fullName(current.user)}» ya tiene acceso.`);
       }
-      await assertEmailAvailable(db, email);
+      await assertEmailAvailable(db, access.email);
 
       const updated = await grantLogin({
         db,
         auth: context.var.auth,
         person: current.user,
-        access: { role, email, password },
+        access,
       });
 
-      return ok(context, toUserResource(updated, email));
+      return ok(context, toUserResource(updated, access.email));
     },
   );

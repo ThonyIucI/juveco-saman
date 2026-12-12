@@ -31,6 +31,8 @@ interface IContributorSearchProps {
   onUserCreated: (user: IUserResource) => void;
   /** «Crear negocio «…»»: quien llama abre la modal del negocio con lo escrito. */
   onStartCreateOrganization: (name: string) => void;
+  /** Tocar la card de un negocio elegido: quien llama abre su modal de edición. */
+  onEditOrganization: (organization: IOrganizationResource) => void;
 }
 
 /* Lucide no trae «tienda con +»: la tienda con un + chico en la esquina, como `UserRoundPlus`. */
@@ -62,35 +64,74 @@ export default function ContributorSearch({
   onChange,
   onUserCreated,
   onStartCreateOrganization,
+  onEditOrganization,
 }: IContributorSearchProps) {
   const listId = useId();
   const [term, setTerm] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const [personValues, setPersonValues] = useState<IPersonInitialValues | null>(null);
+  /* La persona elegida se edita tocando su card, como en `UserSearch`; el negocio, igual. */
+  const [editTarget, setEditTarget] = useState<IUserResource | null>(null);
 
   if (value) {
     const isOrganization = value.kind === "ORGANIZATION";
     const title = isOrganization ? value.organization.name : fullName(value.user);
     const OrganizationIcon = isOrganization ? organizationIconOf(value.organization) : null;
+    const openEdit = () => {
+      if (value.kind === "PERSON") {
+        setEditTarget(value.user);
+      } else {
+        onEditOrganization(value.organization);
+      }
+    };
     return (
-      <div className="flex items-center gap-3 rounded-lg bg-primary/8 px-3 py-2 ring-1 ring-primary/20">
-        {OrganizationIcon ? (
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-            <OrganizationIcon className="size-5" />
-          </span>
-        ) : (
-          <InitialsAvatar name={title} color={avatarColorOf(title)} />
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 font-heading font-medium wrap-anywhere text-foreground">{title}</p>
-          {isOrganization && value.owner && (
-            <p className="text-sm text-muted-foreground">de {fullName(value.owner)}</p>
-          )}
+      <>
+        <div className="flex items-center gap-3 rounded-lg bg-primary/8 px-3 py-2 ring-1 ring-primary/20">
+          {/* `div` con rol de botón: adentro van párrafos, que un `<button>` no admite. */}
+          <div
+            role="button"
+            tabIndex={0}
+            title={isOrganization ? "Editar negocio" : "Editar persona"}
+            aria-label={`Editar a ${title}`}
+            onClick={openEdit}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                openEdit();
+              }
+            }}
+            className="-m-1 flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md p-1 text-left outline-none hover:bg-primary/5 focus-visible:ring-4 focus-visible:ring-ring/30"
+          >
+            {OrganizationIcon ? (
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <OrganizationIcon className="size-5" />
+              </span>
+            ) : (
+              <InitialsAvatar name={title} color={avatarColorOf(title)} />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="line-clamp-2 font-heading font-medium wrap-anywhere text-foreground">{title}</p>
+              {isOrganization && value.owner && (
+                <p className="text-sm text-muted-foreground">de {fullName(value.owner)}</p>
+              )}
+            </div>
+          </div>
+          <IconButton label="Cambiar quién apoya" onClick={() => onChange(null)}>
+            <X />
+          </IconButton>
         </div>
-        <IconButton label="Cambiar quién apoya" onClick={() => onChange(null)}>
-          <X />
-        </IconButton>
-      </div>
+
+        {/* Al guardar, la lista se entera y la card muestra los datos nuevos. */}
+        <UserFormModal
+          open={editTarget !== null}
+          user={editTarget ?? undefined}
+          onSaved={(saved) => {
+            onUserCreated(saved);
+            onChange({ kind: "PERSON", user: saved });
+          }}
+          onClose={() => setEditTarget(null)}
+        />
+      </>
     );
   }
 

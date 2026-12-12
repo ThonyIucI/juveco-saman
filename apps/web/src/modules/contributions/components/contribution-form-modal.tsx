@@ -121,6 +121,8 @@ export default function ContributionFormModal({
   const SaveContribution = useSaveContribution();
   const SaveOrganization = useUserOrganizations();
   const [organizationDraft, setOrganizationDraft] = useState<string | null>(null);
+  /* El negocio elegido, abierto para corregirle el nombre u otro dato. */
+  const [organizationEdit, setOrganizationEdit] = useState<IOrganizationResource | null>(null);
   const [articleDraft, setArticleDraft] = useState<{ index: number; name: string } | null>(null);
 
   const form = useForm({
@@ -211,6 +213,7 @@ export default function ContributionFormModal({
                     onChange={chooseContributor}
                     onUserCreated={onUserCreated}
                     onStartCreateOrganization={setOrganizationDraft}
+                    onEditOrganization={setOrganizationEdit}
                   />
                   <FieldError errors={field.state.meta.errors} />
                 </div>
@@ -457,6 +460,20 @@ export default function ContributionFormModal({
           form.setFieldValue("organizationId", organization.id);
         }}
         onClose={() => setOrganizationDraft(null)}
+      />
+
+      {/* Al guardar, la lista de negocios se entera y la card muestra el nombre nuevo. */}
+      <OrganizationFormModal
+        open={organizationEdit !== null}
+        organization={organizationEdit ?? undefined}
+        ownerName={contributor?.kind === "ORGANIZATION" && contributor.owner ? fullName(contributor.owner) : undefined}
+        onSubmit={(payload) =>
+          organizationEdit
+            ? SaveOrganization.saveHandler(organizationEdit.ownerUserId, payload, organizationEdit)
+            : Promise.resolve(null)
+        }
+        onSaved={onOrganizationSaved}
+        onClose={() => setOrganizationEdit(null)}
       />
 
       <ArticleFormModal
