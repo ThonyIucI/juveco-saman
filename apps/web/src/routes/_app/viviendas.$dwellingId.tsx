@@ -13,7 +13,7 @@ import {
 import { type IFamilyMemberResource, type IFamilyResource, NEW_FAMILY, familyNameOf } from "@juveco/shared/families";
 import { fullName } from "@juveco/shared/people";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { BrickWall, Droplet, House, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Share2, Signpost, UserCheck, Zap } from "lucide-react";
+import { BrickWall, Droplet, House, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Share2, Signpost, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
@@ -29,6 +29,7 @@ import DwellingPhotoManager from "@/modules/dwellings/components/dwelling-photo-
 import DwellingStatusBadge from "@/modules/dwellings/components/dwelling-status-badge";
 import MemberFormModal from "@/modules/dwellings/components/member-form-modal";
 import MemberList from "@/modules/dwellings/components/member-list";
+import { CensusHistoryRows } from "@/modules/census/components/census-history";
 import ShareSummaryModal from "@/modules/census/components/share-summary-modal";
 import { approvedMessageOf } from "@/modules/census/utils/summary-share";
 import { useDeleteFamily } from "@/modules/dwellings/hooks/use-delete-family";
@@ -251,10 +252,8 @@ function DwellingPage() {
                       <MissingValue>Sin marcar</MissingValue>
                     )}
                   </DataRow>
-                  {/* Quien la registró o, si vino de afuera, quien la aprobó (Thony, 2026-12-13). */}
-                  <DataRow icon={UserCheck} label="Responsable">
-                    {dwelling.registeredByName ?? <MissingValue>Sin dato</MissingValue>}
-                  </DataRow>
+                  {/* Quién la llenó, la aprobó o la registró, y cuándo (Thony, 2026-12-13). */}
+                  <CensusHistoryRows history={dwelling.history} />
                 </div>
                 {dwelling.note && (
                   <p className="border-t border-border py-3 text-sm whitespace-pre-line text-foreground">{dwelling.note}</p>

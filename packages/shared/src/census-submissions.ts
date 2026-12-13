@@ -1,3 +1,4 @@
+import type { ICensusEventResource } from "./census-events";
 import type { IDwellingInput } from "./dwellings";
 import type { EFamilyRelationship, IFamilyContact, IFamilyLivelihood } from "./families";
 import type { INeighborhood } from "./neighborhoods";
@@ -165,6 +166,8 @@ export interface ICensusSubmissionDetailResource extends ICensusSubmissionResour
   reviewedAt: string | null;
   /** La vivienda creada al aprobar. */
   dwellingId: string | null;
+  /** Quién la envió, la puso en revisión, la rechazó o la aprobó, y cuándo. */
+  history: ICensusEventResource[];
 }
 
 /**

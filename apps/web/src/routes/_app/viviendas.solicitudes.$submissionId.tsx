@@ -20,6 +20,7 @@ import {
   wallMaterialText,
   waterSourceText,
 } from "@juveco/shared/dwellings";
+import { ECensusEventType } from "@juveco/shared/census-events";
 import { neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import { type IPhone, formatInternationalPhone } from "@juveco/shared/phones";
@@ -58,6 +59,7 @@ import WhatsAppButton from "@/common/components/whatsapp-button";
 import { useBoolean } from "@/common/hooks/use-boolean";
 import { useChromeHidden } from "@/common/hooks/use-chrome-hidden";
 import { formatShortDate } from "@/common/utils/format-date";
+import { lastActorOf } from "@/modules/census/components/census-history";
 import CensusPersonModal, { type ITakenPhone, phoneKeyOf } from "@/modules/census/components/census-person-modal";
 import RejectSubmissionModal from "@/modules/census/components/reject-submission-modal";
 import ShareSummaryModal from "@/modules/census/components/share-summary-modal";
@@ -331,8 +333,11 @@ function ContactRow({ icon: Icon, label, name, phone }: IContactRowProps) {
 
 /* Ya revisada: qué pasó con ella. */
 function ReviewOutcome({ submission }: { submission: ICensusSubmissionDetailResource }) {
-  const reviewedOn = submission.reviewedAt ? ` el ${formatShortDate(submission.reviewedAt)}` : "";
-  if (submission.status === ECensusSubmissionStatus.REJECTED) {
+  const isRejected = submission.status === ECensusSubmissionStatus.REJECTED;
+  /* Quién la revisó, del registro de movimientos (Thony, 2026-12-13). */
+  const reviewer = lastActorOf(submission.history, isRejected ? ECensusEventType.REJECTED : ECensusEventType.APPROVED);
+  const reviewedOn = `${submission.reviewedAt ? ` el ${formatShortDate(submission.reviewedAt)}` : ""}${reviewer ? ` por ${reviewer}` : ""}`;
+  if (isRejected) {
     return (
       <div className="rounded-lg bg-muted px-4 py-3 text-sm">
         <p className="font-semibold text-foreground">Rechazada{reviewedOn}</p>

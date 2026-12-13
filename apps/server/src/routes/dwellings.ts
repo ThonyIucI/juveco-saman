@@ -1,4 +1,5 @@
 import { createDb } from "@juveco/db";
+import { censusEvents } from "@juveco/db/schema/census-events";
 import { dwellings } from "@juveco/db/schema/dwellings";
 import { families, familyMembers } from "@juveco/db/schema/families";
 import {
@@ -8,11 +9,13 @@ import {
   dwellingCodeTakenMessage,
   dwellingHasFamiliesMessage,
 } from "@juveco/shared/dwellings";
+import { ECensusEventType } from "@juveco/shared/census-events";
 import { isKnownNeighborhood } from "@juveco/shared/neighborhoods";
 import { EUserRole } from "@juveco/shared/roles";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 
+import { censusEventValues } from "../lib/census-events";
 import { moveDwelling, nextCodeOf } from "../lib/dwelling-codes";
 import { addMember, addMembers, removeMember, updateMember } from "../lib/dwelling-members";
 import {
@@ -171,10 +174,14 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     }
 
     const id = newId();
-    /* Quien la registra en el panel se responsabiliza por ella (Thony, 2026-12-13). */
-    await db
-      .insert(dwellings)
-      .values({ id, ...body, localSequence: sequence, registeredBy: context.get("user").id });
+    /* Quien la registra en el panel se responsabiliza por ella y queda en su historia (Thony, 2026-12-13). */
+    const userId = context.get("user").id;
+    await db.batch([
+      db.insert(dwellings).values({ id, ...body, localSequence: sequence, registeredBy: userId }),
+      db
+        .insert(censusEvents)
+        .values(censusEventValues({ type: ECensusEventType.REGISTERED, userId, dwellingId: id })),
+    ]);
 
     return ok(context, await findDwellingDetail(db, id), 201);
   })

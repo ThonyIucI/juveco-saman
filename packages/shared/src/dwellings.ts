@@ -6,6 +6,7 @@
  * Todo es dato **actual**, sin historial. El estado y el material son listas fijas con su
  * etiqueta: renombrarlas no toca el resto.
  */
+import type { ICensusEventResource } from "./census-events";
 import type { IFamilyResource } from "./families";
 import type { INeighborhood } from "./neighborhoods";
 import type { IPhone } from "./phones";
@@ -365,6 +366,8 @@ export interface IDwellingResource extends IDwellingInput {
    * quien aprobó la solicitud. `null` en las antiguas del panel (Thony, 2026-12-13).
    */
   registeredByName: string | null;
+  /** De dónde salió: quién la llenó, la aprobó o la registró, y cuándo; lo más antiguo primero. */
+  history: ICensusEventResource[];
   createdAt: string;
 }
 

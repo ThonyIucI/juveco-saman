@@ -255,7 +255,7 @@ export const censusSubmissionRoutes = new Hono<TAppEnv>()
   .post(CENSUS_ROUTES.NOTIFIED, requireAuth, submissionInScope, async (context) => {
     const db = createDb();
     const id = context.req.param("id");
-    await markSubmissionNotified(db, id);
+    await markSubmissionNotified(db, id, context.get("user").id);
     return ok(context, await findSubmissionDetail(db, id));
   })
 

@@ -3,9 +3,9 @@ import { Skeleton } from "@juveco/ui/components/skeleton";
 import type { IDwellingResource } from "@juveco/shared/dwellings";
 
 import NeighborhoodBadge from "@/common/components/neighborhood-badge";
-import PersonAvatarHint from "@/common/components/person-avatar-hint";
 import RowActions, { type IRowAction } from "@/common/components/row-actions";
 import { FADE_IN_CLASS } from "@/common/constants/motion";
+import { DwellingResponsibleAvatar } from "@/modules/census/components/census-history";
 import { familyCountLabel, headNamesLabel, memberCountLabel } from "@/modules/dwellings/utils/dwellings";
 
 import DwellingStatusBadge from "./dwelling-status-badge";
@@ -80,14 +80,7 @@ export default function DwellingCardList({ dwellings, isLoading, buildActions, o
           <div className="flex items-center justify-between gap-2 p-3">
             <div className="flex items-center gap-2">
               {/* Quién se responsabiliza (Thony, 2026-12-13); tocarlo muestra el nombre sin abrir la vivienda. */}
-              {dwelling.registeredByName && (
-                <div className="flex" onClick={(event) => event.stopPropagation()}>
-                  <PersonAvatarHint
-                    name={dwelling.registeredByName}
-                    hint={`Responsable: ${dwelling.registeredByName}`}
-                  />
-                </div>
-              )}
+              <DwellingResponsibleAvatar dwelling={dwelling} />
               <span className="text-sm text-muted-foreground">{memberCountLabel(dwelling.memberCount)}</span>
               {/* Las familias solo se dicen cuando hay más de una. */}
               {dwelling.familyCount > 1 && <Badge color="primary">{familyCountLabel(dwelling.familyCount)}</Badge>}

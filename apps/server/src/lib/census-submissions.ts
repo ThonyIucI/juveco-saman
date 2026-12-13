@@ -1,8 +1,10 @@
 import type { createDb } from "@juveco/db";
+import { censusEvents } from "@juveco/db/schema/census-events";
 import { censusSubmissions } from "@juveco/db/schema/census-submissions";
 import { dwellings } from "@juveco/db/schema/dwellings";
 import { families, familyMembers } from "@juveco/db/schema/families";
 import { users } from "@juveco/db/schema/users";
+import { ECensusEventType } from "@juveco/shared/census-events";
 import {
   CENSUS_MERGE_DUPLICATE_MESSAGE,
   CENSUS_MERGE_INVALID_MESSAGE,
@@ -30,6 +32,7 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 
 import { findCandidates, mergedPersonBody } from "./census-candidates";
+import { censusEventValues, loadSubmissionHistory } from "./census-events";
 import type {
   TCensusDwellingUpdateBody,
   TCensusMembersUpdateBody,
@@ -96,18 +99,23 @@ export const createSubmission = async (
   /* Lo validado por zod deja opcionales (`undefined`) que el tipo guardado escribe como `null`. */
   const payload = submitted as TPayload;
   const id = newId();
-  await db.insert(censusSubmissions).values({
-    id,
-    neighborhoodId: payload.dwelling.neighborhoodId,
-    payload,
-    headName: headNameOf(payload),
-    memberCount: payload.members.length,
-    submitterName: author.name,
-    submitterCountryPrefix: author.phone?.countryPrefix ?? null,
-    submitterPhone: author.phone?.number ?? null,
-    submittedBy: author.userId,
-    ipHash,
-  });
+  await db.batch([
+    db.insert(censusSubmissions).values({
+      id,
+      neighborhoodId: payload.dwelling.neighborhoodId,
+      payload,
+      headName: headNameOf(payload),
+      memberCount: payload.members.length,
+      submitterName: author.name,
+      submitterCountryPrefix: author.phone?.countryPrefix ?? null,
+      submitterPhone: author.phone?.number ?? null,
+      submittedBy: author.userId,
+      ipHash,
+    }),
+    db
+      .insert(censusEvents)
+      .values(censusEventValues({ type: ECensusEventType.SUBMITTED, userId: author.userId, submissionId: id })),
+  ]);
   return id;
 };
 
@@ -280,6 +288,7 @@ export const findSubmissionDetail = async (db: TDb, id: string): Promise<ICensus
     rejectReason: row.rejectReason,
     reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
     dwellingId: row.dwellingId,
+    history: await loadSubmissionHistory(db, id),
   };
 };
 
@@ -294,16 +303,19 @@ const assertPending = (row: TSubmissionRow) => {
  * Ya se le mandó a la familia el mensaje para que confirme sus datos: pasa a «En revisión» hasta
  * que se apruebe o se rechace. Si ya lo estaba, no cambia nada.
  */
-export const markSubmissionNotified = async (db: TDb, id: string): Promise<void> => {
+export const markSubmissionNotified = async (db: TDb, id: string, userId: string): Promise<void> => {
   const row = await findSubmissionRow(db, id);
   assertPending(row);
   if (row.status === ECensusSubmissionStatus.IN_REVIEW) {
     return;
   }
-  await db
-    .update(censusSubmissions)
-    .set({ status: ECensusSubmissionStatus.IN_REVIEW })
-    .where(and(eq(censusSubmissions.id, id), eq(censusSubmissions.status, ECensusSubmissionStatus.PENDING)));
+  await db.batch([
+    db
+      .update(censusSubmissions)
+      .set({ status: ECensusSubmissionStatus.IN_REVIEW })
+      .where(and(eq(censusSubmissions.id, id), eq(censusSubmissions.status, ECensusSubmissionStatus.PENDING))),
+    db.insert(censusEvents).values(censusEventValues({ type: ECensusEventType.IN_REVIEW, userId, submissionId: id })),
+  ]);
 };
 
 /*
@@ -490,6 +502,12 @@ export const approveSubmission = async (
       .update(censusSubmissions)
       .set({ status: ECensusSubmissionStatus.APPROVED, reviewedBy: reviewerId, reviewedAt: new Date(), dwellingId })
       .where(eq(censusSubmissions.id, id)),
+    /* Con las dos llaves: une la historia de la solicitud con la de la vivienda. */
+    db
+      .insert(censusEvents)
+      .values(
+        censusEventValues({ type: ECensusEventType.APPROVED, userId: reviewerId, submissionId: id, dwellingId }),
+      ),
   ];
   const [first, ...rest] = statements;
   await db.batch([first!, ...rest]);
@@ -590,16 +608,23 @@ export const removeSubmissionPhoto = async (db: TDb, id: string, fileId: string)
 export const rejectSubmission = async (db: TDb, id: string, reviewerId: string, reason: string): Promise<void> => {
   const row = await findSubmissionRow(db, id);
   assertPending(row);
-  await db
-    .update(censusSubmissions)
-    .set({
-      status: ECensusSubmissionStatus.REJECTED,
-      reviewedBy: reviewerId,
-      reviewedAt: new Date(),
-      rejectReason: reason,
-      photosFolderId: null,
-    })
-    .where(eq(censusSubmissions.id, id));
+  await db.batch([
+    db
+      .update(censusSubmissions)
+      .set({
+        status: ECensusSubmissionStatus.REJECTED,
+        reviewedBy: reviewerId,
+        reviewedAt: new Date(),
+        rejectReason: reason,
+        photosFolderId: null,
+      })
+      .where(eq(censusSubmissions.id, id)),
+    db
+      .insert(censusEvents)
+      .values(
+        censusEventValues({ type: ECensusEventType.REJECTED, userId: reviewerId, submissionId: id, note: reason }),
+      ),
+  ]);
   /* Rechazada, sus fotos no se usan: a la papelera de Drive (se pueden recuperar 30 días). */
   const { photosFolderId } = row;
   if (photosFolderId) {

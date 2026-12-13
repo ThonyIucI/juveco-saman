@@ -4,10 +4,10 @@ import type { IDwellingResource } from "@juveco/shared/dwellings";
 import type { ReactNode } from "react";
 
 import NeighborhoodBadge from "@/common/components/neighborhood-badge";
-import PersonAvatarHint from "@/common/components/person-avatar-hint";
 import RowActions, { type IRowAction } from "@/common/components/row-actions";
 import { FADE_IN_CLASS } from "@/common/constants/motion";
 import { formatTableDate, formatTableTime } from "@/common/utils/format-date";
+import { DwellingResponsibleAvatar } from "@/modules/census/components/census-history";
 import { dwellingCountsLabel, headNamesLabel } from "@/modules/dwellings/utils/dwellings";
 
 import DwellingStatusBadge from "./dwelling-status-badge";
@@ -16,7 +16,7 @@ const SKELETON_COUNT = 6;
 const COLUMN_COUNT = 6;
 
 /**
- * Cuándo se registró y quién se responsabiliza, en iniciales con su nombre en la burbuja, como el
+ * Cuándo se registró y quién se responsabiliza, en iniciales con su historia en la burbuja, como el
  * historial de id-pos (Thony, 2026-12-13). Sin responsable (las antiguas del panel), un guion.
  */
 function RegisteredCell({ dwelling }: { dwelling: IDwellingResource }) {
@@ -27,10 +27,7 @@ function RegisteredCell({ dwelling }: { dwelling: IDwellingResource }) {
         <span className="block">{formatTableTime(dwelling.createdAt)}</span>
       </span>
       {dwelling.registeredByName ? (
-        /* Como `RowActions`: tocar las iniciales muestra el nombre sin abrir la vivienda. */
-        <div className="flex" onClick={(event) => event.stopPropagation()}>
-          <PersonAvatarHint name={dwelling.registeredByName} hint={`Responsable: ${dwelling.registeredByName}`} />
-        </div>
+        <DwellingResponsibleAvatar dwelling={dwelling} />
       ) : (
         <span aria-label="Sin responsable" className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
           -

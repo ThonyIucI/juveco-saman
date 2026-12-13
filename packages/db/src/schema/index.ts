@@ -7,6 +7,7 @@ export * from "./activity-items";
 export * from "./activity-teams";
 export * from "./articles";
 export * from "./auth";
+export * from "./census-events";
 export * from "./census-submissions";
 export * from "./contributions";
 export * from "./dwellings";

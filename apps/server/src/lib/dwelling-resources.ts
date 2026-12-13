@@ -4,6 +4,7 @@ import { dwellings } from "@juveco/db/schema/dwellings";
 import { families, familyMembers } from "@juveco/db/schema/families";
 import { userConditions, userProfiles } from "@juveco/db/schema/user-profiles";
 import { users } from "@juveco/db/schema/users";
+import type { ICensusEventResource } from "@juveco/shared/census-events";
 import { ageOn, todayInLima } from "@juveco/shared/dates";
 import {
   EMPTY_AGE_COUNTS,
@@ -31,6 +32,7 @@ import {
 } from "@juveco/shared/user-profiles";
 import { desc, eq } from "drizzle-orm";
 
+import { loadDwellingHistories } from "./census-events";
 import { notFound } from "./errors";
 import { toPhoneResource } from "./phone-input";
 
@@ -228,19 +230,23 @@ const summarize = (rows: IMemberRow[], conditions: Map<string, EUserCondition[]>
   hasContact: [...groupBy(rows, (row) => row.family.id).values()].every(isFamilyReachable),
 });
 
-/** La vivienda con el nombre de quien se responsabiliza por ella. */
-type TDwellingListRow = TDwellingRow & { registeredByName: string | null };
+/** La vivienda con quien se responsabiliza por ella y su historia. */
+type TDwellingListRow = TDwellingRow & { registeredByName: string | null; history: ICensusEventResource[] };
 
-/* Las viviendas (o una, con `id`) con quien la registró o aprobó, en la misma lectura. */
+/* Las viviendas (o una, con `id`) con quien la registró o aprobó y su historia: dos lecturas en total. */
 const selectDwellingRows = async (db: TDb, id?: string): Promise<TDwellingListRow[]> => {
   const query = db
     .select({ dwelling: dwellings, registrar: users })
     .from(dwellings)
     .leftJoin(users, eq(users.id, dwellings.registeredBy));
-  const rows = await (id ? query.where(eq(dwellings.id, id)) : query);
+  const [rows, histories] = await Promise.all([
+    id ? query.where(eq(dwellings.id, id)) : query,
+    loadDwellingHistories(db, id),
+  ]);
   return rows.map(({ dwelling, registrar }) => ({
     ...dwelling,
     registeredByName: registrar ? fullName(registrar) : null,
+    history: histories.get(dwelling.id) ?? [],
   }));
 };
 
@@ -266,6 +272,7 @@ const toDwellingResource = (row: TDwellingListRow, summary: TDwellingSummary): I
   note: row.note,
   photoCount: row.photoCount,
   registeredByName: row.registeredByName,
+  history: row.history,
   createdAt: row.createdAt.toISOString(),
   ...summary,
 });
