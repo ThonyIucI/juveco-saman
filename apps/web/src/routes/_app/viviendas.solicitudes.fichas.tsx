@@ -15,6 +15,7 @@ import {
 } from "@/modules/census/services/census.service";
 import { submissionSheetsOf } from "@/modules/census/utils/submission-sheets";
 import CensusSheet from "@/modules/dwellings/components/census-sheet";
+import CensusSheetsPreview from "@/modules/dwellings/components/census-sheets-preview";
 import CensusSheetsSkeleton from "@/modules/dwellings/components/census-sheets-skeleton";
 import { useDwellingsPhotos } from "@/modules/dwellings/hooks/use-dwellings-photos";
 import type { ICensusEvent } from "@/modules/dwellings/utils/census-event";
@@ -112,7 +113,7 @@ function SubmissionSheetsPage() {
             {`No hay solicitudes pendientes ni en revisión en ${placeName}.`}
           </p>
         ) : (
-          <div className="mx-auto max-w-[297mm] space-y-6 p-4 text-[11px] text-black print:max-w-none print:space-y-0 print:p-0">
+          <CensusSheetsPreview>
             {sheets.map((sheet) => (
               <CensusSheet
                 key={sheet.key}
@@ -127,7 +128,7 @@ function SubmissionSheetsPage() {
                 contact={sheet.contact}
               />
             ))}
-          </div>
+          </CensusSheetsPreview>
         )}
       </Loadable>
     </div>

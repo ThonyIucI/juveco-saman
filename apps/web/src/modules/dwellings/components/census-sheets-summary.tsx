@@ -120,7 +120,7 @@ export default function CensusSheetsSummary({
   }));
 
   return (
-    <section className="census-sheet-page rounded-sm bg-white p-8 shadow-sm">
+    <section className="census-sheet-page rounded-sm bg-white p-[10mm] shadow-sm">
       <header className="census-sheet-title mb-4 rounded-sm bg-[#002060] px-4 py-2.5 text-white">
         <h2 className="text-base font-bold tracking-wide">RESUMEN</h2>
       </header>
@@ -143,7 +143,7 @@ export default function CensusSheetsSummary({
         <p className="mb-6">Sin filtros: todas las viviendas registradas.</p>
       )}
 
-      {/* Centrada y con el total sombreado debajo de los títulos, como la referencia (Thony, 2026-12-13). */}
+      {/* Centrada, con el total sombreado al final (Thony, 2026-12-13). */}
       <table className="mx-auto w-full max-w-xl table-fixed border-collapse">
         <thead>
           <tr>
@@ -154,17 +154,17 @@ export default function CensusSheetsSummary({
           </tr>
         </thead>
         <tbody>
-          {/* `census-sheet-title` imprime el sombreado: sin él el navegador quita el fondo. */}
-          <tr className="census-sheet-title bg-neutral-200 font-bold">
-            <td className={CELL}>Total</td>
-            <CountCells counts={countsOf(dwellings)} />
-          </tr>
           {statusRows.map((row) => (
             <tr key={row.status}>
               <td className={CELL}>{dwellingStatusLabels[row.status]}</td>
               <CountCells counts={row.counts} />
             </tr>
           ))}
+          {/* Al final y sombreado. `census-sheet-title` imprime el fondo: sin él el navegador lo quita. */}
+          <tr className="census-sheet-title bg-neutral-200 font-bold">
+            <td className={CELL}>Total</td>
+            <CountCells counts={countsOf(dwellings)} />
+          </tr>
         </tbody>
       </table>
 

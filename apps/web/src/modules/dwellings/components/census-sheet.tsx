@@ -224,7 +224,8 @@ export default function CensusSheet({
   ].filter((item) => item.value !== "");
 
   return (
-    <section className="census-sheet-page rounded-sm bg-white p-8 shadow-sm">
+    /* El borde de 10 mm es el margen de la hoja impresa: en pantalla se ve igual que en papel. */
+    <section className="census-sheet-page rounded-sm bg-white p-[10mm] shadow-sm">
       {/* La franja marca dónde empieza cada familia. */}
       {/*
         La franja azul con el título y, al lado y fuera de ella, la etiqueta de la vivienda con el

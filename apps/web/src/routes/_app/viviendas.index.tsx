@@ -10,7 +10,6 @@ import {
   House,
   Inbox,
   List,
-  Loader2,
   Map as MapIcon,
   Pencil,
   Plus,
@@ -44,15 +43,13 @@ import {
   DwellingFiltersModal,
   DwellingStatusFilter,
 } from "@/modules/dwellings/components/dwelling-filters";
-import CensusReportModal, { type TCensusReportFormat } from "@/modules/dwellings/components/census-report-modal";
 import DwellingFormModal from "@/modules/dwellings/components/dwelling-form-modal";
 import DwellingMapView, { DWELLING_MAP_HEIGHT_CLASS } from "@/modules/dwellings/components/dwelling-map-view";
 import DwellingTable from "@/modules/dwellings/components/dwelling-table";
 import { useListCensusSubmissions } from "@/modules/census/hooks/use-census-submissions";
 import { useDeleteDwelling } from "@/modules/dwellings/hooks/use-delete-dwelling";
-import { useExportDwellings } from "@/modules/dwellings/hooks/use-export-dwellings";
 import { useListDwellings } from "@/modules/dwellings/hooks/use-list-dwellings";
-import type { ICensusEvent } from "@/modules/dwellings/utils/census-event";
+import { loadCensusEvent } from "@/modules/dwellings/utils/census-event";
 import { toDwellingFilterSearch } from "@/modules/dwellings/utils/dwelling-filter-search";
 import {
   EMPTY_DWELLING_FILTERS,
@@ -89,14 +86,12 @@ function DwellingsPage() {
   const ListDwellings = useListDwellings();
   const DeleteDwelling = useDeleteDwelling();
   const ListSubmissions = useListCensusSubmissions();
-  const ExportDwellings = useExportDwellings();
   const showForm = useBoolean();
   const [editTarget, setEditTarget] = useState<IDwellingResource | undefined>();
   const [deleteTarget, setDeleteTarget] = useState<IDwellingResource | null>(null);
   /* Siguen puestos al volver a la lista, hasta cerrar la pestaña (Thony, 2026-11-29). */
   const [filters, setFilters] = useSessionState<IDwellingFilters>(FILTERS_STORAGE_KEY, EMPTY_DWELLING_FILTERS);
   const showFilters = useBoolean();
-  const showReport = useBoolean();
   /* «Listado | Mapa» (Thony, 2026-11-29): también se recuerda hasta cerrar la pestaña. */
   const [{ view }, setViewState] = useSessionState<{ view: TDwellingView }>(VIEW_STORAGE_KEY, { view: "list" });
   const isMapView = view === "map";
@@ -172,22 +167,12 @@ function DwellingsPage() {
   );
 
   /*
-    Todo el padrón del pueblo elegido, con o sin filtros: se filtra dentro del Excel (Thony,
-    2026-11-29). Antes, una ventana para elegir Excel o fichas y los datos del evento (2026-12-01).
+    Directo a la vista previa de las fichas (Thony, 2026-12-13): casi todos piden fichas. Ahí están
+    los datos del evento y el Excel. Antes, una ventana para elegir Excel o fichas (2026-12-01).
   */
   const renderExportButton = (size: "md" | "lg") => (
-    <IconButton
-      label={ExportDwellings.loading ? "Preparando el Excel…" : "Descargar padrón o fichas"}
-      size={size}
-      isBordered
-      disabled={ExportDwellings.loading}
-      onClick={showReport.on}
-    >
-      {ExportDwellings.loading ? (
-        <Loader2 className="animate-spin motion-reduce:animate-none" />
-      ) : (
-        <DownloadIcon />
-      )}
+    <IconButton label="Descargar fichas o padrón" size={size} isBordered onClick={openSheets}>
+      <DownloadIcon />
     </IconButton>
   );
 
@@ -208,26 +193,19 @@ function DwellingsPage() {
     />
   );
 
-  /* El Excel se descarga acá; las fichas se abren en su página, lista para imprimir. */
-  const downloadReport = async (format: TCensusReportFormat, event: ICensusEvent) => {
-    if (format === "sheets") {
-      showReport.off();
-      navigate({
-        to: "/viviendas/fichas",
-        /* Con los filtros de la lista: se imprime lo que se está viendo (Thony, 2026-12-13). */
-        search: {
-          ...toDwellingFilterSearch(effectiveFilters),
-          centro: populatedCenterId ?? undefined,
-          emergencia: event.emergencyType || undefined,
-          fecha: event.eventDate || undefined,
-          hora: event.eventTime || undefined,
-        },
-      });
-      return;
-    }
-    if (await ExportDwellings.handler(populatedCenterId, event)) {
-      showReport.off();
-    }
+  /* Con los filtros de la lista (se imprime lo que se está viendo) y los últimos datos del evento. */
+  const openSheets = () => {
+    const event = loadCensusEvent();
+    navigate({
+      to: "/viviendas/fichas",
+      search: {
+        ...toDwellingFilterSearch(effectiveFilters),
+        centro: populatedCenterId ?? undefined,
+        emergencia: event.emergencyType || undefined,
+        fecha: event.eventDate || undefined,
+        hora: event.eventTime || undefined,
+      },
+    });
   };
 
   const openDetail = (dwelling: IDwellingResource) =>
@@ -443,14 +421,6 @@ function DwellingsPage() {
         resultCount={visible.length}
         onChange={handleFiltersChange}
         onClose={showFilters.off}
-      />
-
-      <CensusReportModal
-        open={showReport.active}
-        isLoading={ExportDwellings.loading}
-        placeName={populatedCenter?.name ?? "Todos los centros poblados"}
-        onDownload={(format, event) => void downloadReport(format, event)}
-        onClose={showReport.off}
       />
 
       <DwellingFormModal

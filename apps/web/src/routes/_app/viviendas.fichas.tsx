@@ -1,17 +1,23 @@
 import { Button, buttonVariants } from "@juveco/ui/components/button";
+import { IconButton } from "@juveco/ui/components/icon-button";
 import { Switch } from "@juveco/ui/components/switch";
+import { cn } from "@juveco/ui/lib/utils";
 import { DWELLING_STATUS_SEVERITY, EDwellingStatus } from "@juveco/shared/dwellings";
 import { type TPopulatedCenterId, populatedCenterById } from "@juveco/shared/neighborhoods";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ChevronLeft, Loader2, Printer, TriangleAlert } from "lucide-react";
+import { CalendarClock, ChevronLeft, FileSpreadsheet, Loader2, Printer, TriangleAlert } from "lucide-react";
 import { useEffect } from "react";
 
 import Loadable from "@/common/components/loadable";
 import { isInPopulatedCenter } from "@/common/hooks/use-active-populated-center";
+import { useBoolean } from "@/common/hooks/use-boolean";
+import CensusEventModal from "@/modules/dwellings/components/census-event-modal";
 import CensusSheet from "@/modules/dwellings/components/census-sheet";
+import CensusSheetsPreview from "@/modules/dwellings/components/census-sheets-preview";
 import CensusSheetsSkeleton from "@/modules/dwellings/components/census-sheets-skeleton";
 import CensusSheetsSummary, { type ISummaryDwelling } from "@/modules/dwellings/components/census-sheets-summary";
 import { useDwellingsPhotos } from "@/modules/dwellings/hooks/use-dwellings-photos";
+import { useExportDwellings } from "@/modules/dwellings/hooks/use-export-dwellings";
 import { useGetDwellingsExport } from "@/modules/dwellings/hooks/use-get-dwellings-export";
 import { dwellingPhotoUrl } from "@/modules/dwellings/services/dwelling-photo.service";
 import type { ICensusEvent } from "@/modules/dwellings/utils/census-event";
@@ -75,6 +81,8 @@ function CensusSheetsPage() {
   const filters = dwellingFiltersOf(search);
   const Export = useGetDwellingsExport();
   const Photos = useDwellingsPhotos();
+  const ExportDwellings = useExportDwellings();
+  const showEvent = useBoolean();
   const populatedCenterId = (populatedCenterById(search.centro ?? null)?.id ?? null) as TPopulatedCenterId | null;
   const event: ICensusEvent = {
     emergencyType: search.emergencia ?? "",
@@ -138,36 +146,91 @@ function CensusSheetsPage() {
   const setOnlyDamaged = (isOn: boolean) =>
     navigate({ search: (previous) => ({ ...previous, conDanio: isOn || undefined }), replace: true });
 
+  const saveEvent = (next: ICensusEvent) => {
+    navigate({
+      search: (previous) => ({
+        ...previous,
+        emergencia: next.emergencyType || undefined,
+        fecha: next.eventDate || undefined,
+        hora: next.eventTime || undefined,
+      }),
+      replace: true,
+    });
+    showEvent.off();
+  };
+
   return (
     <div className="min-h-svh bg-page print:bg-white">
       <style>{CENSUS_SHEET_PRINT_CSS + censusSheetOrderCss(SHEETS_ORDER_TEXT)}</style>
 
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-3 print:hidden">
-        <Link to="/viviendas" className={buttonVariants({ variant: "outline" })}>
-          <ChevronLeft />
-          Viviendas
-        </Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="font-heading text-lg font-semibold text-foreground">Fichas de empadronamiento</h1>
-          <p className="text-sm text-muted-foreground">
-            {placeName}
-            {Export.dwellings &&
-              `: ${pluralize(printedDwellings.length, "vivienda", "viviendas")}, ${pluralize(sheets.length, "ficha", "fichas")}`}
-            {hasListFilters && " (con los filtros de la lista)"}
-          </p>
-          <p className="text-xs text-muted-foreground">{SHEETS_ORDER_TEXT}</p>
+      {/*
+        En celular (Thony, 2026-12-13): volver y el título arriba; debajo «Solo con daño» y los
+        íconos; «Imprimir o guardar PDF» en su propia fila, a todo el ancho. En escritorio, una fila.
+      */}
+      <div className="sticky top-0 z-10 border-b border-border bg-card px-4 py-3 print:hidden">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <Link
+              to="/viviendas"
+              aria-label="Volver a viviendas"
+              className={cn(buttonVariants({ variant: "outline" }), "shrink-0")}
+            >
+              <ChevronLeft />
+              <span className="hidden sm:inline">Viviendas</span>
+            </Link>
+            <div className="min-w-0">
+              <h1 className="font-heading text-base font-semibold text-foreground sm:text-lg">
+                Fichas de empadronamiento
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                {placeName}
+                {Export.dwellings &&
+                  `: ${pluralize(printedDwellings.length, "vivienda", "viviendas")}, ${pluralize(sheets.length, "ficha", "fichas")}`}
+                {hasListFilters && " (con los filtros de la lista)"}
+              </p>
+              <p className="hidden text-xs text-muted-foreground lg:block">{SHEETS_ORDER_TEXT}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label
+              htmlFor="only-damaged"
+              className="mr-auto flex cursor-pointer items-center gap-2 text-sm text-foreground md:mr-2"
+            >
+              <Switch id="only-damaged" checked={isOnlyDamaged} onCheckedChange={setOnlyDamaged} />
+              Solo con daño
+            </label>
+            <IconButton label="Datos del evento" size="md" isBordered onClick={showEvent.on}>
+              <CalendarClock />
+            </IconButton>
+            {/* El Excel, como ícono al lado del PDF (Thony, 2026-12-13): la mayoría pide fichas. */}
+            <IconButton
+              label={ExportDwellings.loading ? "Preparando el Excel…" : "Descargar padrón en Excel"}
+              size="md"
+              tone="success"
+              isBordered
+              disabled={ExportDwellings.loading}
+              onClick={() => void ExportDwellings.handler(populatedCenterId, event)}
+            >
+              {ExportDwellings.loading ? (
+                <Loader2 className="animate-spin motion-reduce:animate-none" />
+              ) : (
+                <FileSpreadsheet />
+              )}
+            </IconButton>
+            {/* Se imprime cuando ya llegaron las evidencias: si no, saldrían hojas sin fotos. */}
+            <Button
+              type="button"
+              className="w-full sm:w-auto"
+              disabled={sheets.length === 0 || isLoadingPhotos}
+              onClick={() => window.print()}
+            >
+              {isLoadingPhotos ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Printer />}
+              {isLoadingPhotos ? "Cargando evidencias…" : "Imprimir o guardar PDF"}
+            </Button>
+          </div>
         </div>
-        <label htmlFor="only-damaged" className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
-          <Switch id="only-damaged" checked={isOnlyDamaged} onCheckedChange={setOnlyDamaged} />
-          Solo con daño
-        </label>
-        {/* Se imprime cuando ya llegaron las evidencias: si no, saldrían hojas sin fotos. */}
-        <Button type="button" disabled={sheets.length === 0 || isLoadingPhotos} onClick={() => window.print()}>
-          {isLoadingPhotos ? <Loader2 className="animate-spin motion-reduce:animate-none" /> : <Printer />}
-          {isLoadingPhotos ? "Cargando evidencias…" : "Imprimir o guardar PDF"}
-        </Button>
         {Photos.failedIds.length > 0 && (
-          <p role="status" className="flex w-full items-center gap-1.5 text-sm font-medium text-yellow">
+          <p role="status" className="mt-2 flex w-full items-center gap-1.5 text-sm font-medium text-yellow">
             <TriangleAlert aria-hidden className="size-4 shrink-0" />
             {`No se pudieron cargar las evidencias de ${pluralize(Photos.failedIds.length, "vivienda", "viviendas")}. Recarga la página para intentar de nuevo.`}
           </p>
@@ -184,7 +247,7 @@ function CensusSheetsPage() {
                 : `No hay familias registradas en ${placeName}.`}
           </p>
         ) : (
-          <div className="mx-auto max-w-[297mm] space-y-6 p-4 text-[11px] text-black print:max-w-none print:space-y-0 print:p-0">
+          <CensusSheetsPreview>
             <CensusSheetsSummary
               dwellings={summaryDwellings}
               filters={filters}
@@ -205,9 +268,11 @@ function CensusSheetsPage() {
                 photoUrlOf={(photoId) => dwellingPhotoUrl(dwelling.id, photoId)}
               />
             ))}
-          </div>
+          </CensusSheetsPreview>
         )}
       </Loadable>
+
+      <CensusEventModal open={showEvent.active} event={event} onSave={saveEvent} onClose={showEvent.off} />
     </div>
   );
 }
