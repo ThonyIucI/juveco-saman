@@ -6,7 +6,9 @@ import {
   DEFAULT_DWELLING_STATUS,
   DWELLING_ADDRESS_MAX_LENGTH,
   DWELLING_FLOOR_MATERIAL_OTHER_REQUIRED_MESSAGE,
+  DWELLING_METER_HELP,
   DWELLING_METER_MAX_LENGTH,
+  DWELLING_METER_SHORT_MESSAGE,
   DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE,
   DWELLING_ROOF_MATERIAL_OTHER_REQUIRED_MESSAGE,
   DWELLING_TEXT_MAX_LENGTH,
@@ -24,6 +26,7 @@ import {
   isFloorMaterial,
   isRoofMaterial,
   isWallMaterial,
+  isMeterNumberTooShort,
   isWaterSource,
   meterAlreadyUsedMessage,
 } from "@juveco/shared/dwellings";
@@ -77,7 +80,6 @@ import DwellingLocationStep from "./dwelling-location-step";
 const FORM_ID = "dwelling-form";
 /* Se espera a que deje de escribir antes de preguntarle al servidor por el medidor. */
 const METER_MATCH_DEBOUNCE_MS = 400;
-const METER_HELP = "Número que se encuentra escrito en el medidor de luz.";
 /* Botón de solo chevron en celular; el nombre queda en `aria-label` para el lector de pantalla. */
 const COMPACT_NAV_CLASS = "max-sm:flex-none! max-sm:px-3";
 const COMPACT_NAV_TEXT_CLASS = "hidden sm:inline";
@@ -541,14 +543,23 @@ export default function DwellingFormModal({
               )}
             </form.Field>
 
-            <form.Field name="meterNumber">
+            <form.Field
+              name="meterNumber"
+              validators={{
+                /* Sin luz propia el medidor no se manda: no hay nada que revisar. */
+                onSubmit: ({ value, fieldApi }) =>
+                  fieldApi.form.getFieldValue("hasElectricity") && isMeterNumberTooShort(value)
+                    ? { message: DWELLING_METER_SHORT_MESSAGE }
+                    : undefined,
+              }}
+            >
               {(field) => (
                 <div className="space-y-2">
                   <TextField
                     id={field.name}
                     label="Número de medidor"
                     isOptional
-                    labelAction={<InfoTip label="Ayuda sobre el número de medidor">{METER_HELP}</InfoTip>}
+                    labelAction={<InfoTip label="Ayuda sobre el número de medidor">{DWELLING_METER_HELP}</InfoTip>}
                     icon={Zap}
                     inputMode="numeric"
                     autoComplete="off"

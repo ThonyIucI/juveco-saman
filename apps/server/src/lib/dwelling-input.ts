@@ -11,6 +11,8 @@ import {
   DWELLING_MATERIAL_INVALID_MESSAGE,
   DWELLING_METER_LENGTH_MESSAGE,
   DWELLING_METER_MAX_LENGTH,
+  DWELLING_METER_SHORT_MESSAGE,
+  isMeterNumberTooShort,
   DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE,
   DWELLING_ROOF_MATERIAL_OTHER_REQUIRED_MESSAGE,
   DWELLING_STATUS_INVALID_MESSAGE,
@@ -48,6 +50,13 @@ import {
   MEMBERS_BATCH_ONE_HEAD_MESSAGE,
   MEMBERS_BATCH_TOO_MANY_MESSAGE,
 } from "@juveco/shared/families";
+import {
+  ECensusEventType,
+  FOLLOW_UP_BATCH_MAX,
+  FOLLOW_UP_EMPTY_MESSAGE,
+  FOLLOW_UP_TOO_MANY_MESSAGE,
+  FOLLOW_UP_TYPE_INVALID_MESSAGE,
+} from "@juveco/shared/census-events";
 import { NEIGHBORHOOD_INVALID_MESSAGE, isKnownNeighborhood } from "@juveco/shared/neighborhoods";
 import { z } from "zod";
 
@@ -58,6 +67,9 @@ import { phoneSchema } from "./phone-input";
 
 const emptyToNull = (value: string) => (value === "" ? null : value);
 
+/* Los ids son de `newId()`: con 64 sobra. */
+const DWELLING_ID_MAX_LENGTH = 64;
+
 const optionalText = (maxLength: number, message: string) =>
   z.string(message).trim().max(maxLength, message).transform(emptyToNull).nullable();
 
@@ -66,7 +78,10 @@ export const neighborhoodRequiredSchema = z
   .refine(isKnownNeighborhood, NEIGHBORHOOD_INVALID_MESSAGE);
 
 const dwellingInputShape = {
-  meterNumber: optionalText(DWELLING_METER_MAX_LENGTH, DWELLING_METER_LENGTH_MESSAGE),
+  meterNumber: optionalText(DWELLING_METER_MAX_LENGTH, DWELLING_METER_LENGTH_MESSAGE).refine(
+    (value) => value === null || !isMeterNumberTooShort(value),
+    DWELLING_METER_SHORT_MESSAGE,
+  ),
   /* Luz y agua: nuevos (Thony, 2026-12-08). Las solicitudes viejas no los traen. */
   hasElectricity: z.boolean().default(true),
   waterSource: z.enum(EWaterSource, DWELLING_WATER_SOURCE_INVALID_MESSAGE).nullable().default(null),
@@ -179,6 +194,16 @@ export const submittedDwellingSchema = z
   })
   .superRefine(addMaterialIssues)
   .transform(withoutStaleOtherMaterial);
+
+/* Marcar varias viviendas como enviadas o atendidas (Thony, 2026-12-13): sin repetir. */
+export const followUpSchema = z.object({
+  dwellingIds: z
+    .array(z.string().min(1, FOLLOW_UP_EMPTY_MESSAGE).max(DWELLING_ID_MAX_LENGTH))
+    .min(1, FOLLOW_UP_EMPTY_MESSAGE)
+    .max(FOLLOW_UP_BATCH_MAX, FOLLOW_UP_TOO_MANY_MESSAGE)
+    .transform((ids) => [...new Set(ids)]),
+  type: z.enum([ECensusEventType.SENT, ECensusEventType.ATTENDED], FOLLOW_UP_TYPE_INVALID_MESSAGE),
+});
 
 /* Los medios de vida de una familia, en la ficha de su jefe(a): sin repetir. */
 export const livelihoodSchema = z.object({

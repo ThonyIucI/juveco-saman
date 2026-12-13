@@ -1,4 +1,5 @@
 import { Label } from "@juveco/ui/components/label";
+import { followUpStatusLabels } from "@juveco/shared/census-events";
 import { cn } from "@juveco/ui/lib/utils";
 import { EDwellingStatus, ageGroupLabels, dwellingStatusLabels, wallMaterialLabels } from "@juveco/shared/dwellings";
 import type { TPopulatedCenterId } from "@juveco/shared/neighborhoods";
@@ -104,6 +105,7 @@ const FIELDS = [
   { key: "ageGroups", label: "Edades", options: optionsOf(ageGroupLabels) },
   { key: "wallMaterials", label: "Paredes", options: optionsOf(wallMaterialLabels) },
   { key: "missing", label: "Le falta", options: optionsOf(missingDataLabels) },
+  { key: "followUps", label: "Seguimiento", options: optionsOf(followUpStatusLabels) },
 ] as const satisfies readonly { key: Exclude<keyof IDwellingFilters, "term">; label: string; options: IOption[] }[];
 
 type TListKey = (typeof FIELDS)[number]["key"] | "neighborhoodIds";
@@ -135,7 +137,7 @@ export function DwellingFilterFields({
     onChange({ ...filters, [key]: values.map((option) => option.value) } as IDwellingFilters);
 
   return (
-    <div className={cn("grid gap-3", isRow ? "grid-cols-3 xl:grid-cols-5" : "grid-cols-1")}>
+    <div className={cn("grid gap-3", isRow ? "grid-cols-3 xl:grid-cols-6" : "grid-cols-1")}>
       {/* En la fila de escritorio, el estado va junto al buscador; en la modal, primero. */}
       {!isRow && (
         <div className="space-y-2">

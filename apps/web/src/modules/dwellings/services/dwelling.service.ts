@@ -1,3 +1,4 @@
+import type { IFollowUpInput } from "@juveco/shared/census-events";
 import type {
   IDwellingCreateInput,
   IDwellingDetailResource,
@@ -40,6 +41,10 @@ export const createDwellingRequest = (payload: IDwellingCreateInput) =>
 
 export const updateDwellingRequest = (dwellingId: string, payload: IDwellingUpdateInput) =>
   apiRequest<IDwellingDetailResource>(dwellingPath(dwellingId), { method: "PATCH", body: payload });
+
+/** Marca varias viviendas como enviadas a la municipalidad o atendidas. */
+export const markFollowUpRequest = (payload: IFollowUpInput) =>
+  apiRequest<{ dwellingIds: string[] }>(`${DWELLINGS_PATH}/follow-up`, { method: "POST", body: payload });
 
 export const deleteDwellingRequest = (dwellingId: string) =>
   apiRequest<{ id: string }>(dwellingPath(dwellingId), { method: "DELETE" });

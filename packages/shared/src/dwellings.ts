@@ -31,6 +31,19 @@ export const DWELLING_LONGITUDE_RANGE = { min: -180, max: 180 } as const;
 export const DWELLING_NEIGHBORHOOD_REQUIRED_MESSAGE = "Elige el centro poblado y, si tiene, el barrio.";
 export const DWELLING_NEIGHBORHOOD_SUPERADMIN_MESSAGE = "Solo el superadmin puede cambiar el barrio de una vivienda.";
 export const DWELLING_METER_LENGTH_MESSAGE = "El medidor va hasta 20 caracteres.";
+/* Lo confunden con el lote (Thony, 2026-12-13): el del medidor es largo, el del lote casi nunca pasa de 3 cifras. */
+export const DWELLING_METER_MIN_DIGITS = 4;
+export const DWELLING_METER_SHORT_MESSAGE =
+  "Ese número es muy corto, quizá es el lote. El del medidor es más largo, como 10991111: está en el medidor y en el recibo de luz.";
+/* Ayuda junto al campo, en el panel y en el formulario público. */
+export const DWELLING_METER_HELP =
+  "Es el número largo (como 10991111) que está en el medidor y en el recibo de luz. No es el número del lote.";
+
+/** `true` si escribió algo con menos de 4 cifras. Vacío no cuenta: el medidor es opcional. */
+export const isMeterNumberTooShort = (value: string): boolean => {
+  const trimmed = value.trim();
+  return trimmed !== "" && (trimmed.match(/\d/g)?.length ?? 0) < DWELLING_METER_MIN_DIGITS;
+};
 export const DWELLING_WALL_MATERIAL_OTHER_REQUIRED_MESSAGE = "Especifica el material de las paredes.";
 export const DWELLING_WALL_MATERIAL_OTHER_LENGTH_MESSAGE = "El material va hasta 120 caracteres.";
 export const DWELLING_ROOF_MATERIAL_OTHER_REQUIRED_MESSAGE = "Especifica el material del techo.";

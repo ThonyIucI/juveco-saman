@@ -2,11 +2,18 @@ import { Button } from "@juveco/ui/components/button";
 import { IconButton, iconButtonVariants } from "@juveco/ui/components/icon-button";
 import { Skeleton } from "@juveco/ui/components/skeleton";
 import { cn } from "@juveco/ui/lib/utils";
+import {
+  ECensusEventType,
+  EFollowUpStatus,
+  type TFollowUpEventType,
+  followUpStatusOf,
+} from "@juveco/shared/census-events";
 import { ECensusSubmissionStatus } from "@juveco/shared/census-submissions";
 import type { IDwellingDetailResource, IDwellingResource } from "@juveco/shared/dwellings";
 import { populatedCenterById } from "@juveco/shared/neighborhoods";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
+  CircleCheck,
   House,
   Inbox,
   List,
@@ -15,6 +22,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Send,
   Trash2,
 } from "lucide-react";
 import { type ChangeEvent, useEffect, useState } from "react";
@@ -49,6 +57,7 @@ import DwellingTable from "@/modules/dwellings/components/dwelling-table";
 import { useListCensusSubmissions } from "@/modules/census/hooks/use-census-submissions";
 import { useDeleteDwelling } from "@/modules/dwellings/hooks/use-delete-dwelling";
 import { useListDwellings } from "@/modules/dwellings/hooks/use-list-dwellings";
+import { useMarkFollowUp } from "@/modules/dwellings/hooks/use-mark-follow-up";
 import { loadCensusEvent } from "@/modules/dwellings/utils/census-event";
 import { toDwellingFilterSearch } from "@/modules/dwellings/utils/dwelling-filter-search";
 import {
@@ -77,6 +86,41 @@ const VIEW_OPTIONS: ISegmentedTabOption<TDwellingView>[] = [
 const pluralize = (count: number, singular: string, plural: string) =>
   `${count} ${count === 1 ? singular : plural}`;
 
+/** Lo que se está por marcar: una vivienda (desde su fila) o todas las del filtro. */
+interface IFollowUpTarget {
+  dwellings: IDwellingResource[];
+  type: TFollowUpEventType;
+}
+
+/*
+  Con el filtro en una sola opción, el paso que sigue para todas (Thony, 2026-12-13): «Sin enviar» →
+  marcarlas enviadas (después de mandar la lista), «Enviada» → atendidas. Con otro filtro, nada.
+*/
+const nextStepOf = (followUps: readonly EFollowUpStatus[]): TFollowUpEventType | null => {
+  if (followUps.length !== 1) {
+    return null;
+  }
+  if (followUps[0] === EFollowUpStatus.NOT_SENT) {
+    return ECensusEventType.SENT;
+  }
+  return followUps[0] === EFollowUpStatus.SENT ? ECensusEventType.ATTENDED : null;
+};
+
+const stateWordOf = (type: TFollowUpEventType, count: number): string =>
+  `${type === ECensusEventType.SENT ? "enviada" : "atendida"}${count === 1 ? "" : "s"}`;
+
+const followUpTitleOf = ({ dwellings, type }: IFollowUpTarget): string =>
+  dwellings.length === 1
+    ? `¿Marcar la vivienda ${dwellings[0].code} como ${stateWordOf(type, 1)}?`
+    : `¿Marcar ${dwellings.length} viviendas como ${stateWordOf(type, dwellings.length)}?`;
+
+const followUpDescriptionOf = ({ dwellings, type }: IFollowUpTarget): string => {
+  const isOne = dwellings.length === 1;
+  return type === ECensusEventType.SENT
+    ? `Queda en su historia que ${isOne ? "se envió" : "se enviaron"} a la municipalidad hoy, con tu nombre. Hazlo después de mandar la lista.`
+    : `Queda en su historia que la municipalidad ${isOne ? "la" : "las"} atendió hoy, con tu nombre.`;
+};
+
 /**
  * Viviendas del empadronamiento: lista simple. «Nueva vivienda» abre el formulario y, al
  * guardar, lleva al detalle para cargar las familias enseguida. Tocar una fila abre el detalle.
@@ -89,6 +133,8 @@ function DwellingsPage() {
   const showForm = useBoolean();
   const [editTarget, setEditTarget] = useState<IDwellingResource | undefined>();
   const [deleteTarget, setDeleteTarget] = useState<IDwellingResource | null>(null);
+  const MarkFollowUp = useMarkFollowUp();
+  const [followUpTarget, setFollowUpTarget] = useState<IFollowUpTarget | null>(null);
   /* Siguen puestos al volver a la lista, hasta cerrar la pestaña (Thony, 2026-11-29). */
   const [filters, setFilters] = useSessionState<IDwellingFilters>(FILTERS_STORAGE_KEY, EMPTY_DWELLING_FILTERS);
   const showFilters = useBoolean();
@@ -241,10 +287,42 @@ function DwellingsPage() {
     setDeleteTarget(null);
   };
 
+  /* Después de marcar, la lista se recarga: la historia y el filtro quedan al día. */
+  const confirmFollowUp = async () => {
+    if (!followUpTarget) {
+      return;
+    }
+    const marked = await MarkFollowUp.handler({
+      dwellingIds: followUpTarget.dwellings.map((dwelling) => dwelling.id),
+      type: followUpTarget.type,
+    });
+    if (marked) {
+      ListDwellings.handler();
+    }
+    setFollowUpTarget(null);
+  };
+
+  /* Enviada se vuelve a enviar si hace falta; una enviada se puede marcar atendida. */
+  const followUpActionOf = (dwelling: IDwellingResource): IRowAction =>
+    followUpStatusOf(dwelling.history) === EFollowUpStatus.SENT
+      ? {
+          icon: CircleCheck,
+          label: "Marcar como atendida",
+          onClick: () => setFollowUpTarget({ dwellings: [dwelling], type: ECensusEventType.ATTENDED }),
+        }
+      : {
+          icon: Send,
+          label: "Marcar como enviada",
+          onClick: () => setFollowUpTarget({ dwellings: [dwelling], type: ECensusEventType.SENT }),
+        };
+
   const buildActions = (dwelling: IDwellingResource): IRowAction[] => [
     { icon: Pencil, label: "Editar", inline: true, onClick: () => openEdit(dwelling) },
+    followUpActionOf(dwelling),
     { icon: Trash2, label: "Eliminar", variant: "destructive", onClick: () => setDeleteTarget(dwelling) },
   ];
+
+  const bulkStep = nextStepOf(effectiveFilters.followUps);
 
   const pagination = (
     <ListPagination
@@ -380,12 +458,25 @@ function DwellingsPage() {
 
           {hasContent && !isMapView && (
             <div className="space-y-1.5">
-              <ResultsCounter
-                from={pager.rangeStart}
-                to={pager.rangeEnd}
-                total={pager.totalItems}
-                className="text-xs"
-              />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <ResultsCounter
+                  from={pager.rangeStart}
+                  to={pager.rangeEnd}
+                  total={pager.totalItems}
+                  className="text-xs"
+                />
+                {/* Todas las del filtro, no solo las de esta página. */}
+                {bulkStep && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setFollowUpTarget({ dwellings: visible, type: bulkStep })}
+                  >
+                    {bulkStep === ECensusEventType.SENT ? <Send /> : <CircleCheck />}
+                    {`Marcar ${visible.length === 1 ? "como" : `las ${visible.length} como`} ${stateWordOf(bulkStep, visible.length)}`}
+                  </Button>
+                )}
+              </div>
               <DwellingTable
                 dwellings={pager.pagedItems}
                 isLoading={false}
@@ -440,6 +531,20 @@ function DwellingsPage() {
         loading={DeleteDwelling.loading}
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmModal
+        open={followUpTarget !== null}
+        title={followUpTarget ? followUpTitleOf(followUpTarget) : ""}
+        description={followUpTarget ? followUpDescriptionOf(followUpTarget) : undefined}
+        confirmLabel={
+          followUpTarget
+            ? `Marcar como ${stateWordOf(followUpTarget.type, followUpTarget.dwellings.length)}`
+            : undefined
+        }
+        loading={MarkFollowUp.loading}
+        onConfirm={confirmFollowUp}
+        onCancel={() => setFollowUpTarget(null)}
       />
     </PageContainer>
   );

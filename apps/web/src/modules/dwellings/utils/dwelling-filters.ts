@@ -1,3 +1,4 @@
+import { type EFollowUpStatus, followUpStatusOf } from "@juveco/shared/census-events";
 import type { EAgeGroup, EDwellingStatus, EWallMaterial, IDwellingResource } from "@juveco/shared/dwellings";
 import type { EUserCondition } from "@juveco/shared/user-profiles";
 
@@ -27,6 +28,8 @@ export interface IDwellingFilters {
   conditions: EUserCondition[];
   ageGroups: EAgeGroup[];
   missing: EMissingData[];
+  /** Sin enviar / enviada a la municipalidad / atendida (Thony, 2026-12-13). */
+  followUps: EFollowUpStatus[];
 }
 
 export const EMPTY_DWELLING_FILTERS: IDwellingFilters = {
@@ -37,6 +40,7 @@ export const EMPTY_DWELLING_FILTERS: IDwellingFilters = {
   conditions: [],
   ageGroups: [],
   missing: [],
+  followUps: [],
 };
 
 /** Cuántos filtros hay puestos (sin contar el buscador), para el globo del botón de filtros. */
@@ -77,4 +81,5 @@ export const matchesDwellingFilters = (dwelling: IDwellingResource, filters: IDw
   anyOf(filters.wallMaterials, (material) => dwelling.wallMaterial === material) &&
   anyOf(filters.conditions, (condition) => dwelling.conditions.includes(condition)) &&
   anyOf(filters.ageGroups, (group) => dwelling.ageGroups.includes(group)) &&
-  anyOf(filters.missing, (data) => isMissing(dwelling, data));
+  anyOf(filters.missing, (data) => isMissing(dwelling, data)) &&
+  anyOf(filters.followUps, (status) => followUpStatusOf(dwelling.history) === status);

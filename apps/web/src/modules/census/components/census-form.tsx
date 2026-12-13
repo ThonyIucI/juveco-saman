@@ -10,13 +10,16 @@ import {
 } from "@juveco/shared/census-submissions";
 import {
   DWELLING_ADDRESS_MAX_LENGTH,
+  DWELLING_METER_HELP,
   DWELLING_METER_MAX_LENGTH,
+  DWELLING_METER_SHORT_MESSAGE,
   EDwellingStatus,
   EFloorMaterial,
   ERoofMaterial,
   EWallMaterial,
   EWaterSource,
   dwellingStatusLabels,
+  isMeterNumberTooShort,
 } from "@juveco/shared/dwellings";
 import {
   POPULATED_CENTERS,
@@ -190,6 +193,8 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
       const otherMissing = (material: string, other: string, message: string) =>
         material === OTHER_MATERIAL && !other.trim() ? message : undefined;
       return {
+        meterNumber:
+          dwelling.hasElectricity && isMeterNumberTooShort(dwelling.meterNumber) ? DWELLING_METER_SHORT_MESSAGE : undefined,
         ownership: dwelling.ownership ? undefined : "Elige si la vivienda es propia.",
         wallMaterial: dwelling.wallMaterial ? undefined : "Elige de qué material son las paredes.",
         wallMaterialOther: otherMissing(
@@ -464,10 +469,14 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
                   placeholder={dwelling.hasElectricity ? "Ingresa el número del medidor" : "Sin luz propia"}
                   disabled={!dwelling.hasElectricity}
                   value={dwelling.meterNumber}
-                  errors={[]}
-                  onValueChange={(meterNumber) => patchDwelling({ meterNumber })}
+                  errors={errorsOf(errors.meterNumber)}
+                  onValueChange={(meterNumber) => {
+                    patchDwelling({ meterNumber });
+                    clearError("meterNumber");
+                  }}
                 />
-                <p className="text-xs text-muted-foreground">Está impreso en el medidor. Si la casa no tiene, déjalo vacío.</p>
+                {/* Con error, el mensaje ya dice dónde buscarlo: la ayuda se repetiría. */}
+                {!errors.meterNumber && <p className="text-xs text-muted-foreground">{DWELLING_METER_HELP}</p>}
               </div>
 
               {/* Al lado del medidor: sin luz propia no hay medidor que escribir. */}
@@ -475,7 +484,10 @@ export default function CensusForm({ onSent }: ICensusFormProps) {
                 id="census-no-electricity"
                 hasElectricity={dwelling.hasElectricity}
                 onChange={(hasElectricity) =>
-                  patchDwelling(hasElectricity ? { hasElectricity } : { hasElectricity, meterNumber: "" })
+                  {
+                    patchDwelling(hasElectricity ? { hasElectricity } : { hasElectricity, meterNumber: "" });
+                    clearError("meterNumber");
+                  }
                 }
               />
 

@@ -9,7 +9,7 @@ import {
   dwellingCodeTakenMessage,
   dwellingHasFamiliesMessage,
 } from "@juveco/shared/dwellings";
-import { ECensusEventType } from "@juveco/shared/census-events";
+import { ECensusEventType, FOLLOW_UP_NOT_FOUND_MESSAGE } from "@juveco/shared/census-events";
 import { isKnownNeighborhood } from "@juveco/shared/neighborhoods";
 import { EUserRole } from "@juveco/shared/roles";
 import { and, eq, ne, sql } from "drizzle-orm";
@@ -22,6 +22,7 @@ import {
   createDwellingSchema,
   createMemberSchema,
   createMembersBatchSchema,
+  followUpSchema,
   updateDwellingSchema,
   updateMemberSchema,
 } from "../lib/dwelling-input";
@@ -54,6 +55,7 @@ export const DWELLING_ROUTES = {
   NEXT_CODE: "/dwellings/next-code",
   METER_MATCHES: "/dwellings/meter-matches",
   EXPORT: "/dwellings/export",
+  FOLLOW_UP: "/dwellings/follow-up",
   DWELLING: "/dwellings/:id",
   FAMILY: "/dwellings/:id/families/:familyId",
   MEMBERS: "/dwellings/:id/members",
@@ -66,6 +68,14 @@ export const DWELLING_ROUTES = {
 const FAMILY_NOT_FOUND = "No encontramos esa familia.";
 const METER_QUERY_MESSAGE = "Indica el número de medidor.";
 const MAX_METER_MATCHES = 5;
+/*
+  D1 acepta hasta 100 valores por consulta y cada movimiento lleva 6: van de a 15 por inserción,
+  todas en un solo `batch` (si una falla, no se guarda ninguna).
+*/
+const EVENTS_PER_INSERT = 15;
+
+const chunksOf = <TItem>(items: readonly TItem[], size: number): TItem[][] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
 
 type TDb = ReturnType<typeof createDb>;
 
@@ -158,6 +168,38 @@ export const dwellingRoutes = new Hono<TAppEnv>()
       filterInScope(placeScopeOf(context), await listDwellingsForExport(createDb()), (dwelling) => dwelling.neighborhood.id),
     ),
   )
+
+  /*
+    Enviadas a la municipalidad o atendidas, varias a la vez (Thony, 2026-12-13): una fila por
+    vivienda en el registro de movimientos. Todas deben existir y caer en los pueblos de quien marca.
+  */
+  .post(DWELLING_ROUTES.FOLLOW_UP, requireAuth, validateJson(followUpSchema), async (context) => {
+    const { dwellingIds, type } = context.req.valid("json");
+    const db = createDb();
+    /* Una lectura sin parámetros: con cientos de ids, `IN (…)` pasaría el límite de D1. */
+    const places = new Map(
+      (await db.select({ id: dwellings.id, neighborhoodId: dwellings.neighborhoodId }).from(dwellings)).map((row) => [
+        row.id,
+        row.neighborhoodId,
+      ]),
+    );
+    if (dwellingIds.some((id) => !places.has(id))) {
+      throw notFound(FOLLOW_UP_NOT_FOUND_MESSAGE);
+    }
+    const scope = placeScopeOf(context);
+    for (const id of dwellingIds) {
+      assertNeighborhoodInScope(scope, places.get(id));
+    }
+
+    const userId = context.get("user").id;
+    const values = dwellingIds.map((dwellingId) => censusEventValues({ type, userId, dwellingId }));
+    const [first, ...rest] = chunksOf(values, EVENTS_PER_INSERT).map((chunk) => db.insert(censusEvents).values(chunk));
+    if (first) {
+      await db.batch([first, ...rest]);
+    }
+
+    return ok(context, { dwellingIds });
+  })
 
   .get(DWELLING_ROUTES.DWELLING, requireAuth, dwellingInScope, async (context) =>
     ok(context, await findDwellingDetail(createDb(), context.req.param("id"))),

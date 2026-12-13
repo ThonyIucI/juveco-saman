@@ -1,4 +1,5 @@
 import { cn } from "@juveco/ui/lib/utils";
+import { followUpStatusLabels } from "@juveco/shared/census-events";
 import {
   DWELLING_STATUS_SEVERITY,
   EDwellingStatus,
@@ -73,6 +74,7 @@ const filterItemsOf = (
     { label: "Edades", value: labelsOf(filters.ageGroups, ageGroupLabels) },
     { label: "Paredes", value: labelsOf(filters.wallMaterials, wallMaterialLabels) },
     { label: "Le falta", value: labelsOf(filters.missing, missingDataLabels) },
+    { label: "Seguimiento", value: labelsOf(filters.followUps, followUpStatusLabels) },
     { label: "Búsqueda", value: filters.term.trim() ? `“${filters.term.trim()}”` : "" },
   ].filter((item) => item.value !== "");
 };

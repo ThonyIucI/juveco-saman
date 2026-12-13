@@ -1,3 +1,4 @@
+import { type EFollowUpStatus, followUpStatusLabels } from "@juveco/shared/census-events";
 import {
   type EAgeGroup,
   type EDwellingStatus,
@@ -23,6 +24,7 @@ export interface IDwellingFilterSearch {
   condiciones?: EUserCondition[];
   edades?: EAgeGroup[];
   falta?: EMissingData[];
+  seguimiento?: EFollowUpStatus[];
 }
 
 /* Como el buscador de la lista: un nombre (120). */
@@ -38,6 +40,7 @@ export const toDwellingFilterSearch = (filters: IDwellingFilters): IDwellingFilt
   condiciones: listOrUndefined(filters.conditions),
   edades: listOrUndefined(filters.ageGroups),
   falta: listOrUndefined(filters.missing),
+  seguimiento: listOrUndefined(filters.followUps),
 });
 
 const isKeyOf =
@@ -67,6 +70,7 @@ export const validateDwellingFilterSearch = (search: Record<string, unknown>): I
   condiciones: listOf<EUserCondition>(search.condiciones, isKeyOf(userConditionLabels)),
   edades: listOf<EAgeGroup>(search.edades, isKeyOf(ageGroupLabels)),
   falta: listOf<EMissingData>(search.falta, isKeyOf(missingDataLabels)),
+  seguimiento: listOf<EFollowUpStatus>(search.seguimiento, isKeyOf(followUpStatusLabels)),
 });
 
 export const dwellingFiltersOf = (search: IDwellingFilterSearch): IDwellingFilters => ({
@@ -77,4 +81,5 @@ export const dwellingFiltersOf = (search: IDwellingFilterSearch): IDwellingFilte
   conditions: search.condiciones ?? [],
   ageGroups: search.edades ?? [],
   missing: search.falta ?? [],
+  followUps: search.seguimiento ?? [],
 });
