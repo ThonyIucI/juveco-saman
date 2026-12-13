@@ -360,6 +360,11 @@ export interface IDwellingResource extends IDwellingInput {
   /** Sus integrantes por edad. */
   ageCounts: IDwellingAgeCounts;
   photoCount: number;
+  /**
+   * Quién se responsabiliza: quien la registró en el panel o, si vino del formulario público,
+   * quien aprobó la solicitud. `null` en las antiguas del panel (Thony, 2026-12-13).
+   */
+  registeredByName: string | null;
   createdAt: string;
 }
 

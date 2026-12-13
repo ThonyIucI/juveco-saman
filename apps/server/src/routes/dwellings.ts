@@ -171,7 +171,10 @@ export const dwellingRoutes = new Hono<TAppEnv>()
     }
 
     const id = newId();
-    await db.insert(dwellings).values({ id, ...body, localSequence: sequence });
+    /* Quien la registra en el panel se responsabiliza por ella (Thony, 2026-12-13). */
+    await db
+      .insert(dwellings)
+      .values({ id, ...body, localSequence: sequence, registeredBy: context.get("user").id });
 
     return ok(context, await findDwellingDetail(db, id), 201);
   })

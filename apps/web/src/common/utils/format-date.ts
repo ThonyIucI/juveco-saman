@@ -42,6 +42,12 @@ dayjs.updateLocale(APP_LOCALE, {
 export const formatShortDate = (date: string | Date): string =>
   dayjs(date).format("DD MMM YYYY");
 
+/** `"18 nov 26"`: la fecha en la primera columna de una tabla, sobre la hora. */
+export const formatTableDate = (date: string | Date): string => dayjs(date).format("DD MMM YY");
+
+/** `"03:59 pm"`: la hora debajo de `formatTableDate`. */
+export const formatTableTime = (date: string | Date): string => dayjs(date).format("hh:mm a");
+
 /** `"2026-10-22"` → `"oct 2026"`. Para «Cliente desde oct 2026». */
 export const formatMonthYear = (date: string | Date): string => dayjs(date).format("MMM YYYY");
 

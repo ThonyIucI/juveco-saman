@@ -473,10 +473,18 @@ export const approveSubmission = async (
 
   const statements: TStatement[] = [
     ...planned.flatMap((member) => member.statements),
-    /* La carpeta de fotos pasa a la vivienda: en Drive el id no cambia al moverla. */
-    db
-      .insert(dwellings)
-      .values({ id: dwellingId, ...payload.dwelling, localSequence: sequence, photosFolderId: row.photosFolderId }),
+    /*
+      La carpeta de fotos pasa a la vivienda: en Drive el id no cambia al moverla. Se responsabiliza
+      quien la llenó con sesión (alguien del equipo) y, si vino de afuera, quien la aprueba
+      (Thony, 2026-12-13).
+    */
+    db.insert(dwellings).values({
+      id: dwellingId,
+      ...payload.dwelling,
+      localSequence: sequence,
+      photosFolderId: row.photosFolderId,
+      registeredBy: row.submittedBy ?? reviewerId,
+    }),
     ...familyStatements(db, dwellingId, payload, planned),
     db
       .update(censusSubmissions)

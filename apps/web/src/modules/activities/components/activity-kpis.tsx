@@ -20,19 +20,21 @@ interface IActivityKpisProps {
   summary: IActivitySummary | null;
   /** `null` mientras carga: de acá sale la ganancia. */
   balance: IActivityBalance | null;
+  /** La línea de lo que suma aparte de lo vendido: «Aportes» en el bingo. */
+  incomeLabel?: string;
 }
 
 /**
  * KPIs del resumen, ordenados como la imagen de ejemplo de Thony (2026-11-11), sin «déficit
  * temporal» ni frases que expliquen el número:
- * 1. Ganancia (llena): el monto, cuántas se repartieron y cuántas se pagaron, y lo que se fue
- *    en premios y gastos.
+ * 1. Ganancia (llena): el monto, cuántas se repartieron y cuántas se pagaron, lo que sumaron los
+ *    aportes y lo que se fue en premios y gastos.
  * 2. Por cobrar, con la ganancia esperada si todos pagan.
  * 3. Recaudado, con el % cobrado y lo que entró por Yape y en efectivo.
  * En escritorio, las tres en una fila del mismo ancho. El estado de las cartillas (barra y
  * cuadros) se quitó: ya no hacía falta (Thony, 2026-11-11).
  */
-export default function ActivityKpis({ summary, balance }: IActivityKpisProps) {
+export default function ActivityKpis({ summary, balance, incomeLabel = "Aportes" }: IActivityKpisProps) {
   if (!summary || !balance) {
     return (
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -72,9 +74,19 @@ export default function ActivityKpis({ summary, balance }: IActivityKpisProps) {
             {!summary.isFromDeliveries && <StatCell label="Pagadas" value={summary.paidCount} isOnFilled />}
           </div>
         </div>
-        <div className={FOOTER_CLASS}>
-          <span className="text-primary-foreground/80">Premios y gastos</span>
-          <span className="font-semibold tabular-nums">{formatSoles(spending)}</span>
+        {/*
+          De dónde sale la ganancia, ahora que no está la caja «Balance» (Thony, 2026-12-13): lo
+          que suman los aportes y lo que restan premios comprados y gastos.
+        */}
+        <div className="mt-auto space-y-1 text-sm">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-primary-foreground/80">{incomeLabel}</span>
+            <span className="font-semibold tabular-nums">+ {formatSoles(balance.incomes)}</span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-primary-foreground/80">Premios y gastos</span>
+            <span className="font-semibold tabular-nums">− {formatSoles(spending)}</span>
+          </div>
         </div>
       </section>
 

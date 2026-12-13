@@ -10,6 +10,7 @@ import type {
 
 import { timestamps } from "./columns";
 import { neighborhoods } from "./neighborhoods";
+import { users } from "./users";
 
 /**
  * Viviendas del empadronamiento: la casa física, con datos actuales y sin historial. El código
@@ -56,6 +57,11 @@ export const dwellings = sqliteTable(
     photosFolderId: text("photos_folder_id"),
     /* Cuántas fotos tiene: se actualiza al subir o borrar, para filtrar «sin fotos» sin preguntar a Drive. */
     photoCount: integer("photo_count").default(0).notNull(),
+    /*
+      Quién se responsabiliza (Thony, 2026-12-13): quien la registró en el panel o, si vino del
+      formulario público, quien aprobó la solicitud. Las antiguas del panel quedan en `null`.
+    */
+    registeredBy: text("registered_by").references(() => users.id, { onDelete: "set null" }),
     ...timestamps(),
   },
   (table) => [

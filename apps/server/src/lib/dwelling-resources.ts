@@ -228,7 +228,23 @@ const summarize = (rows: IMemberRow[], conditions: Map<string, EUserCondition[]>
   hasContact: [...groupBy(rows, (row) => row.family.id).values()].every(isFamilyReachable),
 });
 
-const toDwellingResource = (row: TDwellingRow, summary: TDwellingSummary): IDwellingResource => ({
+/** La vivienda con el nombre de quien se responsabiliza por ella. */
+type TDwellingListRow = TDwellingRow & { registeredByName: string | null };
+
+/* Las viviendas (o una, con `id`) con quien la registró o aprobó, en la misma lectura. */
+const selectDwellingRows = async (db: TDb, id?: string): Promise<TDwellingListRow[]> => {
+  const query = db
+    .select({ dwelling: dwellings, registrar: users })
+    .from(dwellings)
+    .leftJoin(users, eq(users.id, dwellings.registeredBy));
+  const rows = await (id ? query.where(eq(dwellings.id, id)) : query);
+  return rows.map(({ dwelling, registrar }) => ({
+    ...dwelling,
+    registeredByName: registrar ? fullName(registrar) : null,
+  }));
+};
+
+const toDwellingResource = (row: TDwellingListRow, summary: TDwellingSummary): IDwellingResource => ({
   id: row.id,
   code: dwellingCodeOf(row),
   neighborhood: neighborhoodOfDwelling(row),
@@ -249,6 +265,7 @@ const toDwellingResource = (row: TDwellingRow, summary: TDwellingSummary): IDwel
   isOwned: row.isOwned,
   note: row.note,
   photoCount: row.photoCount,
+  registeredByName: row.registeredByName,
   createdAt: row.createdAt.toISOString(),
   ...summary,
 });
@@ -264,7 +281,7 @@ export const findDwellingRow = async (db: TDb, id: string): Promise<TDwellingRow
 /** Todas las viviendas con su resumen (familias, personas, jefes), de la más nueva a la más vieja. */
 export const listDwellings = async (db: TDb): Promise<IDwellingResource[]> => {
   const [rows, memberRows, conditions] = await Promise.all([
-    db.select().from(dwellings),
+    selectDwellingRows(db),
     selectMemberRows(db),
     loadConditions(db),
   ]);
@@ -277,7 +294,7 @@ export const listDwellings = async (db: TDb): Promise<IDwellingResource[]> => {
 
 /* Arma el detalle con lo ya leído: `familyRows` en orden de creación y los integrantes de esta vivienda. */
 const toDwellingDetail = (
-  row: TDwellingRow,
+  row: TDwellingListRow,
   familyRows: TFamilyRow[],
   memberRows: IMemberRow[],
   conditions: Map<string, EUserCondition[]>,
@@ -319,7 +336,10 @@ const findSubmitter = async (db: TDb, dwellingId: string): Promise<IDwellingSubm
 
 /** Una vivienda con sus familias (cada una con el jefe primero) y quien llenó su encuesta. */
 export const findDwellingDetail = async (db: TDb, id: string): Promise<IDwellingDetailResource> => {
-  const row = await findDwellingRow(db, id);
+  const [row] = await selectDwellingRows(db, id);
+  if (!row) {
+    throw notFound(DWELLING_NOT_FOUND);
+  }
   const [familyRows, memberRows, conditions, submitter] = await Promise.all([
     db.select().from(families).where(eq(families.dwellingId, id)).orderBy(families.createdAt),
     selectMemberRows(db, id),
@@ -335,7 +355,7 @@ export const findDwellingDetail = async (db: TDb, id: string): Promise<IDwelling
  */
 export const listDwellingsForExport = async (db: TDb): Promise<IDwellingDetailResource[]> => {
   const [rows, familyRows, memberRows, conditions] = await Promise.all([
-    db.select().from(dwellings),
+    selectDwellingRows(db),
     db.select().from(families).orderBy(families.createdAt),
     selectMemberRows(db),
     loadConditions(db),

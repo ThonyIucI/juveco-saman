@@ -13,7 +13,7 @@ import {
 import { type IFamilyMemberResource, type IFamilyResource, NEW_FAMILY, familyNameOf } from "@juveco/shared/families";
 import { fullName } from "@juveco/shared/people";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { BrickWall, Droplet, House, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Share2, Signpost, Zap } from "lucide-react";
+import { BrickWall, Droplet, House, KeyRound, Layers, Map as MapIcon, MapPin, Pencil, Share2, Signpost, UserCheck, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import ConfirmModal from "@/common/components/confirm-modal";
@@ -250,6 +250,10 @@ function DwellingPage() {
                     ) : (
                       <MissingValue>Sin marcar</MissingValue>
                     )}
+                  </DataRow>
+                  {/* Quien la registró o, si vino de afuera, quien la aprobó (Thony, 2026-12-13). */}
+                  <DataRow icon={UserCheck} label="Responsable">
+                    {dwelling.registeredByName ?? <MissingValue>Sin dato</MissingValue>}
                   </DataRow>
                 </div>
                 {dwelling.note && (
