@@ -63,10 +63,13 @@ export interface IReportContributor {
   organization: string | null;
 }
 
-/** Un aporte en dinero: quién, para qué actividad (null: el proyecto en general) y cuánto. */
+/**
+ * Un aporte en dinero: quién, para qué actividad (null: el evento en sí) y cuánto. Sale dentro de
+ * su actividad, no mezclado con los del evento (Thony, 2026-12-13).
+ */
 export interface IReportMoneyContribution {
   contributor: IReportContributor;
-  activityName: string | null;
+  activityId: string | null;
   amount: number;
   /** La nota del aporte, si tiene; sale entre paréntesis. */
   note: string | null;
@@ -78,10 +81,13 @@ export interface IReportContributedArticle {
   unit: TArticleUnit;
 }
 
-/** Un aporte en artículos (o servicios), cada artículo una vez con su cantidad sumada. */
+/**
+ * Un aporte en artículos (o servicios), cada artículo una vez con su cantidad sumada. Los premios
+ * donados también son aportes de su actividad y salen acá, con su donante.
+ */
 export interface IReportArticleContribution {
   contributor: IReportContributor;
-  activityName: string | null;
+  activityId: string | null;
   articles: IReportContributedArticle[];
   note: string | null;
 }
