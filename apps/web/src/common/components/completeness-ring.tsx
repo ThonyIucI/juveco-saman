@@ -2,6 +2,7 @@ import type { ICompleteness, ICompletenessGap } from "@juveco/shared/completenes
 import { Button } from "@juveco/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@juveco/ui/components/popover";
 import { cn } from "@juveco/ui/lib/utils";
+import { Check } from "lucide-react";
 import { useState } from "react";
 
 import Modal from "@/common/components/modal";
@@ -75,7 +76,12 @@ function Ring({ percent }: { percent: number }) {
           strokeDashoffset={RING_LENGTH * (1 - percent / FULL_PERCENT)}
         />
       </svg>
-      <span className="absolute text-[10px] font-semibold text-foreground tabular-nums">{percent}%</span>
+      {/* Completa, un check verde en vez del «100%», que no entraba bien (Thony, 2026-12-13). */}
+      {percent >= FULL_PERCENT ? (
+        <Check aria-hidden className="absolute size-4 text-success" strokeWidth={3} />
+      ) : (
+        <span className="absolute text-[10px] font-semibold text-foreground tabular-nums">{percent}%</span>
+      )}
     </>
   );
 }

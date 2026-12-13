@@ -10,6 +10,7 @@ import { DwellingResponsibleAvatar } from "@/modules/census/components/census-hi
 import { familyCountLabel, headNamesLabel, memberCountLabel } from "@/modules/dwellings/utils/dwellings";
 
 import DwellingStatusBadge from "./dwelling-status-badge";
+import FollowUpStatusBadge from "./follow-up-status-badge";
 
 const SKELETON_COUNT = 4;
 
@@ -88,6 +89,7 @@ export default function DwellingCardList({ dwellings, isLoading, buildActions, o
             </div>
             <div className="flex items-center gap-2">
               <DwellingStatusBadge status={dwelling.status} />
+              <FollowUpStatusBadge dwelling={dwelling} />
               {/* El avance de la ficha (Thony, 2026-12-13); tocarlo dice qué falta sin abrir la vivienda. */}
               <CompletenessRing completeness={dwelling.completeness} subject={`Vivienda ${dwelling.code}`} />
             </div>

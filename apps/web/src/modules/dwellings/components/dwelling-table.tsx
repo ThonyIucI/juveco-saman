@@ -12,9 +12,10 @@ import { DwellingResponsibleAvatar } from "@/modules/census/components/census-hi
 import { dwellingCountsLabel, headNamesLabel } from "@/modules/dwellings/utils/dwellings";
 
 import DwellingStatusBadge from "./dwelling-status-badge";
+import FollowUpStatusBadge from "./follow-up-status-badge";
 
 const SKELETON_COUNT = 6;
-const COLUMN_COUNT = 7;
+const COLUMN_COUNT = 8;
 
 /**
  * Cuándo se registró y quién se responsabiliza, en iniciales con su historia en la burbuja, como el
@@ -51,7 +52,7 @@ interface IDwellingTableProps {
 
 /**
  * Tabla de escritorio de las viviendas: registro sin título (fecha y responsable) · Código · Jefes (con familias y personas debajo) ·
- * Barrio · Estado · Avance · acciones con borde. En celular van las cards. Tocar la fila abre la vivienda.
+ * Barrio · Daño · Estado (con la muni) · Avance · acciones con borde. En celular van las cards. Tocar la fila abre la vivienda.
  */
 export default function DwellingTable({ dwellings, isLoading, buildActions, onOpen, footer }: IDwellingTableProps) {
   return (
@@ -64,6 +65,7 @@ export default function DwellingTable({ dwellings, isLoading, buildActions, onOp
             <TableHead className="w-32">Código</TableHead>
             <TableHead>Familias</TableHead>
             <TableHead>Barrio</TableHead>
+            <TableHead>Daño</TableHead>
             <TableHead>Estado</TableHead>
             <TableHead className="w-px">Avance</TableHead>
             <TableHead />
@@ -103,6 +105,9 @@ export default function DwellingTable({ dwellings, isLoading, buildActions, onOp
                   </TableCell>
                   <TableCell>
                     <DwellingStatusBadge status={dwelling.status} />
+                  </TableCell>
+                  <TableCell>
+                    <FollowUpStatusBadge dwelling={dwelling} />
                   </TableCell>
                   <TableCell className="w-px">
                     <CompletenessRing
