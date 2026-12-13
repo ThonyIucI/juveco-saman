@@ -10,17 +10,28 @@ import Loadable from "@/common/components/loadable";
 import { isInPopulatedCenter } from "@/common/hooks/use-active-populated-center";
 import CensusSheet from "@/modules/dwellings/components/census-sheet";
 import CensusSheetsSkeleton from "@/modules/dwellings/components/census-sheets-skeleton";
+import CensusSheetsSummary, { type ISummaryDwelling } from "@/modules/dwellings/components/census-sheets-summary";
 import { useDwellingsPhotos } from "@/modules/dwellings/hooks/use-dwellings-photos";
 import { useGetDwellingsExport } from "@/modules/dwellings/hooks/use-get-dwellings-export";
 import { dwellingPhotoUrl } from "@/modules/dwellings/services/dwelling-photo.service";
 import type { ICensusEvent } from "@/modules/dwellings/utils/census-event";
 import { CENSUS_SHEET_PRINT_CSS, censusSheetOrderCss } from "@/modules/dwellings/utils/census-sheet-print";
+import {
+  type IDwellingFilterSearch,
+  dwellingFiltersOf,
+  validateDwellingFilterSearch,
+} from "@/modules/dwellings/utils/dwelling-filter-search";
+import { countActiveDwellingFilters, matchesDwellingFilters } from "@/modules/dwellings/utils/dwelling-filters";
 
-/* Cómo se ordenan las fichas (ver `sheets`): se imprime arriba de cada hoja. */
-const SHEETS_ORDER_TEXT = "Orden: de más a menos daño (destruida, inhabitable, afectada, sin daño) y, con el mismo daño, por código";
+/*
+  Cómo se ordenan las fichas (ver `sheets`): se imprime arriba de cada hoja y en el Resumen. Con
+  las palabras de Thony (2026-12-13): lo leen trabajadores del Estado, no desarrolladores.
+*/
+const SHEETS_ORDER_TEXT =
+  "Las viviendas están ordenadas de mayor a menor daño; si tienen el mismo daño, se toma el orden por código.";
 
-/** Lo que llega de la ventana «Descargar padrón»: el pueblo y los datos del evento. */
-interface ISheetsSearch {
+/** Lo que llega de la ventana «Descargar padrón»: el pueblo, los filtros de la lista y los datos del evento. */
+interface ISheetsSearch extends IDwellingFilterSearch {
   centro?: string;
   emergencia?: string;
   fecha?: string;
@@ -32,10 +43,17 @@ interface ISheetsSearch {
 const pluralize = (count: number, singular: string, plural: string) =>
   `${count} ${count === 1 ? singular : plural}`;
 
+/* «2/25»; con varias familias, una letra por familia: «2-A/25», «2-B/25». */
+const sheetNumberOf = (dwellingIndex: number, familyIndex: number, familyCount: number, total: number): string => {
+  const letter = familyCount > 1 ? `-${String.fromCharCode(65 + familyIndex)}` : "";
+  return `${dwellingIndex + 1}${letter}/${total}`;
+};
+
 const textOf = (value: unknown): string | undefined => (typeof value === "string" && value !== "" ? value : undefined);
 
 export const Route = createFileRoute("/_app/viviendas/fichas")({
   validateSearch: (search: Record<string, unknown>): ISheetsSearch => ({
+    ...validateDwellingFilterSearch(search),
     centro: textOf(search.centro),
     emergencia: textOf(search.emergencia),
     fecha: textOf(search.fecha),
@@ -54,6 +72,7 @@ function CensusSheetsPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const isOnlyDamaged = search.conDanio === true;
+  const filters = dwellingFiltersOf(search);
   const Export = useGetDwellingsExport();
   const Photos = useDwellingsPhotos();
   const populatedCenterId = (populatedCenterById(search.centro ?? null)?.id ?? null) as TPopulatedCenterId | null;
@@ -69,22 +88,37 @@ function CensusSheetsPage() {
   }, []);
 
   /*
-    Una ficha por familia con al menos una persona. Primero las viviendas más dañadas (destruidas,
-    inhabitables, afectadas, sin daño) y, con el mismo daño, por código (Thony, 2026-12-09).
+    Las viviendas que salen: las del pueblo, con los filtros que tenía la lista (Thony, 2026-12-13)
+    y con al menos una familia con personas. Primero las más dañadas (destruidas, inhabitables,
+    afectadas, sin daño) y, con el mismo daño, por código (Thony, 2026-12-09).
   */
-  const sheets = (Export.dwellings ?? [])
+  const printedDwellings = (Export.dwellings ?? [])
     .filter((dwelling) => isInPopulatedCenter(dwelling.neighborhood.id, populatedCenterId))
     .filter((dwelling) => !isOnlyDamaged || dwelling.status !== EDwellingStatus.NONE)
+    .filter((dwelling) => matchesDwellingFilters(dwelling, filters))
     .sort(
       (a, b) =>
         DWELLING_STATUS_SEVERITY[b.status] - DWELLING_STATUS_SEVERITY[a.status] ||
         a.code.localeCompare(b.code, "es", { numeric: true }),
     )
-    .flatMap((dwelling) =>
-      dwelling.families
-        .filter((family) => family.members.length > 0)
-        .map((family, familyIndex) => ({ dwelling, family, familyIndex })),
-    );
+    .map((dwelling) => ({ dwelling, families: dwelling.families.filter((family) => family.members.length > 0) }))
+    .filter(({ families }) => families.length > 0);
+  /* Una ficha por familia, numerada por vivienda: «2/25», o «2-A/25» y «2-B/25» si tiene dos familias. */
+  const sheets = printedDwellings.flatMap(({ dwelling, families }, dwellingIndex) =>
+    families.map((family, familyIndex) => ({
+      dwelling,
+      family,
+      familyIndex,
+      familyCount: families.length,
+      sheetNumber: sheetNumberOf(dwellingIndex, familyIndex, families.length, printedDwellings.length),
+    })),
+  );
+  const summaryDwellings: ISummaryDwelling[] = printedDwellings.map(({ dwelling, families }) => ({
+    dwelling,
+    familyCount: families.length,
+    memberCount: families.reduce((total, family) => total + family.members.length, 0),
+  }));
+  const hasListFilters = countActiveDwellingFilters(filters) > 0 || filters.term.trim() !== "";
   const placeName = populatedCenterById(populatedCenterId)?.name ?? "Todos los centros poblados";
   /* Las viviendas de estas fichas que tienen fotos: sus evidencias se piden una sola vez cada una. */
   const photoDwellingIds = [
@@ -117,7 +151,9 @@ function CensusSheetsPage() {
           <h1 className="font-heading text-lg font-semibold text-foreground">Fichas de empadronamiento</h1>
           <p className="text-sm text-muted-foreground">
             {placeName}
-            {Export.dwellings && `: ${pluralize(sheets.length, "ficha", "fichas")}`}
+            {Export.dwellings &&
+              `: ${pluralize(printedDwellings.length, "vivienda", "viviendas")}, ${pluralize(sheets.length, "ficha", "fichas")}`}
+            {hasListFilters && " (con los filtros de la lista)"}
           </p>
           <p className="text-xs text-muted-foreground">{SHEETS_ORDER_TEXT}</p>
         </div>
@@ -141,19 +177,29 @@ function CensusSheetsPage() {
       <Loadable isLoading={Export.loading && !Export.dwellings} skeleton={<CensusSheetsSkeleton />}>
         {sheets.length === 0 ? (
           <p className="p-8 text-center text-muted-foreground print:hidden">
-            {isOnlyDamaged
-              ? `No hay familias en viviendas con daño en ${placeName}.`
-              : `No hay familias registradas en ${placeName}.`}
+            {hasListFilters
+              ? `Ninguna familia de ${placeName} coincide con los filtros de la lista.`
+              : isOnlyDamaged
+                ? `No hay familias en viviendas con daño en ${placeName}.`
+                : `No hay familias registradas en ${placeName}.`}
           </p>
         ) : (
           <div className="mx-auto max-w-[297mm] space-y-6 p-4 text-[11px] text-black print:max-w-none print:space-y-0 print:p-0">
-            {sheets.map(({ dwelling, family, familyIndex }) => (
+            <CensusSheetsSummary
+              dwellings={summaryDwellings}
+              filters={filters}
+              populatedCenterId={populatedCenterId}
+              isOnlyDamaged={isOnlyDamaged}
+              orderText={SHEETS_ORDER_TEXT}
+            />
+            {sheets.map(({ dwelling, family, familyIndex, familyCount, sheetNumber }) => (
               <CensusSheet
                 key={family.id}
                 dwelling={dwelling}
-                familyCount={dwelling.families.length}
+                familyCount={familyCount}
                 family={family}
                 familyIndex={familyIndex}
+                sheetNumber={sheetNumber}
                 event={event}
                 photos={dwelling.photoCount > 0 ? Photos.photosByDwelling.get(dwelling.id) : []}
                 photoUrlOf={(photoId) => dwellingPhotoUrl(dwelling.id, photoId)}

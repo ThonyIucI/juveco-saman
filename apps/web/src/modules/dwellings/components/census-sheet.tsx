@@ -146,6 +146,8 @@ interface ICensusSheetProps {
   /** Delante del código: «Vivienda» o «Solicitud». */
   codeLabel?: string;
   contact?: ICensusSheetContact | null;
+  /** Su lugar en el PDF, «2/25» o «2-A/25» si la vivienda tiene varias familias. */
+  sheetNumber?: string;
 }
 
 /** La ficha de una familia. Al imprimir empieza en una hoja nueva. */
@@ -159,6 +161,7 @@ export default function CensusSheet({
   photoUrlOf,
   codeLabel = "Vivienda",
   contact = null,
+  sheetNumber,
 }: ICensusSheetProps) {
   const { members } = family;
   const head = members.find((member) => member.relationship === EFamilyRelationship.HEAD);
@@ -228,6 +231,13 @@ export default function CensusSheet({
         color de su estado (Thony, 2026-12-09): dentro de la franja casi no tenía contraste.
       */}
       <header className="mb-4 flex items-stretch gap-2">
+        {/* El número a la izquierda, en su caja gris, para ubicarse al revisar el PDF (Thony, 2026-12-13). */}
+        {sheetNumber && (
+          <div className="census-sheet-title flex shrink-0 flex-col items-center justify-center rounded-sm bg-neutral-200 px-4 py-1.5 text-black">
+            <span className="text-xs">N.º</span>
+            <span className="text-base font-bold tabular-nums">{sheetNumber}</span>
+          </div>
+        )}
         <div className="census-sheet-title flex min-w-0 flex-1 items-center justify-between gap-x-6 rounded-sm bg-[#002060] px-4 py-2.5 text-white">
           <div>
             <h2 className="text-sm font-bold tracking-wide">EMPADRONAMIENTO FAMILIAR Y MEDIOS DE VIDA</h2>

@@ -53,6 +53,7 @@ import { useDeleteDwelling } from "@/modules/dwellings/hooks/use-delete-dwelling
 import { useExportDwellings } from "@/modules/dwellings/hooks/use-export-dwellings";
 import { useListDwellings } from "@/modules/dwellings/hooks/use-list-dwellings";
 import type { ICensusEvent } from "@/modules/dwellings/utils/census-event";
+import { toDwellingFilterSearch } from "@/modules/dwellings/utils/dwelling-filter-search";
 import {
   EMPTY_DWELLING_FILTERS,
   EMissingData,
@@ -213,7 +214,9 @@ function DwellingsPage() {
       showReport.off();
       navigate({
         to: "/viviendas/fichas",
+        /* Con los filtros de la lista: se imprime lo que se está viendo (Thony, 2026-12-13). */
         search: {
+          ...toDwellingFilterSearch(effectiveFilters),
           centro: populatedCenterId ?? undefined,
           emergencia: event.emergencyType || undefined,
           fecha: event.eventDate || undefined,
