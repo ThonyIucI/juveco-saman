@@ -3,6 +3,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { IDwellingResource } from "@juveco/shared/dwellings";
 import type { ReactNode } from "react";
 
+import CompletenessRing from "@/common/components/completeness-ring";
 import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import RowActions, { type IRowAction } from "@/common/components/row-actions";
 import { FADE_IN_CLASS } from "@/common/constants/motion";
@@ -13,7 +14,7 @@ import { dwellingCountsLabel, headNamesLabel } from "@/modules/dwellings/utils/d
 import DwellingStatusBadge from "./dwelling-status-badge";
 
 const SKELETON_COUNT = 6;
-const COLUMN_COUNT = 6;
+const COLUMN_COUNT = 7;
 
 /**
  * Cuándo se registró y quién se responsabiliza, en iniciales con su historia en la burbuja, como el
@@ -50,7 +51,7 @@ interface IDwellingTableProps {
 
 /**
  * Tabla de escritorio de las viviendas: registro sin título (fecha y responsable) · Código · Jefes (con familias y personas debajo) ·
- * Barrio · Estado · acciones con borde. En celular van las cards. Tocar la fila abre la vivienda.
+ * Barrio · Estado · Avance · acciones con borde. En celular van las cards. Tocar la fila abre la vivienda.
  */
 export default function DwellingTable({ dwellings, isLoading, buildActions, onOpen, footer }: IDwellingTableProps) {
   return (
@@ -64,6 +65,7 @@ export default function DwellingTable({ dwellings, isLoading, buildActions, onOp
             <TableHead>Familias</TableHead>
             <TableHead>Barrio</TableHead>
             <TableHead>Estado</TableHead>
+            <TableHead className="w-px">Avance</TableHead>
             <TableHead />
           </TableRow>
         </TableHeader>
@@ -101,6 +103,13 @@ export default function DwellingTable({ dwellings, isLoading, buildActions, onOp
                   </TableCell>
                   <TableCell>
                     <DwellingStatusBadge status={dwelling.status} />
+                  </TableCell>
+                  <TableCell className="w-px">
+                    <CompletenessRing
+                      completeness={dwelling.completeness}
+                      subject={`Vivienda ${dwelling.code}`}
+                      className="justify-center"
+                    />
                   </TableCell>
                   <TableCell className="text-right">
                     {/* Una rayita del alto de los botones los separa de los datos de la fila. */}

@@ -9,6 +9,7 @@ import {
 import { placeLabelOf } from "@juveco/shared/neighborhoods";
 import { Loader2, MessageCircleCheck } from "lucide-react";
 
+import CompletenessRing from "@/common/components/completeness-ring";
 import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import { FADE_IN_CLASS } from "@/common/constants/motion";
 import { formatDayMonth } from "@/common/utils/format-date";
@@ -16,7 +17,7 @@ import { formatDayMonth } from "@/common/utils/format-date";
 import SubmissionStatusBadge from "./submission-status-badge";
 
 const TABLE_SKELETON_ROWS = 6;
-const TABLE_COLUMNS = 7;
+const TABLE_COLUMNS = 8;
 const CARD_SKELETON_COUNT = 4;
 const NOTIFY_LABEL = "Marcar como notificada";
 
@@ -86,6 +87,7 @@ export function SubmissionTable({
             <TableHead>Enviada por</TableHead>
             <TableHead>Fecha</TableHead>
             <TableHead>Estado</TableHead>
+            <TableHead className="w-px">Avance</TableHead>
             {/* Acciones: sin título. */}
             {onMarkNotified && <TableHead className="w-px" />}
           </TableRow>
@@ -121,6 +123,13 @@ export function SubmissionTable({
                   </TableCell>
                   <TableCell>
                     <SubmissionStatusBadge status={submission.status} />
+                  </TableCell>
+                  <TableCell className="w-px">
+                    <CompletenessRing
+                      completeness={submission.completeness}
+                      subject={`Solicitud ${submissionReferenceOf(submission.id)}`}
+                      className="justify-center"
+                    />
                   </TableCell>
                   {onMarkNotified && (
                     <TableCell className="w-px">
@@ -218,6 +227,15 @@ export function SubmissionCardList({
             <dd className="min-w-0 truncate text-right font-medium text-foreground">{submission.submitterName}</dd>
             <dt className="text-muted-foreground">Fecha</dt>
             <dd className="text-right text-foreground">{formatDayMonth(submission.createdAt)}</dd>
+            {/* Encima del botón estirado de la card: tocarlo dice qué falta sin abrir la revisión. */}
+            <dt className="text-muted-foreground">Avance</dt>
+            <dd className="justify-self-end">
+              <CompletenessRing
+                completeness={submission.completeness}
+                subject={`Solicitud ${submissionReferenceOf(submission.id)}`}
+                className="relative z-10"
+              />
+            </dd>
           </dl>
         </div>
       ))}

@@ -7,6 +7,7 @@
  * etiqueta: renombrarlas no toca el resto.
  */
 import type { ICensusEventResource } from "./census-events";
+import type { ICompleteness } from "./completeness";
 import type { IFamilyResource } from "./families";
 import type { INeighborhood } from "./neighborhoods";
 import type { IPhone } from "./phones";
@@ -361,6 +362,8 @@ export interface IDwellingResource extends IDwellingInput {
   /** Sus integrantes por edad. */
   ageCounts: IDwellingAgeCounts;
   photoCount: number;
+  /** Cuánto de la ficha está lleno y qué falta (Thony, 2026-12-13). */
+  completeness: ICompleteness;
   /**
    * Quién se responsabiliza: quien la registró en el panel o, si vino del formulario público,
    * quien aprobó la solicitud. `null` en las antiguas del panel (Thony, 2026-12-13).

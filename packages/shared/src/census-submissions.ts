@@ -1,4 +1,5 @@
 import type { ICensusEventResource } from "./census-events";
+import type { ICompleteness } from "./completeness";
 import type { IDwellingInput } from "./dwellings";
 import type { EFamilyRelationship, IFamilyContact, IFamilyLivelihood } from "./families";
 import type { INeighborhood } from "./neighborhoods";
@@ -114,6 +115,8 @@ export interface ICensusSubmissionResource {
   headName: string;
   memberCount: number;
   submitterName: string;
+  /** Cuánto de la ficha está lleno y qué falta (Thony, 2026-12-13); no frena la aprobación. */
+  completeness: ICompleteness;
   createdAt: string;
 }
 

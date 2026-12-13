@@ -23,7 +23,13 @@ import {
   familyIndexOf,
   isOpenSubmissionStatus,
 } from "@juveco/shared/census-submissions";
-import { EFamilyRelationship } from "@juveco/shared/families";
+import {
+  type ICompleteness,
+  type ICompletenessFamily,
+  type TCompletenessPerson,
+  completenessOf,
+} from "@juveco/shared/completeness";
+import { EFamilyRelationship, familyNameOf as familyLabelOf } from "@juveco/shared/families";
 import { neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
 import type { IPhone } from "@juveco/shared/phones";
@@ -68,6 +74,48 @@ const headNameOf = (payload: Pick<TPayload, "members">): string => {
   return head ? fullName(head.person) : "";
 };
 
+type TPayloadMember = TPayload["members"][number];
+
+const toCompletenessPerson = ({ person }: TPayloadMember): TCompletenessPerson => ({
+  firstName: person.firstName,
+  paternalLastName: person.paternalLastName,
+  maternalLastName: person.maternalLastName,
+  documentNumber: person.details?.documentNumber ?? null,
+  birthDate: person.details?.birthDate ?? null,
+  gender: person.details?.gender ?? null,
+  conditions: person.details?.conditions ?? [],
+  gestationMonths: person.details?.gestationMonths ?? null,
+  disabilityType: person.details?.disabilityType ?? null,
+  disabilityOther: person.details?.disabilityOther ?? null,
+  chronicIllness: person.details?.chronicIllness ?? null,
+});
+
+/*
+  Las familias de la solicitud por su número (0, 1…). El contacto alternativo del formulario es
+  solo de la primera familia.
+*/
+const toCompletenessFamilies = (payload: TPayload): ICompletenessFamily[] => {
+  const indexes = [...new Set(payload.members.map(familyIndexOf))].sort((first, second) => first - second);
+  return indexes.map((index) => {
+    const members = payload.members.filter((member) => familyIndexOf(member) === index);
+    const head = members.find((member) => member.isHead);
+    return {
+      name: familyLabelOf(head?.person),
+      hasHead: head !== undefined,
+      hasContact: Boolean(head?.person.phone) || (index === 0 && Boolean(payload.contact)),
+      hasLivelihood: (head?.livelihood?.livelihoods.length ?? 0) > 0,
+      members: members.map(toCompletenessPerson),
+    };
+  });
+};
+
+const completenessOfSubmission = (row: TSubmissionRow): ICompleteness =>
+  completenessOf({
+    dwelling: row.payload.dwelling,
+    hasPhotos: row.photosFolderId !== null,
+    families: toCompletenessFamilies(row.payload),
+  });
+
 const toResource = (row: TSubmissionRow): ICensusSubmissionResource => {
   const neighborhood = neighborhoodOf(row.neighborhoodId);
   return {
@@ -77,6 +125,7 @@ const toResource = (row: TSubmissionRow): ICensusSubmissionResource => {
     headName: row.headName,
     memberCount: row.memberCount,
     submitterName: row.submitterName,
+    completeness: completenessOfSubmission(row),
     createdAt: row.createdAt.toISOString(),
   };
 };

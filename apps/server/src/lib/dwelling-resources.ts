@@ -5,6 +5,12 @@ import { families, familyMembers } from "@juveco/db/schema/families";
 import { userConditions, userProfiles } from "@juveco/db/schema/user-profiles";
 import { users } from "@juveco/db/schema/users";
 import type { ICensusEventResource } from "@juveco/shared/census-events";
+import {
+  type ICompleteness,
+  type ICompletenessFamily,
+  type TCompletenessPerson,
+  completenessOf,
+} from "@juveco/shared/completeness";
 import { ageOn, todayInLima } from "@juveco/shared/dates";
 import {
   EMPTY_AGE_COUNTS,
@@ -21,6 +27,7 @@ import {
   type IFamilyContact,
   type IFamilyMemberResource,
   type IFamilyResource,
+  familyNameOf as familyLabelOf,
 } from "@juveco/shared/families";
 import { type INeighborhood, neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName, shortName } from "@juveco/shared/people";
@@ -230,6 +237,49 @@ const summarize = (rows: IMemberRow[], conditions: Map<string, EUserCondition[]>
   hasContact: [...groupBy(rows, (row) => row.family.id).values()].every(isFamilyReachable),
 });
 
+const toCompletenessPerson = (row: IMemberRow, conditions: Map<string, EUserCondition[]>): TCompletenessPerson => ({
+  firstName: row.user.firstName,
+  paternalLastName: row.user.paternalLastName,
+  maternalLastName: row.user.maternalLastName,
+  documentNumber: row.documentNumber,
+  birthDate: row.birthDate,
+  gender: row.gender,
+  conditions: conditions.get(row.user.id) ?? [],
+  gestationMonths: row.gestationMonths,
+  disabilityType: row.disabilityType,
+  disabilityOther: row.disabilityOther,
+  chronicIllness: row.chronicIllness,
+});
+
+/* Las familias con integrantes, de la más antigua a la más nueva, como las revisa el avance. */
+const toCompletenessFamilies = (
+  rows: IMemberRow[],
+  conditions: Map<string, EUserCondition[]>,
+): ICompletenessFamily[] =>
+  [...groupBy(rows, (row) => row.family.id).values()]
+    .sort((first, second) => first[0]!.family.createdAt.getTime() - second[0]!.family.createdAt.getTime())
+    .map((familyRows) => {
+      const head = familyRows.find((row) => row.relationship === EFamilyRelationship.HEAD);
+      return {
+        name: familyLabelOf(head?.user),
+        hasHead: head !== undefined,
+        hasContact: isFamilyReachable(familyRows),
+        hasLivelihood: familyRows[0]!.family.livelihoods.length > 0,
+        members: [...familyRows].sort(compareMembers).map((row) => toCompletenessPerson(row, conditions)),
+      };
+    });
+
+const completenessOfDwelling = (
+  row: TDwellingRow,
+  rows: IMemberRow[],
+  conditions: Map<string, EUserCondition[]>,
+): ICompleteness =>
+  completenessOf({
+    dwelling: row,
+    hasPhotos: row.photoCount > 0,
+    families: toCompletenessFamilies(rows, conditions),
+  });
+
 /** La vivienda con quien se responsabiliza por ella y su historia. */
 type TDwellingListRow = TDwellingRow & { registeredByName: string | null; history: ICensusEventResource[] };
 
@@ -250,7 +300,13 @@ const selectDwellingRows = async (db: TDb, id?: string): Promise<TDwellingListRo
   }));
 };
 
-const toDwellingResource = (row: TDwellingListRow, summary: TDwellingSummary): IDwellingResource => ({
+/* La fila de la vivienda con lo que se saca de sus integrantes: el resumen y el avance. */
+const toDwellingResource = (
+  row: TDwellingListRow,
+  memberRows: IMemberRow[],
+  conditions: Map<string, EUserCondition[]>,
+  today: string,
+): IDwellingResource => ({
   id: row.id,
   code: dwellingCodeOf(row),
   neighborhood: neighborhoodOfDwelling(row),
@@ -274,7 +330,8 @@ const toDwellingResource = (row: TDwellingListRow, summary: TDwellingSummary): I
   registeredByName: row.registeredByName,
   history: row.history,
   createdAt: row.createdAt.toISOString(),
-  ...summary,
+  completeness: completenessOfDwelling(row, memberRows, conditions),
+  ...summarize(memberRows, conditions, today),
 });
 
 export const findDwellingRow = async (db: TDb, id: string): Promise<TDwellingRow> => {
@@ -295,7 +352,7 @@ export const listDwellings = async (db: TDb): Promise<IDwellingResource[]> => {
   const today = todayInLima();
   const membersByDwelling = groupBy(memberRows, (row) => row.dwellingId);
   return rows
-    .map((row) => toDwellingResource(row, summarize(membersByDwelling.get(row.id) ?? [], conditions, today)))
+    .map((row) => toDwellingResource(row, membersByDwelling.get(row.id) ?? [], conditions, today))
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt));
 };
 
@@ -320,7 +377,7 @@ const toDwellingDetail = (
       .map((member) => toMemberResource(member, conditions, today)),
   }));
   return {
-    ...toDwellingResource(row, summarize(memberRows, conditions, today)),
+    ...toDwellingResource(row, memberRows, conditions, today),
     families: familyResources,
     submitter: null,
   };

@@ -2,6 +2,7 @@ import { Badge } from "@juveco/ui/components/badge";
 import { Skeleton } from "@juveco/ui/components/skeleton";
 import type { IDwellingResource } from "@juveco/shared/dwellings";
 
+import CompletenessRing from "@/common/components/completeness-ring";
 import NeighborhoodBadge from "@/common/components/neighborhood-badge";
 import RowActions, { type IRowAction } from "@/common/components/row-actions";
 import { FADE_IN_CLASS } from "@/common/constants/motion";
@@ -85,7 +86,11 @@ export default function DwellingCardList({ dwellings, isLoading, buildActions, o
               {/* Las familias solo se dicen cuando hay más de una. */}
               {dwelling.familyCount > 1 && <Badge color="primary">{familyCountLabel(dwelling.familyCount)}</Badge>}
             </div>
-            <DwellingStatusBadge status={dwelling.status} />
+            <div className="flex items-center gap-2">
+              <DwellingStatusBadge status={dwelling.status} />
+              {/* El avance de la ficha (Thony, 2026-12-13); tocarlo dice qué falta sin abrir la vivienda. */}
+              <CompletenessRing completeness={dwelling.completeness} subject={`Vivienda ${dwelling.code}`} />
+            </div>
           </div>
         </article>
       ))}
