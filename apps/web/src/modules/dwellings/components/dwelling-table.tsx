@@ -33,6 +33,8 @@ function RegisteredCell({ dwelling }: { dwelling: IDwellingResource }) {
           -
         </span>
       )}
+      {/* La rayita corta que la separa del código, como en la referencia (no un borde de columna). */}
+      <span aria-hidden className="h-9 w-px bg-border" />
     </div>
   );
 }
@@ -47,7 +49,7 @@ interface IDwellingTableProps {
 }
 
 /**
- * Tabla de escritorio de las viviendas: Registro (fecha y responsable) · Código · Jefes (con familias y personas debajo) ·
+ * Tabla de escritorio de las viviendas: registro sin título (fecha y responsable) · Código · Jefes (con familias y personas debajo) ·
  * Barrio · Estado · acciones con borde. En celular van las cards. Tocar la fila abre la vivienda.
  */
 export default function DwellingTable({ dwellings, isLoading, buildActions, onOpen, footer }: IDwellingTableProps) {
@@ -56,8 +58,9 @@ export default function DwellingTable({ dwellings, isLoading, buildActions, onOp
       <Table>
         <TableHeader>
           <TableRow className="bg-muted hover:bg-muted">
-            <TableHead className="w-36">Registro</TableHead>
-            <TableHead className="w-32 border-l border-border/60">Código</TableHead>
+            {/* Sin título, como la de acciones: la fecha y las iniciales se explican solas. */}
+            <TableHead className="w-px" />
+            <TableHead className="w-32">Código</TableHead>
             <TableHead>Familias</TableHead>
             <TableHead>Barrio</TableHead>
             <TableHead>Estado</TableHead>
@@ -77,10 +80,10 @@ export default function DwellingTable({ dwellings, isLoading, buildActions, onOp
               ))
             : dwellings.map((dwelling) => (
                 <TableRow key={dwelling.id} className="cursor-pointer" onClick={() => onOpen(dwelling)}>
-                  <TableCell>
+                  <TableCell className="w-px">
                     <RegisteredCell dwelling={dwelling} />
                   </TableCell>
-                  <TableCell className="border-l border-border/60">
+                  <TableCell>
                     <span className="font-mono text-base font-semibold text-primary tabular-nums">
                       {dwelling.code}
                     </span>
@@ -100,7 +103,9 @@ export default function DwellingTable({ dwellings, isLoading, buildActions, onOp
                     <DwellingStatusBadge status={dwelling.status} />
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end">
+                    {/* Una rayita del alto de los botones los separa de los datos de la fila. */}
+                    <div className="flex items-center justify-end gap-3">
+                      <span aria-hidden className="h-9 w-px bg-border" />
                       <RowActions actions={buildActions(dwelling)} isBordered />
                     </div>
                   </TableCell>

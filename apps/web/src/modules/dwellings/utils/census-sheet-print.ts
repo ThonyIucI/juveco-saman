@@ -5,7 +5,12 @@
   gris; la barra de arriba no se imprime. Lo usan las fichas de viviendas y las de solicitudes.
 */
 export const CENSUS_SHEET_PRINT_CSS = `
-@page { size: A4 landscape; margin: 10mm; }
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+  /* Solo «Pág. 1» abajo a la derecha (Thony, 2026-12-13), en el margen: no le quita espacio a la ficha. */
+  @bottom-right { content: "Pág. " counter(page); font: 8pt sans-serif; color: #555; }
+}
 @media print {
   html, body { background: #fff !important; }
   .census-sheet-page { break-before: page; box-shadow: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
@@ -21,4 +26,12 @@ export const CENSUS_SHEET_PRINT_CSS = `
   .census-evidence-cell { height: 86mm; display: flex; align-items: center; justify-content: center; }
   .census-evidence-image { max-width: 100%; max-height: 100%; object-fit: contain; }
 }
+`;
+
+/**
+ * En qué orden salen las fichas, arriba a la izquierda de cada hoja, en el margen (Thony,
+ * 2026-12-13). `text` es nuestro, nunca lo que escribe alguien: va tal cual dentro del CSS.
+ */
+export const censusSheetOrderCss = (text: string): string => `
+@page { @top-left { content: "${text}"; font: 8pt sans-serif; color: #555; } }
 `;

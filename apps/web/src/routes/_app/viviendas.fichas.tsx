@@ -14,7 +14,10 @@ import { useDwellingsPhotos } from "@/modules/dwellings/hooks/use-dwellings-phot
 import { useGetDwellingsExport } from "@/modules/dwellings/hooks/use-get-dwellings-export";
 import { dwellingPhotoUrl } from "@/modules/dwellings/services/dwelling-photo.service";
 import type { ICensusEvent } from "@/modules/dwellings/utils/census-event";
-import { CENSUS_SHEET_PRINT_CSS } from "@/modules/dwellings/utils/census-sheet-print";
+import { CENSUS_SHEET_PRINT_CSS, censusSheetOrderCss } from "@/modules/dwellings/utils/census-sheet-print";
+
+/* Cómo se ordenan las fichas (ver `sheets`): se imprime arriba de cada hoja. */
+const SHEETS_ORDER_TEXT = "Orden: de más a menos daño (destruida, inhabitable, afectada, sin daño) y, con el mismo daño, por código";
 
 /** Lo que llega de la ventana «Descargar padrón»: el pueblo y los datos del evento. */
 interface ISheetsSearch {
@@ -103,7 +106,7 @@ function CensusSheetsPage() {
 
   return (
     <div className="min-h-svh bg-page print:bg-white">
-      <style>{CENSUS_SHEET_PRINT_CSS}</style>
+      <style>{CENSUS_SHEET_PRINT_CSS + censusSheetOrderCss(SHEETS_ORDER_TEXT)}</style>
 
       <div className="sticky top-0 z-10 flex flex-wrap items-center gap-3 border-b border-border bg-card px-4 py-3 print:hidden">
         <Link to="/viviendas" className={buttonVariants({ variant: "outline" })}>
@@ -116,6 +119,7 @@ function CensusSheetsPage() {
             {placeName}
             {Export.dwellings && `: ${pluralize(sheets.length, "ficha", "fichas")}`}
           </p>
+          <p className="text-xs text-muted-foreground">{SHEETS_ORDER_TEXT}</p>
         </div>
         <label htmlFor="only-damaged" className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
           <Switch id="only-damaged" checked={isOnlyDamaged} onCheckedChange={setOnlyDamaged} />
