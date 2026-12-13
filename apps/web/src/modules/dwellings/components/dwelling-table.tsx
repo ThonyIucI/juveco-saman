@@ -51,8 +51,8 @@ interface IDwellingTableProps {
 }
 
 /**
- * Tabla de escritorio de las viviendas: registro sin título (fecha y responsable) · Código · Jefes (con familias y personas debajo) ·
- * Barrio · Daño · Estado (con la muni) · Avance · acciones con borde. En celular van las cards. Tocar la fila abre la vivienda.
+ * Tabla de escritorio de las viviendas: registro sin título (fecha y responsable) · Código · Avance · Jefes (con familias y personas debajo) ·
+ * Barrio · Daño · Estado (con la muni) · acciones con borde. En celular van las cards. Tocar la fila abre la vivienda.
  */
 export default function DwellingTable({ dwellings, isLoading, buildActions, onOpen, footer }: IDwellingTableProps) {
   return (
@@ -62,12 +62,12 @@ export default function DwellingTable({ dwellings, isLoading, buildActions, onOp
           <TableRow className="bg-muted hover:bg-muted">
             {/* Sin título, como la de acciones: la fecha y las iniciales se explican solas. */}
             <TableHead className="w-px" />
-            <TableHead className="w-32">Código</TableHead>
+            <TableHead className="w-px">Avance</TableHead>
+            <TableHead className="w-px whitespace-nowrap">Código</TableHead>
             <TableHead>Familias</TableHead>
             <TableHead>Barrio</TableHead>
             <TableHead>Daño</TableHead>
             <TableHead>Estado</TableHead>
-            <TableHead className="w-px">Avance</TableHead>
             <TableHead />
           </TableRow>
         </TableHeader>
@@ -87,7 +87,14 @@ export default function DwellingTable({ dwellings, isLoading, buildActions, onOp
                   <TableCell className="w-px">
                     <RegisteredCell dwelling={dwelling} />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="w-px">
+                    <CompletenessRing
+                      completeness={dwelling.completeness}
+                      subject={`Vivienda ${dwelling.code}`}
+                      className="justify-center"
+                    />
+                  </TableCell>
+                  <TableCell className="w-px whitespace-nowrap">
                     <span className="font-mono text-base font-semibold text-primary tabular-nums">
                       {dwelling.code}
                     </span>
@@ -108,13 +115,6 @@ export default function DwellingTable({ dwellings, isLoading, buildActions, onOp
                   </TableCell>
                   <TableCell>
                     <FollowUpStatusBadge dwelling={dwelling} />
-                  </TableCell>
-                  <TableCell className="w-px">
-                    <CompletenessRing
-                      completeness={dwelling.completeness}
-                      subject={`Vivienda ${dwelling.code}`}
-                      className="justify-center"
-                    />
                   </TableCell>
                   <TableCell className="text-right">
                     {/* Una rayita del alto de los botones los separa de los datos de la fila. */}

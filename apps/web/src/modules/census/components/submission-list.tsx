@@ -81,13 +81,13 @@ export function SubmissionTable({
       <Table>
         <TableHeader>
           <TableRow className="bg-muted hover:bg-muted">
-            <TableHead>Código</TableHead>
+            <TableHead className="w-px">Avance</TableHead>
+            <TableHead className="w-px whitespace-nowrap">Código</TableHead>
             <TableHead>Jefe(a) de hogar</TableHead>
             <TableHead>Barrio</TableHead>
             <TableHead>Enviada por</TableHead>
             <TableHead>Fecha</TableHead>
             <TableHead>Estado</TableHead>
-            <TableHead className="w-px">Avance</TableHead>
             {/* Acciones: sin título. */}
             {onMarkNotified && <TableHead className="w-px" />}
           </TableRow>
@@ -105,7 +105,14 @@ export function SubmissionTable({
               ))
             : submissions.map((submission) => (
                 <TableRow key={submission.id} className="cursor-pointer" onClick={() => onOpen(submission)}>
-                  <TableCell className="text-sm whitespace-nowrap text-foreground tabular-nums">
+                  <TableCell className="w-px">
+                    <CompletenessRing
+                      completeness={submission.completeness}
+                      subject={`Solicitud ${submissionReferenceOf(submission.id)}`}
+                      className="justify-center"
+                    />
+                  </TableCell>
+                  <TableCell className="w-px text-sm whitespace-nowrap text-foreground tabular-nums">
                     {submissionReferenceOf(submission.id)}
                   </TableCell>
                   <TableCell>
@@ -123,13 +130,6 @@ export function SubmissionTable({
                   </TableCell>
                   <TableCell>
                     <SubmissionStatusBadge status={submission.status} />
-                  </TableCell>
-                  <TableCell className="w-px">
-                    <CompletenessRing
-                      completeness={submission.completeness}
-                      subject={`Solicitud ${submissionReferenceOf(submission.id)}`}
-                      className="justify-center"
-                    />
                   </TableCell>
                   {onMarkNotified && (
                     <TableCell className="w-px">
