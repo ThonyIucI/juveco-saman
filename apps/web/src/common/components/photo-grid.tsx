@@ -3,6 +3,7 @@ import { cn } from "@juveco/ui/lib/utils";
 import { PHOTOS_MAX } from "@juveco/shared/photos";
 import { Camera, ChevronLeft, ChevronRight, ImageOff, Loader2, X } from "lucide-react";
 import { type ChangeEvent, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import Modal from "@/common/components/modal";
 
@@ -13,6 +14,11 @@ export interface IPhotoItem {
 }
 
 const TILE_CLASS = "relative aspect-square overflow-hidden rounded-lg border border-border bg-muted";
+
+const photosLabel = (count: number) => (count === 1 ? "1 foto" : `${count} fotos`);
+
+/** Mientras trabaja: cuántas está subiendo (Thony, 2026-12-13). */
+const uploadingText = (count: number) => (count > 0 ? `Subiendo ${photosLabel(count)}…` : "Subiendo…");
 
 interface IPhotoGridProps {
   photos: IPhotoItem[];
@@ -35,14 +41,24 @@ interface IPhotoGridProps {
 export default function PhotoGrid({ photos, onAdd, onRemove, isBusy = false, emptyText }: IPhotoGridProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
+  const [uploadingCount, setUploadingCount] = useState(0);
   const canAdd = Boolean(onAdd) && photos.length < PHOTOS_MAX;
 
   const handleFiles = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     /* Se vacía para poder elegir otra vez la misma foto después de quitarla. */
     event.target.value = "";
-    if (files.length > 0) {
-      onAdd?.(files);
+    if (files.length === 0) {
+      return;
+    }
+    /* Las que no caben se descartan: se avisa cuántas entraron (Thony, 2026-12-13). */
+    const fitting = files.slice(0, Math.max(0, PHOTOS_MAX - photos.length));
+    if (fitting.length < files.length) {
+      toast.warning(`Solo entraron ${photosLabel(fitting.length)} de ${files.length}: el máximo es ${PHOTOS_MAX}.`);
+    }
+    if (fitting.length > 0) {
+      setUploadingCount(fitting.length);
+      onAdd?.(fitting);
     }
   };
 
@@ -77,7 +93,7 @@ export default function PhotoGrid({ photos, onAdd, onRemove, isBusy = false, emp
               <Camera aria-hidden className="size-7" />
             )}
           </span>
-          <span className="text-sm font-semibold text-foreground">{isBusy ? "Preparando las fotos…" : "Agregar fotos"}</span>
+          <span className="text-sm font-semibold text-foreground">{isBusy ? uploadingText(uploadingCount) : "Agregar fotos"}</span>
           {!isBusy && (
             <span className="text-xs text-muted-foreground">Toca para tomar una foto o elegirla de la galería. Hasta {PHOTOS_MAX}.</span>
           )}
@@ -120,7 +136,7 @@ export default function PhotoGrid({ photos, onAdd, onRemove, isBusy = false, emp
               onClick={() => inputRef.current?.click()}
               className={cn(
                 TILE_CLASS,
-                "flex w-full cursor-pointer flex-col items-center justify-center gap-1 border-dashed bg-transparent text-xs font-medium text-muted-foreground transition-colors outline-none hover:bg-muted/50 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/30",
+                "flex w-full cursor-pointer flex-col items-center justify-center gap-1 border-dashed bg-transparent px-1 text-center text-xs font-medium text-muted-foreground transition-colors outline-none hover:bg-muted/50 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/30",
                 isBusy && "cursor-wait",
               )}
             >
@@ -129,7 +145,7 @@ export default function PhotoGrid({ photos, onAdd, onRemove, isBusy = false, emp
               ) : (
                 <Camera aria-hidden className="size-6 text-primary" />
               )}
-              {isBusy ? "Preparando…" : "Agregar foto"}
+              {isBusy ? uploadingText(uploadingCount) : "Agregar foto"}
             </button>
             {fileInput}
           </li>
