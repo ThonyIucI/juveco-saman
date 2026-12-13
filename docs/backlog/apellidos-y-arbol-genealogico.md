@@ -28,7 +28,13 @@ Define cómo guardar los apellidos. Lo que se quiere sacar:
 - **Crecimiento poblacional** (sale de las fechas de nacimiento).
 - **Influencia extranjera, procedencia y migraciones.**
 
-## Recomendación (pendiente de la propuesta)
+## Hecho (2026-12-12): sugerencias sobre el texto, sin catálogo todavía
+
+Thony eligió no crear la tabla de apellidos por ahora. Los apellidos siguen guardados como texto en cada persona, y los campos de apellido (Usuarios, integrantes y formulario público) sugieren los que ya existen por cómo empiezan, sin tildes ni mayúsculas. Al elegir uno queda escrito igual; si no está, se escribe el nuevo. La lista sale de una ruta pública que devuelve solo apellidos sueltos.
+
+Cuando se diseñe el árbol, el catálogo se arma de una vez con estos apellidos, que para entonces ya estarán escritos de forma uniforme.
+
+## Recomendación original (antes de la decisión de arriba)
 
 - **Una tabla propia de apellidos** (catálogo) y, en cada persona, el id de su apellido paterno y el del materno. Con texto suelto, cada análisis tendría que limpiar variantes. Con catálogo, el apellido es uno solo y se le puede colgar información después: origen («español», «italiano», «quechua»…), notas. Eso es lo que permite ver influencia extranjera y procedencia.
 - **El buscador del formulario público sí puede sugerir apellidos.** Muestra solo apellidos sueltos, no quién los lleva: no expone a nadie.

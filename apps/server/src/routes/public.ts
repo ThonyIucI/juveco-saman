@@ -4,6 +4,7 @@ import { activityExpenses } from "@juveco/db/schema/activity-expenses";
 import { activityIncomes } from "@juveco/db/schema/activity-incomes";
 import { activityPrizes } from "@juveco/db/schema/activity-prizes";
 import { projects } from "@juveco/db/schema/projects";
+import { users } from "@juveco/db/schema/users";
 import { type TActivityType, activityItemLabels } from "@juveco/shared/activities";
 import type { IActivityBalance } from "@juveco/shared/activity-expenses";
 import { roundSoles } from "@juveco/shared/money";
@@ -18,7 +19,7 @@ import {
   type IPublicPrize,
   type IPublicProject,
 } from "@juveco/shared/public";
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 
 import type { TAppEnv } from "../lib/app-env";
@@ -30,7 +31,11 @@ import { loadProjectOwnMoney } from "./projects";
 
 export const PUBLIC_ROUTES = {
   HOME: "/public/home",
+  SURNAMES: "/public/surnames",
 } as const;
+
+/* Los apellidos cambian al ritmo de los registros: cinco minutos de caché bastan. */
+const SURNAMES_CACHE_CONTROL = "public, max-age=300";
 
 /* La portada cambia poco: un minuto de caché alivia al Worker si se comparte el enlace. */
 const CACHE_CONTROL = "public, max-age=60";
@@ -238,4 +243,21 @@ export const publicRoutes = new Hono<TAppEnv>().get(PUBLIC_ROUTES.HOME, async (c
   const home: IPublicHome = { project: project ? await toPublicProject(db, project) : null };
   context.header("Cache-Control", CACHE_CONTROL);
   return ok(context, home);
-});
+})
+  /*
+    Los apellidos ya escritos, paternos y maternos juntos, para sugerirlos al escribir uno
+    (backlog de apellidos, 2026-12-12): así cada familia queda escrita siempre igual. Solo el
+    apellido suelto, nunca quién lo lleva: el formulario público también lo usa sin exponer a nadie.
+  */
+  .get(PUBLIC_ROUTES.SURNAMES, async (context) => {
+    const db = createDb();
+    const [paternal, maternal] = await Promise.all([
+      db.selectDistinct({ surname: users.paternalLastName }).from(users).where(isNotNull(users.paternalLastName)),
+      db.selectDistinct({ surname: users.maternalLastName }).from(users).where(isNotNull(users.maternalLastName)),
+    ]);
+    const surnames = [...new Set([...paternal, ...maternal].map((row) => row.surname ?? "").filter(Boolean))].sort(
+      (first, second) => first.localeCompare(second, "es"),
+    );
+    context.header("Cache-Control", SURNAMES_CACHE_CONTROL);
+    return ok(context, surnames);
+  });

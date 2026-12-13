@@ -28,6 +28,7 @@ import TextField from "@/common/components/text-field";
 import { formatWrittenDateInput } from "@/common/utils/person-form";
 
 import ConditionChips from "./condition-chips";
+import SurnameField from "./surname-field";
 
 /**
  * Los campos de una persona que comparten el formulario de usuario y el de integrante de una
@@ -90,14 +91,12 @@ export function PersonNameFields({ form, isFlat = false }: IPersonFieldsProps & 
       </form.Field>
 
       <div className={isFlat ? "contents" : "grid gap-4 sm:grid-cols-2"}>
+        {/* Con sugerencias de los ya escritos, para que cada familia quede escrita siempre igual. */}
         <form.Field name="paternalLastName">
           {(field) => (
-            <TextField
+            <SurnameField
               id={field.name}
               label="Apellido paterno"
-              isOptional
-              autoCapitalize="characters"
-              maxLength={PERSON_NAME_MAX_LENGTH}
               placeholder="Ingresa el apellido paterno"
               value={field.state.value}
               errors={field.state.meta.errors}
@@ -109,12 +108,9 @@ export function PersonNameFields({ form, isFlat = false }: IPersonFieldsProps & 
 
         <form.Field name="maternalLastName">
           {(field) => (
-            <TextField
+            <SurnameField
               id={field.name}
               label="Apellido materno"
-              isOptional
-              autoCapitalize="characters"
-              maxLength={PERSON_NAME_MAX_LENGTH}
               placeholder="Ingresa el apellido materno"
               value={field.state.value}
               errors={field.state.meta.errors}

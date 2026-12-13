@@ -113,4 +113,20 @@ describe("portada pública", () => {
     expect(text).not.toContain("Juan Pérez");
     expect(text).not.toContain("Rosa Díaz");
   });
+
+  it("lista los apellidos ya escritos sin sesión, una vez cada uno y sin nombres", async () => {
+    // Arrange: dos personas que comparten el paterno, y una con materno.
+    await postJson("/api/v1/users", { firstName: "Luis", paternalLastName: "Urbina", maternalLastName: "Zapata" }, { cookie });
+    await postJson("/api/v1/users", { firstName: "Ana", paternalLastName: "Urbina" }, { cookie });
+
+    // Act
+    const response = await request("/api/v1/public/surnames");
+
+    // Assert
+    expect(response.status).toBe(200);
+    const surnames = await dataOf<string[]>(response);
+    expect(surnames.filter((surname) => surname === "URBINA")).toHaveLength(1);
+    expect(surnames).toContain("ZAPATA");
+    expect(JSON.stringify(surnames)).not.toContain("LUIS");
+  });
 });
