@@ -28,6 +28,7 @@ import {
   type IFamilyMemberResource,
   type IFamilyResource,
   familyNameOf as familyLabelOf,
+  relationshipRankOf,
 } from "@juveco/shared/families";
 import { type INeighborhood, neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName, shortName } from "@juveco/shared/people";
@@ -114,15 +115,10 @@ const selectMemberRows = async (db: TDb, dwellingId?: string): Promise<IMemberRo
   return rows.map((row) => ({ ...row, dwellingId: row.family.dwellingId }));
 };
 
-/* El jefe primero; luego por nombre. */
-const compareMembers = (first: IMemberRow, second: IMemberRow): number => {
-  const isFirstHead = first.relationship === EFamilyRelationship.HEAD;
-  const isSecondHead = second.relationship === EFamilyRelationship.HEAD;
-  if (isFirstHead !== isSecondHead) {
-    return isFirstHead ? -1 : 1;
-  }
-  return fullName(first.user).localeCompare(fullName(second.user), "es");
-};
+/* El jefe primero; luego por jerarquía (abuelos, padres, pareja, hermanos, hijos…) y por nombre. */
+const compareMembers = (first: IMemberRow, second: IMemberRow): number =>
+  relationshipRankOf(first.relationship) - relationshipRankOf(second.relationship) ||
+  fullName(first.user).localeCompare(fullName(second.user), "es");
 
 /* Las condiciones de los integrantes (de una vivienda, o de todas si no se pasa `dwellingId`). */
 const loadConditions = async (db: TDb, dwellingId?: string): Promise<Map<string, EUserCondition[]>> => {
@@ -186,11 +182,10 @@ type TDwellingSummary = Pick<
   | "ageCounts"
 >;
 
-/* Una familia tiene a quién avisar si su jefe(a) tiene celular o si dejó un contacto. */
+/* Una familia tiene a quién avisar si alguno de sus integrantes tiene celular o si dejó un contacto. */
 const isFamilyReachable = (familyRows: IMemberRow[]): boolean => {
   const family = familyRows[0]?.family;
-  const head = familyRows.find((row) => row.relationship === EFamilyRelationship.HEAD);
-  return Boolean((head && toPhoneResource(head.user)) || (family && toContact(family)));
+  return familyRows.some((row) => toPhoneResource(row.user) !== null) || Boolean(family && toContact(family));
 };
 
 const unique = <TItem>(items: TItem[]): TItem[] => [...new Set(items)];

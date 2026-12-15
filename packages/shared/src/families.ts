@@ -117,6 +117,29 @@ export const familyRelationshipLabels: Record<EFamilyRelationship, string> = {
 export const isFamilyRelationship = (value: string): value is EFamilyRelationship =>
   value in familyRelationshipLabels;
 
+/*
+  El orden en que se listan los integrantes (Thony, 2026-12-14): el jefe(a) primero y luego por
+  jerarquía, de los mayores a los menores; los que no son parientes, al final.
+*/
+const RELATIONSHIP_ORDER: readonly EFamilyRelationship[] = [
+  EFamilyRelationship.HEAD,
+  EFamilyRelationship.GRANDPARENT,
+  EFamilyRelationship.PARENT,
+  EFamilyRelationship.SPOUSE,
+  EFamilyRelationship.SIBLING,
+  EFamilyRelationship.CHILD,
+  EFamilyRelationship.IN_LAW,
+  EFamilyRelationship.GRANDCHILD,
+  EFamilyRelationship.OTHER_RELATIVE,
+  EFamilyRelationship.NOT_RELATIVE,
+];
+
+/** El puesto de un parentesco en la jerarquía (0 el jefe). Sin parentesco, al final. */
+export const relationshipRankOf = (relationship: EFamilyRelationship | undefined): number => {
+  const rank = relationship ? RELATIONSHIP_ORDER.indexOf(relationship) : -1;
+  return rank === -1 ? RELATIONSHIP_ORDER.length : rank;
+};
+
 /** «Familia Quispe Mamani»: los apellidos del jefe; sin ellos, «Familia de Rosa». */
 export const familyNameOf = (head: IPersonName | undefined): string => {
   if (!head) {
@@ -171,7 +194,7 @@ export interface IFamilyResource extends IFamilyLivelihood {
   createdAt: string;
   /** Solo cuando el jefe no tiene teléfono y se dejó el de un vecino o familiar. */
   contact: IFamilyContact | null;
-  /** El jefe va primero; luego por nombre. */
+  /** El jefe va primero; luego por jerarquía (`relationshipRankOf`) y por nombre. */
   members: IFamilyMemberResource[];
 }
 

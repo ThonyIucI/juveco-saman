@@ -10,6 +10,7 @@ import {
   EMPTY_FAMILY_LIVELIHOOD,
   type IFamilyMemberResource,
   type IFamilyResource,
+  relationshipRankOf,
 } from "@juveco/shared/families";
 import { type INeighborhood, neighborhoodOf } from "@juveco/shared/neighborhoods";
 import { fullName } from "@juveco/shared/people";
@@ -65,22 +66,32 @@ const toMemberResource = (
 };
 
 /*
-  El número de la familia (Thony, 2026-12-09): el celular de su jefe(a); si no tiene, el contacto
-  que dejaron (solo de la primera familia); y si tampoco, el de quien llenó el formulario.
+  El número de la familia (Thony, 2026-12-09 y 2026-12-14): el celular de su jefe(a); si no tiene,
+  el contacto que dejaron (solo de la primera familia); si tampoco, el del primer integrante con
+  celular, por jerarquía; y al final, el de quien llenó el formulario.
 */
 const contactOf = (
   submission: ICensusSubmissionSheetResource,
-  head: ICensusMemberInput | undefined,
+  members: ICensusMemberInput[],
   familyIndex: number,
 ): ICensusSheetContact | null => {
+  const head = members.find((member) => member.isHead);
   if (head?.person.phone) {
     return { name: fullName(head.person), phone: head.person.phone };
   }
   if (familyIndex === 0 && submission.payload.contact) {
     return submission.payload.contact;
   }
+  const withPhone = members.find((member) => member.person.phone);
+  if (withPhone?.person.phone) {
+    return { name: fullName(withPhone.person), phone: withPhone.person.phone };
+  }
   return submission.submitterPhone ? { name: submission.submitterName, phone: submission.submitterPhone } : null;
 };
+
+/* El puesto de una persona de la solicitud: el jefe(a) primero y luego por parentesco. */
+const rankOf = (member: ICensusMemberInput): number =>
+  relationshipRankOf(member.isHead ? EFamilyRelationship.HEAD : member.relationship);
 
 /**
  * Las fichas de una solicitud, una por familia, con el código de la solicitud («S-4F2A9C») en
@@ -107,8 +118,8 @@ export const submissionSheetsOf = (submission: ICensusSubmissionSheetResource, t
     const indexed = payload.members
       .map((member, index) => ({ member, index }))
       .filter(({ member }) => familyIndexOf(member) === familyIndex);
-    /* El jefe(a) primero, como en las familias registradas. */
-    const ordered = [...indexed.filter(({ member }) => member.isHead), ...indexed.filter(({ member }) => !member.isHead)];
+    /* El jefe(a) primero y luego por jerarquía, como en las familias registradas (orden estable). */
+    const ordered = [...indexed].sort((first, second) => rankOf(first.member) - rankOf(second.member));
     const head = ordered[0]?.member.isHead ? ordered[0].member : undefined;
     const livelihood = head?.livelihood ?? EMPTY_FAMILY_LIVELIHOOD;
     const familyId = `${submission.id}-${familyIndex}`;
@@ -130,7 +141,11 @@ export const submissionSheetsOf = (submission: ICensusSubmissionSheetResource, t
         ),
       },
       familyIndex: position,
-      contact: contactOf(submission, head, position),
+      contact: contactOf(
+        submission,
+        ordered.map(({ member }) => member),
+        position,
+      ),
     };
   });
 };

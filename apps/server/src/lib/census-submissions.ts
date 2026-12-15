@@ -102,7 +102,7 @@ const toCompletenessFamilies = (payload: TPayload): ICompletenessFamily[] => {
     return {
       name: familyLabelOf(head?.person),
       hasHead: head !== undefined,
-      hasContact: Boolean(head?.person.phone) || (index === 0 && Boolean(payload.contact)),
+      hasContact: members.some((member) => Boolean(member.person.phone)) || (index === 0 && Boolean(payload.contact)),
       hasLivelihood: (head?.livelihood?.livelihoods.length ?? 0) > 0,
       members: members.map(toCompletenessPerson),
     };

@@ -2,7 +2,7 @@ import type { ICompleteness, ICompletenessGap } from "@juveco/shared/completenes
 import { Button } from "@juveco/ui/components/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@juveco/ui/components/popover";
 import { cn } from "@juveco/ui/lib/utils";
-import { Check } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import Modal from "@/common/components/modal";
@@ -131,7 +131,9 @@ export default function CompletenessRing({ completeness, subject, className }: I
               <p className="mb-2 font-medium text-foreground">Falta completar</p>
               <GapList gaps={previewOf(gaps)} />
               {isCut(gaps) && (
-                <Button type="button" variant="link" className="mt-1 h-auto px-0" onClick={openModal}>
+                <Button type="button" variant="link" className="mt-1 h-auto gap-1 px-0" onClick={openModal}>
+                  {/* El chevron delante, como «Más info» (Thony, 2026-12-14). */}
+                  <ChevronDown aria-hidden className="size-4" />
                   Ver todo
                 </Button>
               )}

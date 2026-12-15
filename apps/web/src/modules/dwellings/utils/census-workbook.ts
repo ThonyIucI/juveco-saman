@@ -195,7 +195,10 @@ const toExcelDate = (isoDate: string | null): Date | null => {
 const headOf = (family: IFamilyResource): IFamilyMemberResource | undefined =>
   family.members.find((member) => member.relationship === EFamilyRelationship.HEAD);
 
-/* A quién avisar: el jefe(a) si tiene celular; si no, el contacto que dejó la familia. */
+/*
+  A quién avisar (Thony, 2026-12-14): el jefe(a) si tiene celular; si no, el contacto que dejó la
+  familia; y si tampoco, el primer integrante con celular (ya vienen ordenados por jerarquía).
+*/
 const familyContactOf = (family: IFamilyResource): { name: string; phone: string | null } => {
   const head = headOf(family);
   if (head?.phone) {
@@ -203,6 +206,10 @@ const familyContactOf = (family: IFamilyResource): { name: string; phone: string
   }
   if (family.contact) {
     return { name: family.contact.name, phone: phoneText(family.contact.phone) };
+  }
+  const withPhone = family.members.find((member) => member.phone);
+  if (withPhone?.phone) {
+    return { name: fullName(withPhone), phone: phoneText(withPhone.phone) };
   }
   return { name: NO_CONTACT, phone: null };
 };
