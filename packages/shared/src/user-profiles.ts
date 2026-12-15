@@ -182,6 +182,11 @@ export interface IPersonMatchResource extends IPersonName {
   id: string;
   /** Su DNI, si tiene: con un DNI distinto al escrito, no es la misma persona. */
   documentNumber: string | null;
+  /**
+   * El código de la vivienda donde ya integra una familia («SR-0007»); `null` si no está en
+   * ninguna. Una persona integra una sola familia: para traerla, antes se la quita de allá.
+   */
+  dwellingCode: string | null;
 }
 
 /** Lo que devuelve la consulta de DNI (RENIEC) para autocompletar a una persona nueva. */

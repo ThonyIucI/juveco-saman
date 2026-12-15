@@ -11,6 +11,7 @@ import {
   formerHeadReviewMessage,
 } from "@juveco/shared/families";
 import { fullName } from "@juveco/shared/people";
+import type { IPersonMatchResource } from "@juveco/shared/user-profiles";
 import type { IUserDetailResource } from "@juveco/shared/users";
 import { useForm, useStore } from "@tanstack/react-form";
 import { CircleCheck, Loader2, Phone } from "lucide-react";
@@ -25,7 +26,7 @@ import PhoneInput from "@/common/components/phone-input";
 import Select, { type IOption } from "@/common/components/select";
 import TextField from "@/common/components/text-field";
 import { clearFormSubmitErrors } from "@/common/utils/form-errors";
-import { EMPTY_PHONE, buildPersonDefaults } from "@/common/utils/person-form";
+import { EMPTY_PHONE, buildPersonDefaults, mergeFilledPersonValues } from "@/common/utils/person-form";
 import FamilyLivelihoodFields from "@/modules/dwellings/components/family-livelihood-fields";
 import MemberFamilyFields from "@/modules/dwellings/components/member-family-fields";
 import { useSaveMember } from "@/modules/dwellings/hooks/use-save-member";
@@ -119,9 +120,16 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
   const GetUser = useGetUser();
   const [tab, setTab] = useState<TTab>("main");
   const [isLoading, setIsLoading] = useState(false);
-  /* Al crear: la persona ya registrada que se encontró por su DNI (se vincula, no se crea). */
+  /* Al crear: la persona ya registrada que se encontró por su DNI o se eligió por su nombre (se vincula, no se crea). */
   const [linked, setLinked] = useState<IUserDetailResource | null>(null);
+  /*
+    El DNI con que quedó vinculada. Por nombre puede no tener DNI y recibir el que se escribió:
+    cambiarlo después a otro la desvincula, ponérselo por primera vez no.
+  */
+  const [linkedDocument, setLinkedDocument] = useState("");
   const [isLinking, setIsLinking] = useState(false);
+  /* «Es otra persona»: el aviso de nombre repetido ya no sale para ellas. */
+  const [dismissedMatchIds, setDismissedMatchIds] = useState<string[]>([]);
   /* «» = la única familia (o una nueva si no hay); un id; o `NEW_FAMILY`. */
   const [familyChoice, setFamilyChoice] = useState("");
   const continueRef = useRef(false);
@@ -193,6 +201,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
       return;
     }
     setLinked(null);
+    setDismissedMatchIds([]);
     setFamilyChoice(member ? (memberFamily?.id ?? "") : (familyId ?? ""));
     setOriginalDocument(member ? null : "");
     if (!member) {
@@ -237,6 +246,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
       }
       const current = form.state.values;
       setLinked(detailed);
+      setLinkedDocument(detailed.details.documentNumber ?? "");
       form.reset({ ...current, ...buildPersonDefaults(detailed) }, { keepDefaultValues: true });
     });
     return () => controller.abort();
@@ -244,11 +254,36 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
   }, [documentMatch, isEdit]);
 
   /*
+    «Es esta persona» en el aviso de nombre repetido (Thony, 2026-12-14): se vincula como con el
+    DNI, pero lo escrito o traído de RENIEC manda; lo vacío conserva su dato. Al guardar se
+    actualiza su registro y entra a la familia, sin crear a nadie.
+  */
+  const chooseSamePerson = async (match: IPersonMatchResource) => {
+    setIsLinking(true);
+    const detailed = await GetUser.handler(match.id);
+    setIsLinking(false);
+    if (!detailed) {
+      return;
+    }
+    const current = form.state.values;
+    const merged = mergeFilledPersonValues(current, buildPersonDefaults(detailed));
+    setLinked(detailed);
+    setLinkedDocument(merged.documentNumber);
+    form.reset({ ...current, ...merged }, { keepDefaultValues: true });
+  };
+
+  const chooseOtherPerson = () =>
+    setDismissedMatchIds((previous) => [...previous, ...nameMatches.map((match) => match.id)]);
+
+  /* Vinculada, ya no hay a quién elegir; las descartadas tampoco vuelven a salir. */
+  const visibleNameMatches = linked ? [] : nameMatches.filter((match) => !dismissedMatchIds.includes(match.id));
+
+  /*
     Se cambió el DNI de alguien ya registrado: se desvincula y se limpian sus datos (menos el DNI
     nuevo y su lugar en la familia), para que entren los del nuevo DNI.
   */
   useEffect(() => {
-    if (!linked || documentNumber === (linked.details.documentNumber ?? "")) {
+    if (!linked || documentNumber === linkedDocument) {
       return;
     }
     const current = form.state.values;
@@ -265,7 +300,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
       { keepDefaultValues: true },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [documentNumber, linked]);
+  }, [documentNumber, linked, linkedDocument]);
 
   /* Al pasar la jefatura a otra persona, el jefe anterior queda como «Otro pariente»: se avisa. */
   const warnFormerHead = (value: TMemberPersonValues) => {
@@ -342,6 +377,7 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
   const startNext = () => {
     continueRef.current = false;
     setLinked(null);
+    setDismissedMatchIds([]);
     resetTo({ ...emptyValues(false), relationship: DEFAULT_RELATIONSHIP });
   };
 
@@ -430,7 +466,11 @@ export default function MemberFormModal({ open, dwelling, member, familyId, onSa
             <PersonBirthDateField form={personForm} />
             <PersonGenderField form={personForm} />
             <div className="empty:hidden sm:col-span-2">
-              <NameMatchesWarning nameMatches={nameMatches} />
+              <NameMatchesWarning
+                nameMatches={isEdit ? nameMatches : visibleNameMatches}
+                onChooseSame={isEdit ? undefined : chooseSamePerson}
+                onChooseOther={isEdit ? undefined : chooseOtherPerson}
+              />
             </div>
 
             <form.Field name="phone">

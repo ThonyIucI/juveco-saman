@@ -4,7 +4,8 @@ import { activityItems } from "@juveco/db/schema/activity-items";
 import { activityIncomes } from "@juveco/db/schema/activity-incomes";
 import { activityPrizes } from "@juveco/db/schema/activity-prizes";
 import { contributions } from "@juveco/db/schema/contributions";
-import { familyMembers } from "@juveco/db/schema/families";
+import { dwellings } from "@juveco/db/schema/dwellings";
+import { families, familyMembers } from "@juveco/db/schema/families";
 import { organizations } from "@juveco/db/schema/organizations";
 import { userProfiles } from "@juveco/db/schema/user-profiles";
 import { users } from "@juveco/db/schema/users";
@@ -19,13 +20,14 @@ import {
 } from "@juveco/shared/user-profiles";
 import { EUserRole, type TUserRole } from "@juveco/shared/roles";
 import type { IUserDetailResource, IUserResource } from "@juveco/shared/users";
-import { and, asc, eq, isNull, like, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import type { TAppEnv } from "../lib/app-env";
 import { badRequest, conflict, forbidden, notFound } from "../lib/errors";
 import { lookupDocument } from "../lib/document-lookup";
+import { dwellingCodeOf } from "../lib/dwelling-resources";
 import { findUserByDocument, loadUserProfile } from "../lib/user-profiles";
 import { userProfileSchema } from "../lib/user-profile-input";
 import { firstNameSchema, personExtraFields, personSchema } from "../lib/person-input";
@@ -129,13 +131,33 @@ const findUser = async (db: TDb, id: string) => {
   return row;
 };
 
-const toMatchResource = (row: TUserRow, documentNumber: string | null): IPersonMatchResource => ({
+type TMatchWithoutDwelling = Omit<IPersonMatchResource, "dwellingCode">;
+
+const toMatchResource = (row: TUserRow, documentNumber: string | null): TMatchWithoutDwelling => ({
   id: row.id,
   firstName: row.firstName,
   paternalLastName: row.paternalLastName,
   maternalLastName: row.maternalLastName,
   documentNumber,
 });
+
+/*
+  La vivienda donde ya está cada una (Thony, 2026-12-14): en el aviso de nombre repetido se elige
+  «Es esta persona», y si ya integra otra familia hay que saberlo antes de guardar.
+*/
+const withDwellingCodes = async (db: TDb, matches: TMatchWithoutDwelling[]): Promise<IPersonMatchResource[]> => {
+  if (matches.length === 0) {
+    return [];
+  }
+  const rows = await db
+    .select({ userId: familyMembers.userId, dwelling: dwellings })
+    .from(familyMembers)
+    .innerJoin(families, eq(families.id, familyMembers.familyId))
+    .innerJoin(dwellings, eq(dwellings.id, families.dwellingId))
+    .where(inArray(familyMembers.userId, matches.map((match) => match.id)));
+  const codeByUser = new Map(rows.map((row) => [row.userId, dwellingCodeOf(row.dwelling)]));
+  return matches.map((match) => ({ ...match, dwellingCode: codeByUser.get(match.id) ?? null }));
+};
 
 const collapseSpaces = (value: string | undefined) => (value ?? "").trim().replace(/\s+/g, " ");
 
@@ -242,7 +264,7 @@ export const userRoutes = new Hono<TAppEnv>()
       if (!isValidDocumentNumber(documentNumber)) {
         throw badRequest(DOCUMENT_NUMBER_INVALID_MESSAGE);
       }
-      return ok(context, await matchesByDocument(db, documentNumber, exceptId));
+      return ok(context, await withDwellingCodes(db, await matchesByDocument(db, documentNumber, exceptId)));
     }
 
     const phone = { countryPrefix: onlyDigits(query.countryPrefix ?? ""), number: onlyDigits(query.phone ?? "") };
@@ -250,7 +272,7 @@ export const userRoutes = new Hono<TAppEnv>()
       if (phoneError(phone.countryPrefix, phone.number)) {
         throw badRequest(PHONE_INVALID_MESSAGE);
       }
-      return ok(context, await matchesByPhone(db, phone, exceptId));
+      return ok(context, await withDwellingCodes(db, await matchesByPhone(db, phone, exceptId)));
     }
 
     const firstName = collapseSpaces(query.firstName);
@@ -263,10 +285,8 @@ export const userRoutes = new Hono<TAppEnv>()
     if (!firstName || !paternalLastName || isNameTooLong || (birthDate !== "" && !isIsoDate(birthDate))) {
       throw badRequest(MATCHES_QUERY_MESSAGE);
     }
-    return ok(
-      context,
-      await matchesByName(db, { firstName, paternalLastName, maternalLastName, birthDate }, exceptId),
-    );
+    const nameMatches = await matchesByName(db, { firstName, paternalLastName, maternalLastName, birthDate }, exceptId);
+    return ok(context, await withDwellingCodes(db, nameMatches));
   })
 
   /* Autocompletar con el DNI (RENIEC vía id-pos). `null` si no se encontró o no está configurado. */

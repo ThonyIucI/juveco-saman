@@ -1,3 +1,4 @@
+import { Button } from "@juveco/ui/components/button";
 import { Label } from "@juveco/ui/components/label";
 import { Textarea } from "@juveco/ui/components/textarea";
 import { cn } from "@juveco/ui/lib/utils";
@@ -258,15 +259,22 @@ interface INameMatchesWarningProps {
   nameMatches: IPersonMatchResource[];
   /** Tocar un nombre lleva a su registro. */
   onViewMatch?: (id: string) => void;
+  /** Con estas dos, se elige: es una de ellas (se vincula) o es otra persona (se crea). */
+  onChooseSame?: (match: IPersonMatchResource) => void;
+  onChooseOther?: () => void;
 }
 
 /**
  * Quienes tienen los mismos nombres y apellido paterno (y no otro materno, otra fecha ni otro DNI):
- * solo avisa, porque puede ser otra persona con el mismo nombre. Se deja guardar igual.
+ * puede ser otra persona con el mismo nombre, así que se deja guardar igual. Con `onChooseSame`,
+ * además se puede decir que es la misma (Thony, 2026-12-14).
  */
-export function NameMatchesWarning({ nameMatches, onViewMatch }: INameMatchesWarningProps) {
+export function NameMatchesWarning({ nameMatches, onViewMatch, onChooseSame, onChooseOther }: INameMatchesWarningProps) {
   if (nameMatches.length === 0) {
     return null;
+  }
+  if (onChooseSame && onChooseOther) {
+    return <NameMatchesChoice nameMatches={nameMatches} onChooseSame={onChooseSame} onChooseOther={onChooseOther} />;
   }
   return (
     <div role="status" className="flex items-start gap-1.5 text-sm font-medium text-yellow">
@@ -281,6 +289,54 @@ export function NameMatchesWarning({ nameMatches, onViewMatch }: INameMatchesWar
         ))}
         . Si es otra persona, puedes guardar igual.
       </p>
+    </div>
+  );
+}
+
+interface INameMatchesChoiceProps {
+  nameMatches: IPersonMatchResource[];
+  onChooseSame: (match: IPersonMatchResource) => void;
+  onChooseOther: () => void;
+}
+
+/*
+  Cada coincidencia con «Es esta persona», salvo la que ya integra una familia: una persona está
+  en una sola, y para traerla primero se la quita de allá. «Es otra persona» oculta el aviso y se
+  crea alguien nuevo, que no está en ninguna vivienda.
+*/
+function NameMatchesChoice({ nameMatches, onChooseSame, onChooseOther }: INameMatchesChoiceProps) {
+  return (
+    <div role="status" className="space-y-1">
+      <p className="flex items-start gap-1.5 text-sm font-medium text-yellow">
+        <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+        {nameMatches.length === 1
+          ? "Ya hay alguien con ese nombre. ¿Es la misma persona?"
+          : "Ya hay personas con ese nombre. ¿Es alguna de ellas?"}
+      </p>
+      <ul className="divide-y divide-border">
+        {nameMatches.map((match) => (
+          <li key={match.id} className="flex items-center justify-between gap-3 py-2">
+            <div className="min-w-0 text-sm">
+              <p className="font-medium text-foreground">
+                <MatchName match={match} />
+              </p>
+              {match.dwellingCode && (
+                <p className="text-muted-foreground">
+                  Ya integra la vivienda {match.dwellingCode}. Para traerla, primero quítala de allá.
+                </p>
+              )}
+            </div>
+            {!match.dwellingCode && (
+              <Button type="button" variant="outline" size="xs" className="shrink-0" onClick={() => onChooseSame(match)}>
+                Es esta persona
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <Button type="button" variant="link" className="h-auto px-0 text-sm" onClick={onChooseOther}>
+        Es otra persona
+      </Button>
     </div>
   );
 }

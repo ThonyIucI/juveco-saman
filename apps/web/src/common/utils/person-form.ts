@@ -246,6 +246,32 @@ export const buildPersonDefaults = (
     user && "details" in user ? (user.details.documentNumber ?? "") : (initialValues?.documentNumber ?? ""),
 });
 
+/* Un campo con dato: texto no vacío, lista con algo, celular con número. */
+const isFilledValue = (value: unknown): boolean => {
+  if (typeof value === "string") {
+    return value.trim() !== "";
+  }
+  if (Array.isArray(value)) {
+    return value.length > 0;
+  }
+  if (value !== null && typeof value === "object" && "number" in value) {
+    return String(value.number).trim() !== "";
+  }
+  return value !== null && value !== undefined;
+};
+
+/**
+ * Al elegir «Es esta persona» (Thony, 2026-12-14): lo escrito o traído de RENIEC reemplaza lo que
+ * ya tenía; lo que quedó vacío conserva su dato (por ejemplo, su celular).
+ */
+export const mergeFilledPersonValues = (typed: TPersonFormValues, existing: TPersonFormValues): TPersonFormValues => {
+  const merged = Object.entries(existing).map(([key, value]) => {
+    const typedValue = typed[key as keyof TPersonFormValues];
+    return [key, isFilledValue(typedValue) ? typedValue : value];
+  });
+  return Object.fromEntries(merged) as TPersonFormValues;
+};
+
 /** Cómo se muestra el WhatsApp en el formulario: un solo campo a la vez. */
 export type TWhatsAppMode = "phone" | "username";
 
