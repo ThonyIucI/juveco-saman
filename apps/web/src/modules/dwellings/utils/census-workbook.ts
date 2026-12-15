@@ -195,11 +195,16 @@ const toExcelDate = (isoDate: string | null): Date | null => {
 const headOf = (family: IFamilyResource): IFamilyMemberResource | undefined =>
   family.members.find((member) => member.relationship === EFamilyRelationship.HEAD);
 
+interface IContactText {
+  name: string;
+  phone: string | null;
+}
+
 /*
-  A quién avisar (Thony, 2026-12-14): el jefe(a) si tiene celular; si no, el contacto que dejó la
-  familia; y si tampoco, el primer integrante con celular (ya vienen ordenados por jerarquía).
+  El de la propia familia: el jefe(a) si tiene celular; si no, el contacto que dejó; y si tampoco,
+  el primer integrante con celular (ya vienen ordenados por jerarquía).
 */
-const familyContactOf = (family: IFamilyResource): { name: string; phone: string | null } => {
+const ownContactOf = (family: IFamilyResource): IContactText | null => {
   const head = headOf(family);
   if (head?.phone) {
     return { name: fullName(head), phone: phoneText(head.phone) };
@@ -208,10 +213,21 @@ const familyContactOf = (family: IFamilyResource): { name: string; phone: string
     return { name: family.contact.name, phone: phoneText(family.contact.phone) };
   }
   const withPhone = family.members.find((member) => member.phone);
-  if (withPhone?.phone) {
-    return { name: fullName(withPhone), phone: phoneText(withPhone.phone) };
+  return withPhone?.phone ? { name: fullName(withPhone), phone: phoneText(withPhone.phone) } : null;
+};
+
+/*
+  A quién avisar (Thony, 2026-12-14): primero alguien de la propia familia; si no, de otra familia
+  de la casa (contactar a uno es contactar a todos); y al final, quien llenó la ficha. Igual que
+  en las fichas de las solicitudes.
+*/
+const familyContactOf = (family: IFamilyResource, dwelling: IDwellingDetailResource): IContactText => {
+  const fromHouse = ownContactOf(family) ?? dwelling.families.map(ownContactOf).find((contact) => contact !== null);
+  if (fromHouse) {
+    return fromHouse;
   }
-  return { name: NO_CONTACT, phone: null };
+  const { submitter } = dwelling;
+  return submitter?.phone ? { name: submitter.name, phone: phoneText(submitter.phone) } : { name: NO_CONTACT, phone: null };
 };
 
 const dwellingValues = (dwelling: IDwellingDetailResource): TValue[] => [
@@ -230,12 +246,12 @@ const dwellingValues = (dwelling: IDwellingDetailResource): TValue[] => [
   dwelling.note,
 ];
 
-const familyValues = (family: IFamilyResource | null, index: number): TValue[] => {
+const familyValues = (dwelling: IDwellingDetailResource, family: IFamilyResource | null, index: number): TValue[] => {
   if (!family) {
     return FAMILY_COLUMNS.map(() => null);
   }
   const head = headOf(family);
-  const contact = familyContactOf(family);
+  const contact = familyContactOf(family, dwelling);
   return [
     index + 1,
     head ? fullName(head) : null,
@@ -419,7 +435,7 @@ const writeDwelling = (sheet: Worksheet, dwelling: IDwellingDetailResource, last
     const familyFirstRow = sheet.rowCount + 1;
     const members: (IFamilyMemberResource | null)[] = family && family.members.length > 0 ? family.members : [null];
     for (const member of members) {
-      const values = [...dwellingValues(dwelling), ...familyValues(family, familyIndex), ...memberValues(member)];
+      const values = [...dwellingValues(dwelling), ...familyValues(dwelling, family, familyIndex), ...memberValues(member)];
       const row = sheet.rowCount + 1;
       values.forEach((value, index) => {
         sheet.getCell(row, FIRST_COLUMN + index).value = orDash(value);
@@ -482,7 +498,8 @@ interface ISummaryTotals {
   withDisability: number;
   withChronicIllness: number;
   byDamage: Record<EPersonalDamage, number>;
-  familiesWithoutContact: number;
+  /* De la vivienda, como el avance y el filtro de la lista (Thony, 2026-12-14). */
+  dwellingsWithoutContact: number;
   withoutLocation: number;
 }
 
@@ -502,7 +519,7 @@ const summaryColumnsOf = (placeHeader: string): IColumn[] => [
   { header: "Con discapacidad", width: 14 },
   { header: "Enfermedad crónica", width: 14 },
   ...DAMAGES.map((damage) => ({ header: personalDamageLabels[damage], width: 14 })),
-  { header: "Familias sin contacto", width: 14 },
+  { header: "Viviendas sin contacto", width: 14 },
   { header: "Viviendas sin ubicación", width: 14 },
 ];
 
@@ -527,7 +544,7 @@ const totalsOf = (dwellings: IDwellingDetailResource[]): ISummaryTotals => {
     byDamage: Object.fromEntries(
       DAMAGES.map((damage) => [damage, members.filter((member) => member.personalDamage === damage).length]),
     ) as Record<EPersonalDamage, number>,
-    familiesWithoutContact: families.filter((family) => familyContactOf(family).name === NO_CONTACT).length,
+    dwellingsWithoutContact: dwellings.filter((dwelling) => !dwelling.hasContact).length,
     withoutLocation: dwellings.filter((dwelling) => dwelling.latitude === null || dwelling.longitude === null).length,
   };
 };
@@ -544,7 +561,7 @@ const summaryValues = (label: string, totals: ISummaryTotals): (string | number)
   totals.withDisability,
   totals.withChronicIllness,
   ...DAMAGES.map((damage) => totals.byDamage[damage]),
-  totals.familiesWithoutContact,
+  totals.dwellingsWithoutContact,
   totals.withoutLocation,
 ];
 

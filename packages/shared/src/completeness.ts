@@ -33,8 +33,6 @@ export interface ICompletenessFamily {
   /** «Familia Quispe Mamani»: sale en lo que falta solo si en la casa hay más de una. */
   name: string;
   hasHead: boolean;
-  /** El jefe(a) tiene celular o se dejó un contacto. */
-  hasContact: boolean;
   hasLivelihood: boolean;
   members: TCompletenessPerson[];
 }
@@ -48,6 +46,12 @@ export interface ICompletenessInput {
     hasElectricity: boolean | undefined;
   };
   hasPhotos: boolean;
+  /**
+   * De la vivienda, no de cada familia (Thony, 2026-12-14): viven en la misma casa y contactar a uno
+   * es contactar a todos. Algún integrante con celular, algún contacto alternativo o el celular de
+   * quien llenó la ficha.
+   */
+  hasContact: boolean;
   families: ICompletenessFamily[];
 }
 
@@ -84,7 +88,7 @@ const CONDITIONS_WITH_DETAIL: readonly EUserCondition[] = [
   EUserCondition.CHRONIC_ILLNESS,
 ];
 
-const dwellingChecks = ({ dwelling, hasPhotos, families }: ICompletenessInput): ICheck[] =>
+const dwellingChecks = ({ dwelling, hasPhotos, hasContact, families }: ICompletenessInput): ICheck[] =>
   [
     { label: "Ubicación en el mapa", isDone: isKnown(dwelling.latitude) && isKnown(dwelling.longitude) },
     { label: "Dirección o referencia", isDone: hasText(dwelling.address) },
@@ -97,11 +101,11 @@ const dwellingChecks = ({ dwelling, hasPhotos, families }: ICompletenessInput): 
     { label: "Si la vivienda es propia", isDone: isKnown(dwelling.isOwned) },
     { label: "Al menos una foto", isDone: hasPhotos },
     { label: "Al menos una familia", isDone: families.length > 0 },
+    { label: "Celular o contacto", isDone: hasContact },
   ].map((check) => ({ ...check, name: null }));
 
 const familyChecks = (family: ICompletenessFamily, name: string | null): ICheck[] => [
   { label: "Jefe(a) de hogar", name, isDone: family.hasHead },
-  { label: "Celular o contacto", name, isDone: family.hasContact },
   { label: "Medios de vida", name, isDone: family.hasLivelihood },
 ];
 

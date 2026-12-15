@@ -38,7 +38,7 @@ import {
   type EPersonalDamage,
   EUserCondition,
 } from "@juveco/shared/user-profiles";
-import { desc, eq } from "drizzle-orm";
+import { asc, eq, isNotNull } from "drizzle-orm";
 
 import { loadDwellingHistories } from "./census-events";
 import { notFound } from "./errors";
@@ -176,17 +176,18 @@ type TDwellingSummary = Pick<
   | "memberNames"
   | "conditions"
   | "ageGroups"
-  | "hasContact"
   | "familyName"
   | "pregnantCount"
   | "ageCounts"
 >;
 
-/* Una familia tiene a quién avisar si alguno de sus integrantes tiene celular o si dejó un contacto. */
-const isFamilyReachable = (familyRows: IMemberRow[]): boolean => {
-  const family = familyRows[0]?.family;
-  return familyRows.some((row) => toPhoneResource(row.user) !== null) || Boolean(family && toContact(family));
-};
+/*
+  De la vivienda, no de cada familia (Thony, 2026-12-14): viven en la misma casa y contactar a uno es
+  contactar a todos. Algún integrante con celular, algún contacto alternativo o quien llenó la ficha.
+*/
+const isDwellingReachable = (rows: IMemberRow[], submitter: IDwellingSubmitter | null): boolean =>
+  rows.some((row) => toPhoneResource(row.user) !== null || toContact(row.family) !== null) ||
+  submitter?.phone != null;
 
 const unique = <TItem>(items: TItem[]): TItem[] => [...new Set(items)];
 
@@ -229,7 +230,6 @@ const summarize = (rows: IMemberRow[], conditions: Map<string, EUserCondition[]>
       return group ? [group] : [];
     }),
   ),
-  hasContact: [...groupBy(rows, (row) => row.family.id).values()].every(isFamilyReachable),
 });
 
 const toCompletenessPerson = (row: IMemberRow, conditions: Map<string, EUserCondition[]>): TCompletenessPerson => ({
@@ -258,7 +258,6 @@ const toCompletenessFamilies = (
       return {
         name: familyLabelOf(head?.user),
         hasHead: head !== undefined,
-        hasContact: isFamilyReachable(familyRows),
         hasLivelihood: familyRows[0]!.family.livelihoods.length > 0,
         members: [...familyRows].sort(compareMembers).map((row) => toCompletenessPerson(row, conditions)),
       };
@@ -268,30 +267,61 @@ const completenessOfDwelling = (
   row: TDwellingRow,
   rows: IMemberRow[],
   conditions: Map<string, EUserCondition[]>,
+  hasContact: boolean,
 ): ICompleteness =>
   completenessOf({
     dwelling: row,
     hasPhotos: row.photoCount > 0,
+    hasContact,
     families: toCompletenessFamilies(rows, conditions),
   });
 
-/** La vivienda con quien se responsabiliza por ella y su historia. */
-type TDwellingListRow = TDwellingRow & { registeredByName: string | null; history: ICensusEventResource[] };
+/** La vivienda con quien se responsabiliza por ella, su historia y quien llenó su encuesta. */
+type TDwellingListRow = TDwellingRow & {
+  registeredByName: string | null;
+  history: ICensusEventResource[];
+  submitter: IDwellingSubmitter | null;
+};
 
-/* Las viviendas (o una, con `id`) con quien la registró o aprobó y su historia: dos lecturas en total. */
+/*
+  Quien llenó la encuesta de cada vivienda (o de una, con `id`); si hubiera varias aprobadas, la
+  última. Cuenta como contacto de la vivienda (Thony, 2026-12-14).
+*/
+const loadSubmitters = async (db: TDb, id?: string): Promise<Map<string, IDwellingSubmitter>> => {
+  const rows = await db
+    .select({
+      dwellingId: censusSubmissions.dwellingId,
+      name: censusSubmissions.submitterName,
+      countryPrefix: censusSubmissions.submitterCountryPrefix,
+      phone: censusSubmissions.submitterPhone,
+    })
+    .from(censusSubmissions)
+    .where(id ? eq(censusSubmissions.dwellingId, id) : isNotNull(censusSubmissions.dwellingId))
+    .orderBy(asc(censusSubmissions.reviewedAt));
+  /* En orden de revisión: la última aprobada pisa a las anteriores. */
+  return new Map(
+    rows.flatMap((row): [string, IDwellingSubmitter][] =>
+      row.dwellingId ? [[row.dwellingId, { name: row.name, phone: toPhoneResource(row) }]] : [],
+    ),
+  );
+};
+
+/* Las viviendas (o una, con `id`) con quien la registró o aprobó, su historia y quien la llenó: tres lecturas en total. */
 const selectDwellingRows = async (db: TDb, id?: string): Promise<TDwellingListRow[]> => {
   const query = db
     .select({ dwelling: dwellings, registrar: users })
     .from(dwellings)
     .leftJoin(users, eq(users.id, dwellings.registeredBy));
-  const [rows, histories] = await Promise.all([
+  const [rows, histories, submitters] = await Promise.all([
     id ? query.where(eq(dwellings.id, id)) : query,
     loadDwellingHistories(db, id),
+    loadSubmitters(db, id),
   ]);
   return rows.map(({ dwelling, registrar }) => ({
     ...dwelling,
     registeredByName: registrar ? fullName(registrar) : null,
     history: histories.get(dwelling.id) ?? [],
+    submitter: submitters.get(dwelling.id) ?? null,
   }));
 };
 
@@ -301,33 +331,37 @@ const toDwellingResource = (
   memberRows: IMemberRow[],
   conditions: Map<string, EUserCondition[]>,
   today: string,
-): IDwellingResource => ({
-  id: row.id,
-  code: dwellingCodeOf(row),
-  neighborhood: neighborhoodOfDwelling(row),
-  meterNumber: row.meterNumber,
-  hasElectricity: row.hasElectricity,
-  waterSource: row.waterSource,
-  waterSourceOther: row.waterSourceOther,
-  address: row.address,
-  latitude: row.latitude,
-  longitude: row.longitude,
-  status: row.status,
-  wallMaterial: row.wallMaterial,
-  wallMaterialOther: row.wallMaterialOther,
-  roofMaterial: row.roofMaterial,
-  roofMaterialOther: row.roofMaterialOther,
-  floorMaterial: row.floorMaterial,
-  floorMaterialOther: row.floorMaterialOther,
-  isOwned: row.isOwned,
-  note: row.note,
-  photoCount: row.photoCount,
-  registeredByName: row.registeredByName,
-  history: row.history,
-  createdAt: row.createdAt.toISOString(),
-  completeness: completenessOfDwelling(row, memberRows, conditions),
-  ...summarize(memberRows, conditions, today),
-});
+): IDwellingResource => {
+  const hasContact = isDwellingReachable(memberRows, row.submitter);
+  return {
+    id: row.id,
+    code: dwellingCodeOf(row),
+    neighborhood: neighborhoodOfDwelling(row),
+    meterNumber: row.meterNumber,
+    hasElectricity: row.hasElectricity,
+    waterSource: row.waterSource,
+    waterSourceOther: row.waterSourceOther,
+    address: row.address,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    status: row.status,
+    wallMaterial: row.wallMaterial,
+    wallMaterialOther: row.wallMaterialOther,
+    roofMaterial: row.roofMaterial,
+    roofMaterialOther: row.roofMaterialOther,
+    floorMaterial: row.floorMaterial,
+    floorMaterialOther: row.floorMaterialOther,
+    isOwned: row.isOwned,
+    note: row.note,
+    photoCount: row.photoCount,
+    registeredByName: row.registeredByName,
+    history: row.history,
+    createdAt: row.createdAt.toISOString(),
+    completeness: completenessOfDwelling(row, memberRows, conditions, hasContact),
+    hasContact,
+    ...summarize(memberRows, conditions, today),
+  };
+};
 
 export const findDwellingRow = async (db: TDb, id: string): Promise<TDwellingRow> => {
   const row = await db.select().from(dwellings).where(eq(dwellings.id, id)).get();
@@ -374,23 +408,8 @@ const toDwellingDetail = (
   return {
     ...toDwellingResource(row, memberRows, conditions, today),
     families: familyResources,
-    submitter: null,
+    submitter: row.submitter,
   };
-};
-
-/* Quien llenó la encuesta de la que salió la vivienda (la última aprobada, si hubiera más). */
-const findSubmitter = async (db: TDb, dwellingId: string): Promise<IDwellingSubmitter | null> => {
-  const row = await db
-    .select({
-      name: censusSubmissions.submitterName,
-      countryPrefix: censusSubmissions.submitterCountryPrefix,
-      phone: censusSubmissions.submitterPhone,
-    })
-    .from(censusSubmissions)
-    .where(eq(censusSubmissions.dwellingId, dwellingId))
-    .orderBy(desc(censusSubmissions.reviewedAt))
-    .get();
-  return row ? { name: row.name, phone: toPhoneResource(row) } : null;
 };
 
 /** Una vivienda con sus familias (cada una con el jefe primero) y quien llenó su encuesta. */
@@ -399,13 +418,12 @@ export const findDwellingDetail = async (db: TDb, id: string): Promise<IDwelling
   if (!row) {
     throw notFound(DWELLING_NOT_FOUND);
   }
-  const [familyRows, memberRows, conditions, submitter] = await Promise.all([
+  const [familyRows, memberRows, conditions] = await Promise.all([
     db.select().from(families).where(eq(families.dwellingId, id)).orderBy(families.createdAt),
     selectMemberRows(db, id),
     loadConditions(db, id),
-    findSubmitter(db, id),
   ]);
-  return { ...toDwellingDetail(row, familyRows, memberRows, conditions, todayInLima()), submitter };
+  return toDwellingDetail(row, familyRows, memberRows, conditions, todayInLima());
 };
 
 /**

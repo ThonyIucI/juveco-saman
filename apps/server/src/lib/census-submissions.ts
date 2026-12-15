@@ -90,10 +90,7 @@ const toCompletenessPerson = ({ person }: TPayloadMember): TCompletenessPerson =
   chronicIllness: person.details?.chronicIllness ?? null,
 });
 
-/*
-  Las familias de la solicitud por su número (0, 1…). El contacto alternativo del formulario es
-  solo de la primera familia.
-*/
+/* Las familias de la solicitud por su número (0, 1…). */
 const toCompletenessFamilies = (payload: TPayload): ICompletenessFamily[] => {
   const indexes = [...new Set(payload.members.map(familyIndexOf))].sort((first, second) => first - second);
   return indexes.map((index) => {
@@ -102,17 +99,26 @@ const toCompletenessFamilies = (payload: TPayload): ICompletenessFamily[] => {
     return {
       name: familyLabelOf(head?.person),
       hasHead: head !== undefined,
-      hasContact: members.some((member) => Boolean(member.person.phone)) || (index === 0 && Boolean(payload.contact)),
       hasLivelihood: (head?.livelihood?.livelihoods.length ?? 0) > 0,
       members: members.map(toCompletenessPerson),
     };
   });
 };
 
+/*
+  Como en la vivienda (Thony, 2026-12-14): de toda la casa. Algún integrante con celular, el
+  contacto alternativo o el celular de quien llenó la ficha.
+*/
+const isSubmissionReachable = (row: TSubmissionRow): boolean =>
+  row.payload.members.some((member) => Boolean(member.person.phone)) ||
+  Boolean(row.payload.contact) ||
+  submitterPhoneOf(row) !== null;
+
 const completenessOfSubmission = (row: TSubmissionRow): ICompleteness =>
   completenessOf({
     dwelling: row.payload.dwelling,
     hasPhotos: row.photosFolderId !== null,
+    hasContact: isSubmissionReachable(row),
     families: toCompletenessFamilies(row.payload),
   });
 

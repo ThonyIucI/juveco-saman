@@ -366,7 +366,10 @@ export interface IDwellingResource extends IDwellingInput {
   conditions: EUserCondition[];
   /** Los grupos de edad que hay entre sus integrantes. */
   ageGroups: EAgeGroup[];
-  /** Cada familia tiene a quién avisar: el jefe(a) con celular o un contacto. Sin familias, `true`. */
+  /**
+   * La vivienda tiene a quién avisar (Thony, 2026-12-14): algún integrante de cualquier familia con
+   * celular, algún contacto alternativo o el celular de quien llenó la ficha.
+   */
   hasContact: boolean;
   /** Los apellidos del jefe(a) de la primera familia («Farias Urbina»); `null` sin jefe(a). */
   familyName: string | null;

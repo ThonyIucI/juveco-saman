@@ -67,8 +67,9 @@ const toMemberResource = (
 
 /*
   El número de la familia (Thony, 2026-12-09 y 2026-12-14): el celular de su jefe(a); si no tiene,
-  el contacto que dejaron (solo de la primera familia); si tampoco, el del primer integrante con
-  celular, por jerarquía; y al final, el de quien llenó el formulario.
+  el contacto que dejaron; si tampoco, el del primer integrante con celular, por jerarquía; luego
+  alguien con celular de otra familia de la casa (contactar a uno es contactar a todos); y al
+  final, el de quien llenó el formulario. Igual que en el Excel de viviendas.
 */
 const contactOf = (
   submission: ICensusSubmissionSheetResource,
@@ -85,6 +86,14 @@ const contactOf = (
   const withPhone = members.find((member) => member.person.phone);
   if (withPhone?.person.phone) {
     return { name: fullName(withPhone.person), phone: withPhone.person.phone };
+  }
+  /* El contacto alternativo del formulario es de la casa: también sirve a las otras familias. */
+  if (submission.payload.contact) {
+    return submission.payload.contact;
+  }
+  const housemate = submission.payload.members.find((member) => member.person.phone);
+  if (housemate?.person.phone) {
+    return { name: fullName(housemate.person), phone: housemate.person.phone };
   }
   return submission.submitterPhone ? { name: submission.submitterName, phone: submission.submitterPhone } : null;
 };
