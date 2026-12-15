@@ -1,7 +1,12 @@
 import { Badge } from "@juveco/ui/components/badge";
 import { Button } from "@juveco/ui/components/button";
 import { Skeleton } from "@juveco/ui/components/skeleton";
-import { EPrizeOrigin, type IActivityPrizeResource, prizeOriginLabels } from "@juveco/shared/activity-prizes";
+import {
+  EPrizeOrigin,
+  type IActivityPrizeResource,
+  prizeDonorNameOf,
+  prizeOriginLabels,
+} from "@juveco/shared/activity-prizes";
 import { formatSoles } from "@juveco/shared/money";
 import { fullName } from "@juveco/shared/people";
 import { Gift, Plus, ShoppingBag, Trophy } from "lucide-react";
@@ -57,7 +62,7 @@ export default function PrizeList({ prizes, isLoading, buildActions, onCreate }:
                   </p>
                   <p className="truncate text-sm text-muted-foreground tabular-nums">
                     {isDonated
-                      ? `Lo donó ${prize.donor ? fullName(prize.donor) : "—"}`
+                      ? `Lo donó ${prizeDonorNameOf(prize) ?? "—"}`
                       : `Costó ${formatSoles(prize.cost ?? 0)}`}
                     {prize.note && ` · ${prize.note}`}
                   </p>

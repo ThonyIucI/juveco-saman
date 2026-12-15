@@ -22,7 +22,10 @@ import { newId } from "./ids";
 export interface IPrizeSourceBody {
   name: string;
   origin: TPrizeOrigin;
+  /** La persona; si lo donó un negocio, su encargada. */
   donorId: string | null;
+  /** El negocio que lo donó, si fue un negocio (Thony, 2026-12-14). */
+  organizationId: string | null;
   cost: number | null;
 }
 
@@ -71,7 +74,7 @@ export const createPrizeSource = async (
         projectId: context.projectId,
         activityId: context.activityId,
         userId: body.donorId,
-        organizationId: null,
+        organizationId: body.organizationId,
         hasLetter: false,
         status: EContributionStatus.RECEIVED,
         followerId: null,
@@ -146,15 +149,12 @@ export const updatePrizeSource = async (
 
   const articleId = await findOrCreatePrizeArticle(db, body.name);
   if (isSameDonated && current.contributionId && body.donorId) {
-    const contribution = await db
-      .select({ userId: contributions.userId })
-      .from(contributions)
-      .where(eq(contributions.id, current.contributionId))
-      .get();
-    /* El negocio que se haya elegido en Aportes es de su donante: si cambia el donante, se quita. */
-    const donor = contribution?.userId === body.donorId ? {} : { userId: body.donorId, organizationId: null };
+    /* El donante es el del formulario: la persona, o el negocio con su encargada. */
     await db.batch([
-      db.update(contributions).set({ ...donor, updatedAt: new Date() }).where(eq(contributions.id, current.contributionId)),
+      db
+        .update(contributions)
+        .set({ userId: body.donorId, organizationId: body.organizationId, updatedAt: new Date() })
+        .where(eq(contributions.id, current.contributionId)),
       db
         .update(contributionLines)
         .set({ articleId })

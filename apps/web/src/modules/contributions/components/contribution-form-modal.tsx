@@ -30,7 +30,6 @@ import SolesInput from "@/common/components/soles-input";
 import TextField from "@/common/components/text-field";
 import { todayIso } from "@/common/utils/format-date";
 import { useSaveContribution } from "@/modules/contributions/hooks/use-save-contribution";
-import { useUserOrganizations } from "@/modules/contributions/hooks/use-user-organizations";
 import {
   ELineKind,
   type IContributorIds,
@@ -41,9 +40,8 @@ import {
 } from "@/modules/contributions/utils/contribution-form";
 
 import ArticleFormModal from "./article-form-modal";
-import ContributorSearch, { type TContributor } from "./contributor-search";
+import ContributorField, { type IContributorChoice } from "./contributor-field";
 import NoteField from "./note-field";
-import OrganizationFormModal from "./organization-form-modal";
 
 const FORM_ID = "contribution-form";
 
@@ -86,22 +84,6 @@ interface IContributionFormModalProps {
  * encargada), si fue con oficio y lo que llegó, una línea por cosa. Con oficio y sin nada recibido se elige en qué va;
  * con líneas queda «Recibido». El tipo de línea (dinero o artículo) se elige al agregarla.
  */
-/* Lo elegido en el formulario, armado desde las listas cargadas. */
-const contributorOf = (
-  users: IUserResource[],
-  organizations: IOrganizationResource[],
-  userId: string,
-  organizationId: string,
-): TContributor | null => {
-  const organization = organizationId ? organizations.find((entry) => entry.id === organizationId) : undefined;
-  if (organization) {
-    const owner = users.find((user) => user.id === organization.ownerUserId) ?? null;
-    return { kind: "ORGANIZATION", organization, owner };
-  }
-  const user = userId ? users.find((entry) => entry.id === userId) : undefined;
-  return user ? { kind: "PERSON", user } : null;
-};
-
 export default function ContributionFormModal({
   open,
   projectId,
@@ -119,10 +101,6 @@ export default function ContributionFormModal({
   onClose,
 }: IContributionFormModalProps) {
   const SaveContribution = useSaveContribution();
-  const SaveOrganization = useUserOrganizations();
-  const [organizationDraft, setOrganizationDraft] = useState<string | null>(null);
-  /* El negocio elegido, abierto para corregirle el nombre u otro dato. */
-  const [organizationEdit, setOrganizationEdit] = useState<IOrganizationResource | null>(null);
   const [articleDraft, setArticleDraft] = useState<{ index: number; name: string } | null>(null);
 
   const form = useForm({
@@ -158,11 +136,9 @@ export default function ContributionFormModal({
     label: article.name,
     description: articleUnitLabels[article.unit].plural,
   }));
-  const contributor = contributorOf(users, organizations, userId, organizationId);
-
-  const chooseContributor = (chosen: TContributor | null) => {
-    form.setFieldValue("userId", chosen?.kind === "PERSON" ? chosen.user.id : "");
-    form.setFieldValue("organizationId", chosen?.kind === "ORGANIZATION" ? chosen.organization.id : "");
+  const chooseContributor = (choice: IContributorChoice) => {
+    form.setFieldValue("userId", choice.userId);
+    form.setFieldValue("organizationId", choice.organizationId);
   };
 
   const addLine = (kind: ELineKind) =>
@@ -204,16 +180,15 @@ export default function ContributionFormModal({
               {(field) => (
                 <div className="space-y-2">
                   <Label htmlFor={field.name}>Quién apoya</Label>
-                  <ContributorSearch
+                  <ContributorField
                     id={field.name}
                     users={users}
                     organizations={organizations}
-                    value={contributor}
+                    value={{ userId, organizationId }}
                     isInvalid={field.state.meta.errors.length > 0}
                     onChange={chooseContributor}
                     onUserCreated={onUserCreated}
-                    onStartCreateOrganization={setOrganizationDraft}
-                    onEditOrganization={setOrganizationEdit}
+                    onOrganizationSaved={onOrganizationSaved}
                   />
                   <FieldError errors={field.state.meta.errors} />
                 </div>
@@ -448,33 +423,6 @@ export default function ContributionFormModal({
           </form.Field>
         </form>
       </Modal>
-
-      <OrganizationFormModal
-        open={organizationDraft !== null}
-        ownerChoice={{ users, onUserCreated }}
-        initialName={organizationDraft ?? ""}
-        onSubmit={(payload, ownerUserId) => SaveOrganization.saveHandler(ownerUserId, payload)}
-        onSaved={(organization) => {
-          onOrganizationSaved(organization);
-          form.setFieldValue("userId", "");
-          form.setFieldValue("organizationId", organization.id);
-        }}
-        onClose={() => setOrganizationDraft(null)}
-      />
-
-      {/* Al guardar, la lista de negocios se entera y la card muestra el nombre nuevo. */}
-      <OrganizationFormModal
-        open={organizationEdit !== null}
-        organization={organizationEdit ?? undefined}
-        ownerName={contributor?.kind === "ORGANIZATION" && contributor.owner ? fullName(contributor.owner) : undefined}
-        onSubmit={(payload) =>
-          organizationEdit
-            ? SaveOrganization.saveHandler(organizationEdit.ownerUserId, payload, organizationEdit)
-            : Promise.resolve(null)
-        }
-        onSaved={onOrganizationSaved}
-        onClose={() => setOrganizationEdit(null)}
-      />
 
       <ArticleFormModal
         open={articleDraft !== null}

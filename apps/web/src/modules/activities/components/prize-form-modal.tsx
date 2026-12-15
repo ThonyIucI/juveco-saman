@@ -14,6 +14,7 @@ import {
 } from "@juveco/shared/activity-prizes";
 import { INVALID_SOLES_MESSAGE, parseSoles, toSolesInput } from "@juveco/shared/money";
 import { PERSON_NOTE_LENGTH_MESSAGE, PERSON_NOTE_MAX_LENGTH } from "@juveco/shared/people";
+import type { IOrganizationResource } from "@juveco/shared/organizations";
 import type { IUserResource } from "@juveco/shared/users";
 import { useForm, useStore } from "@tanstack/react-form";
 import { Gift, ShoppingBag } from "lucide-react";
@@ -28,7 +29,7 @@ import SolesInput from "@/common/components/soles-input";
 import TextField from "@/common/components/text-field";
 import { useCreateActivityPrize } from "@/modules/activities/hooks/use-create-activity-prize";
 import { useUpdateActivityPrize } from "@/modules/activities/hooks/use-update-activity-prize";
-import UserSearch from "@/modules/users/components/user-search";
+import ContributorField from "@/modules/contributions/components/contributor-field";
 
 const FORM_ID = "prize-form";
 
@@ -43,11 +44,12 @@ const formSchema = z
     name: z.string().trim().min(1, PRIZE_NAME_REQUIRED_MESSAGE).max(PRIZE_NAME_MAX_LENGTH, PRIZE_NAME_LENGTH_MESSAGE),
     origin: z.enum([EPrizeOrigin.DONATED, EPrizeOrigin.PURCHASED]),
     donorId: z.string(),
+    organizationId: z.string(),
     cost: z.string(),
     note: z.string().max(PERSON_NOTE_MAX_LENGTH, PERSON_NOTE_LENGTH_MESSAGE),
   })
   .superRefine((value, context) => {
-    if (value.origin === EPrizeOrigin.DONATED && !value.donorId) {
+    if (value.origin === EPrizeOrigin.DONATED && !value.donorId && !value.organizationId) {
       context.addIssue({ code: "custom", path: ["donorId"], message: PRIZE_DONOR_REQUIRED_MESSAGE });
     }
     if (value.origin === EPrizeOrigin.PURCHASED) {
@@ -64,7 +66,9 @@ type TPrizeFormValues = z.input<typeof formSchema>;
 const buildDefaults = (prize?: IActivityPrizeResource): TPrizeFormValues => ({
   name: prize?.name ?? "",
   origin: prize?.origin ?? EPrizeOrigin.DONATED,
-  donorId: prize?.donor?.id ?? "",
+  /* Con negocio se guarda solo el negocio: la persona sale de él. */
+  donorId: prize?.organization ? "" : (prize?.donor?.id ?? ""),
+  organizationId: prize?.organization?.id ?? "",
   cost: prize?.cost === null || prize?.cost === undefined ? "" : toSolesInput(prize.cost),
   note: prize?.note ?? "",
 });
@@ -74,7 +78,8 @@ const toPayload = (value: TPrizeFormValues): IActivityPrizeInput => {
   return {
     name: value.name.trim(),
     origin: value.origin,
-    donorId: isDonated ? value.donorId : null,
+    donorId: isDonated && !value.organizationId ? value.donorId : null,
+    organizationId: isDonated && value.organizationId ? value.organizationId : null,
     cost: isDonated ? null : parseSoles(value.cost),
     note: value.note.trim() || null,
   };
@@ -85,20 +90,27 @@ interface IPrizeFormModalProps {
   activityId: string;
   /** Sin premio: nuevo. Con premio: edición. */
   prize?: IActivityPrizeResource;
-  /** Las personas para elegir al donante. */
+  /** Las personas y los negocios para elegir al donante. */
   users: IUserResource[];
+  organizations: IOrganizationResource[];
   onUserCreated: (user: IUserResource) => void;
+  onOrganizationSaved: (organization: IOrganizationResource) => void;
   onSaved: (prize: IActivityPrizeResource) => void;
   onClose: () => void;
 }
 
-/** Un premio: nombre, si fue donado (y por quién) o comprado (y cuánto costó), y una nota. */
+/**
+ * Un premio: nombre, si fue donado (y por quién: una persona o un negocio) o comprado (y cuánto
+ * costó), y una nota.
+ */
 export default function PrizeFormModal({
   open,
   activityId,
   prize,
   users,
+  organizations,
   onUserCreated,
+  onOrganizationSaved,
   onSaved,
   onClose,
 }: IPrizeFormModalProps) {
@@ -216,14 +228,24 @@ export default function PrizeFormModal({
                 {(field) => (
                   <div className="space-y-2">
                     <Label htmlFor={field.name}>Lo donó</Label>
-                    <UserSearch
-                      id={field.name}
-                      users={users}
-                      value={users.find((user) => user.id === field.state.value) ?? null}
-                      isInvalid={field.state.meta.errors.length > 0}
-                      onChange={(user) => field.handleChange(user?.id ?? "")}
-                      onCreated={onUserCreated}
-                    />
+                    {/* Una persona o un negocio, con el mismo buscador de Aportes (Thony, 2026-12-14). */}
+                    <form.Subscribe selector={(state) => state.values.organizationId}>
+                      {(organizationId) => (
+                        <ContributorField
+                          id={field.name}
+                          users={users}
+                          organizations={organizations}
+                          value={{ userId: field.state.value, organizationId }}
+                          isInvalid={field.state.meta.errors.length > 0}
+                          onChange={(choice) => {
+                            field.handleChange(choice.userId);
+                            form.setFieldValue("organizationId", choice.organizationId);
+                          }}
+                          onUserCreated={onUserCreated}
+                          onOrganizationSaved={onOrganizationSaved}
+                        />
+                      )}
+                    </form.Subscribe>
                     <FieldError errors={field.state.meta.errors} />
                   </div>
                 )}

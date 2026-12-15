@@ -1,12 +1,14 @@
 /**
- * Premios de una actividad (acordado 2026-11-07). Un premio es **donado** (por una persona;
- * si dona un negocio, va en la nota) o **comprado** (con su costo, que se resta de lo
+ * Premios de una actividad (acordado 2026-11-07). Un premio es **donado** (por una persona o,
+ * desde 2026-12-14, por un negocio) o **comprado** (con su costo, que se resta de lo
  * recaudado en el balance). Los ganadores se ven después.
  *
  * Desde 2026-12-09 el donado se guarda como un aporte de la actividad y el comprado como una
  * compra; el formulario del premio sigue igual y el donante y el costo se leen de ahí.
  */
 import type { IActivityItemPerson } from "./activity-items";
+import type { IOrganizationSummary } from "./organizations";
+import { fullName } from "./people";
 
 export const EPrizeOrigin = {
   DONATED: "DONATED",
@@ -56,8 +58,10 @@ export interface IActivityPrizeResource {
   activityId: string;
   name: string;
   origin: TPrizeOrigin;
-  /** Solo si es donado. */
+  /** Solo si es donado: la persona, o la encargada del negocio que lo donó. */
   donor: IActivityItemPerson | null;
+  /** Solo si lo donó un negocio (Thony, 2026-12-14). */
+  organization: IOrganizationSummary | null;
   /** Solo si es comprado; en soles con dos decimales. */
   cost: number | null;
   note: string | null;
@@ -66,11 +70,19 @@ export interface IActivityPrizeResource {
   createdAt: string;
 }
 
-/** Lo que se escribe al crear o editar un premio. Donado lleva `donorId`; comprado, `cost`. */
+/**
+ * Lo que se escribe al crear o editar un premio. Donado lleva `donorId` (una persona) u
+ * `organizationId` (un negocio, que ya trae a su encargada); comprado, `cost`.
+ */
 export interface IActivityPrizeInput {
   name: string;
   origin: TPrizeOrigin;
   donorId: string | null;
+  organizationId: string | null;
   cost: number | null;
   note: string | null;
 }
+
+/** Quién lo donó, para mostrarlo: el negocio si lo hay; si no, la persona. */
+export const prizeDonorNameOf = (prize: Pick<IActivityPrizeResource, "donor" | "organization">): string | null =>
+  prize.organization?.name ?? (prize.donor ? fullName(prize.donor) : null);

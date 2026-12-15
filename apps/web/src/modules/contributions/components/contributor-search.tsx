@@ -38,17 +38,19 @@ interface IContributorSearchProps {
 /* Lucide no trae «tienda con +»: la tienda con un + chico en la esquina, como `UserRoundPlus`. */
 function StorePlusIcon() {
   return (
-    <span aria-hidden className="relative size-5">
-      <Store className="size-5" />
-      <Plus strokeWidth={3} className="absolute -right-1 -bottom-1 size-3 rounded-full bg-background" />
+    <span aria-hidden className="relative size-4">
+      <Store className="size-4" />
+      <Plus strokeWidth={3} className="absolute -right-1 -bottom-1 size-2.5 rounded-full bg-background" />
     </span>
   );
 }
 
+/* Filas compactas (Thony, 2026-12-14): en una modal tienen que verse varias sin desplazar. */
 const optionClassName =
-  "flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted";
+  "flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-muted";
 const createClassName =
-  "flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left font-medium text-primary transition-colors hover:bg-muted";
+  "flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm font-medium text-primary transition-colors hover:bg-muted";
+const ICON_CIRCLE_CLASS = "flex size-8 shrink-0 items-center justify-center rounded-full";
 
 /**
  * Un solo buscador para quién apoya (Thony, 2026-12-09): personas y negocios juntos. El negocio
@@ -225,11 +227,15 @@ export default function ContributorSearch({
           onKeyDown={handleKeyDown}
         />
 
+        {/*
+          En el flujo y no flotando (Thony, 2026-12-14): dentro de una modal, una lista flotante
+          queda cortada por el borde; así empuja lo de abajo y la modal crece o se desplaza.
+        */}
         {isListShown && (
           <ul
             id={listId}
             role="listbox"
-            className="absolute inset-x-0 top-full z-20 mt-2 max-h-96 overflow-y-auto rounded-2xl bg-popover p-1.5 shadow-elevated"
+            className="mt-1.5 max-h-72 overflow-y-auto rounded-xl border border-border bg-popover p-1"
           >
             <li role="option" aria-selected={false}>
               <button
@@ -238,8 +244,8 @@ export default function ContributorSearch({
                 onClick={startCreatePerson}
                 className={createClassName}
               >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                  <UserRoundPlus className="size-5" />
+                <span className={`${ICON_CIRCLE_CLASS} bg-primary/10`}>
+                  <UserRoundPlus className="size-4" />
                 </span>
                 <span className="truncate">Crear persona «{term.trim()}»</span>
               </button>
@@ -251,7 +257,7 @@ export default function ContributorSearch({
                 onClick={startCreateOrganization}
                 className={createClassName}
               >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10">
+                <span className={`${ICON_CIRCLE_CLASS} bg-primary/10`}>
                   <StorePlusIcon />
                 </span>
                 <span className="truncate">Crear negocio «{term.trim()}»</span>
@@ -269,13 +275,13 @@ export default function ContributorSearch({
                     onClick={() => chooseOrganization(organization)}
                     className={optionClassName}
                   >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                      <Icon className="size-5" />
+                    <span className={`${ICON_CIRCLE_CLASS} bg-muted text-muted-foreground`}>
+                      <Icon className="size-4" />
                     </span>
-                    <span className="min-w-0">
+                    <span className="min-w-0 leading-tight">
                       <span className="block truncate font-medium text-foreground">{organization.name}</span>
                       {owner && (
-                        <span className="block truncate text-sm text-muted-foreground">de {fullName(owner)}</span>
+                        <span className="block truncate text-xs text-muted-foreground">de {fullName(owner)}</span>
                       )}
                     </span>
                   </button>
@@ -291,11 +297,11 @@ export default function ContributorSearch({
                   onClick={() => choosePerson(user)}
                   className={optionClassName}
                 >
-                  <InitialsAvatar name={fullName(user)} color={avatarColorOf(fullName(user))} />
-                  <span className="min-w-0">
+                  <InitialsAvatar name={fullName(user)} color={avatarColorOf(fullName(user))} className="size-8 text-xs" />
+                  <span className="min-w-0 leading-tight">
                     <span className="block truncate font-medium text-foreground">{fullName(user)}</span>
                     {user.phone && (
-                      <span className="block truncate text-muted-foreground tabular-nums">
+                      <span className="block truncate text-xs text-muted-foreground tabular-nums">
                         +{user.phone.countryPrefix} {user.phone.number}
                       </span>
                     )}
@@ -305,7 +311,7 @@ export default function ContributorSearch({
             ))}
 
             {businesses.length === 0 && people.length === 0 && (
-              <li className="flex items-center gap-2 px-3 py-2.5 text-muted-foreground">
+              <li className="flex items-center gap-2 px-2.5 py-1.5 text-sm text-muted-foreground">
                 <Store aria-hidden className="size-4" />
                 Nadie con «{term.trim()}»
               </li>

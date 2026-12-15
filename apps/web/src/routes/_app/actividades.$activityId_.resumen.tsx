@@ -39,6 +39,7 @@ import { useListActivityPrizes } from "@/modules/activities/hooks/use-list-activ
 import { useSetPrizeWinner } from "@/modules/activities/hooks/use-set-prize-winner";
 import type { TMovementKind } from "@/modules/activities/utils/movements";
 import ContributionsSection from "@/modules/contributions/components/contributions-section";
+import { useListOrganizations } from "@/modules/contributions/hooks/use-list-organizations";
 import ActivityPurchasesSection from "@/modules/supplies/components/activity-purchases-section";
 import { useListUsers } from "@/modules/users/hooks/use-list-users";
 
@@ -110,6 +111,7 @@ function ActivitySummaryPage() {
   const ListActivityExpenses = useListActivityMovements("expense");
   const ListActivityItems = useListActivityItems();
   const ListUsers = useListUsers();
+  const ListOrganizations = useListOrganizations();
   const DeleteActivityPrize = useDeleteActivityPrize();
   const DeleteActivityIncome = useDeleteActivityMovement("income");
   const DeleteActivityExpense = useDeleteActivityMovement("expense");
@@ -125,9 +127,10 @@ function ActivitySummaryPage() {
 
   const movementListOf = (kind: TMovementKind) => (kind === "income" ? ListActivityIncomes : ListActivityExpenses);
 
-  /* Las personas también: el donante se elige de ahí. */
+  /* Las personas y los negocios también: el donante se elige de ahí. */
   const loadAll = (signal?: AbortSignal) =>
     Promise.all([
+      ListOrganizations.handler(signal),
       GetActivity.handler(activityId, signal),
       GetActivitySummary.handler(activityId, signal),
       GetActivityBalance.handler(activityId, signal),
@@ -381,7 +384,9 @@ function ActivitySummaryPage() {
         activityId={activityId}
         prize={prizeForm?.entry}
         users={ListUsers.users}
+        organizations={ListOrganizations.organizations}
         onUserCreated={ListUsers.onUpsert}
+        onOrganizationSaved={ListOrganizations.onUpsert}
         onSaved={handlePrizeSaved}
         onClose={() => setPrizeForm(null)}
       />

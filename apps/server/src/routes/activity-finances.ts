@@ -5,6 +5,7 @@ import { activityItemPayments } from "@juveco/db/schema/activity-item-payments";
 import { activityItems } from "@juveco/db/schema/activity-items";
 import { activityPrizes } from "@juveco/db/schema/activity-prizes";
 import { contributions } from "@juveco/db/schema/contributions";
+import { organizations } from "@juveco/db/schema/organizations";
 import { purchaseLines } from "@juveco/db/schema/supplies";
 import { users } from "@juveco/db/schema/users";
 import {
@@ -60,6 +61,9 @@ export const ACTIVITY_FINANCE_ROUTES = {
 const PRIZE_NOT_FOUND = "No encontramos ese premio.";
 const EXPENSE_NOT_FOUND = "No encontramos ese gasto.";
 const DONOR_NOT_FOUND = "No encontramos a quien lo donó.";
+const DONOR_ORGANIZATION_NOT_FOUND = "No encontramos el negocio que lo donó.";
+/* Los ids son UUID: de sobra. */
+const ID_MAX_LENGTH = 64;
 
 const collapseSpaces = (value: string) => value.replace(/\s+/g, " ");
 
@@ -74,25 +78,32 @@ const prizeSchema = z
   .object({
     name: requiredText(PRIZE_NAME_MAX_LENGTH, PRIZE_NAME_REQUIRED_MESSAGE, PRIZE_NAME_LENGTH_MESSAGE),
     origin: z.enum(PRIZE_ORIGINS, PRIZE_ORIGIN_REQUIRED_MESSAGE),
-    donorId: z.string().min(1).nullable().optional(),
+    donorId: z.string().min(1).max(ID_MAX_LENGTH).nullable().optional(),
+    organizationId: z.string().min(1).max(ID_MAX_LENGTH).nullable().optional(),
     cost: priceSchema.nullable().optional(),
     note: noteSchema.optional(),
   })
   .superRefine((body, context) => {
-    if (body.origin === EPrizeOrigin.DONATED && !body.donorId) {
+    if (body.origin === EPrizeOrigin.DONATED && !body.donorId && !body.organizationId) {
       context.addIssue({ code: "custom", path: ["donorId"], message: PRIZE_DONOR_REQUIRED_MESSAGE });
     }
     if (body.origin === EPrizeOrigin.PURCHASED && (body.cost === null || body.cost === undefined)) {
       context.addIssue({ code: "custom", path: ["cost"], message: PRIZE_COST_REQUIRED_MESSAGE });
     }
   })
-  .transform((body) => ({
-    name: body.name,
-    origin: body.origin,
-    donorId: body.origin === EPrizeOrigin.DONATED ? (body.donorId ?? null) : null,
-    cost: body.origin === EPrizeOrigin.PURCHASED ? (body.cost ?? null) : null,
-    note: body.note ?? null,
-  }));
+  .transform((body) => {
+    const isDonated = body.origin === EPrizeOrigin.DONATED;
+    /* Con negocio se guarda el negocio: la persona sale de él (su encargada), como en Aportes. */
+    const organizationId = isDonated ? (body.organizationId ?? null) : null;
+    return {
+      name: body.name,
+      origin: body.origin,
+      donorId: isDonated && !organizationId ? (body.donorId ?? null) : null,
+      organizationId,
+      cost: body.origin === EPrizeOrigin.PURCHASED ? (body.cost ?? null) : null,
+      note: body.note ?? null,
+    };
+  });
 
 const expenseSchema = z.object({
   concept: requiredText(EXPENSE_CONCEPT_MAX_LENGTH, EXPENSE_CONCEPT_REQUIRED_MESSAGE, EXPENSE_CONCEPT_LENGTH_MESSAGE),
@@ -110,6 +121,7 @@ const winners = alias(users, "winners");
 interface IPrizeRow {
   prize: typeof activityPrizes.$inferSelect;
   donor: typeof users.$inferSelect | null;
+  organization: typeof organizations.$inferSelect | null;
   cost: number | null;
   winningItem: typeof activityItems.$inferSelect | null;
   winner: typeof users.$inferSelect | null;
@@ -127,12 +139,23 @@ const toPersonName = (person: {
   maternalLastName: person.maternalLastName,
 });
 
-export const toPrizeResource = ({ prize, donor, cost, winningItem, winner }: IPrizeRow): IActivityPrizeResource => ({
+export const toPrizeResource = ({
+  prize,
+  donor,
+  organization,
+  cost,
+  winningItem,
+  winner,
+}: IPrizeRow): IActivityPrizeResource => ({
   id: prize.id,
   activityId: prize.activityId,
   name: prize.name,
   origin: prize.origin,
   donor: prize.origin === EPrizeOrigin.DONATED && donor ? toPersonName(donor) : null,
+  organization:
+    prize.origin === EPrizeOrigin.DONATED && organization
+      ? { id: organization.id, type: organization.type, name: organization.name }
+      : null,
   cost: prize.origin === EPrizeOrigin.PURCHASED && cost !== null ? Number(cost) : null,
   note: prize.note,
   winner:
@@ -163,13 +186,24 @@ const prizeCost = sql<number | null>`(
   where ${purchaseLines.purchaseId} = ${activityPrizes.purchaseId}
 )`;
 
-/* El donante es la persona del aporte; el costo, el total de la compra (acordado 2026-12-09). */
+/*
+  El donante es la persona del aporte y, si lo dio un negocio, también el negocio; el costo, el
+  total de la compra (acordado 2026-12-09).
+*/
 export const selectPrizes = (db: TDb) =>
   db
-    .select({ prize: activityPrizes, donor: users, cost: prizeCost, winningItem: winningItems, winner: winners })
+    .select({
+      prize: activityPrizes,
+      donor: users,
+      organization: organizations,
+      cost: prizeCost,
+      winningItem: winningItems,
+      winner: winners,
+    })
     .from(activityPrizes)
     .leftJoin(contributions, eq(contributions.id, activityPrizes.contributionId))
     .leftJoin(users, eq(users.id, contributions.userId))
+    .leftJoin(organizations, eq(organizations.id, contributions.organizationId))
     .leftJoin(winningItems, eq(winningItems.id, activityPrizes.winningItemId))
     .leftJoin(winners, eq(winners.id, winningItems.buyerId));
 
@@ -208,14 +242,33 @@ const findExpense = async (db: TDb, activityId: string, expenseId: string) => {
   return row;
 };
 
-const assertDonorExists = async (db: TDb, donorId: string | null) => {
-  if (!donorId) {
-    return;
+/*
+  Quién lo donó, ya comprobado: la persona elegida o, si se eligió un negocio, su encargada con
+  el negocio (como en Aportes). Comprado no tiene donante.
+*/
+const resolvePrizeDonor = async (
+  db: TDb,
+  body: { donorId: string | null; organizationId: string | null },
+): Promise<{ donorId: string | null; organizationId: string | null }> => {
+  if (body.organizationId) {
+    const organization = await db
+      .select({ ownerUserId: organizations.ownerUserId })
+      .from(organizations)
+      .where(eq(organizations.id, body.organizationId))
+      .get();
+    if (!organization) {
+      throw badRequest(DONOR_ORGANIZATION_NOT_FOUND);
+    }
+    return { donorId: organization.ownerUserId, organizationId: body.organizationId };
   }
-  const donor = await db.select({ id: users.id }).from(users).where(eq(users.id, donorId)).get();
+  if (!body.donorId) {
+    return { donorId: null, organizationId: null };
+  }
+  const donor = await db.select({ id: users.id }).from(users).where(eq(users.id, body.donorId)).get();
   if (!donor) {
     throw badRequest(DONOR_NOT_FOUND);
   }
+  return { donorId: body.donorId, organizationId: null };
 };
 
 const sumOf = (column: AnyColumn) => sql<number>`coalesce(sum(${column}), 0)`.mapWith(Number);
@@ -325,9 +378,9 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
     const activity = await findActivity(db, context.req.param("id"));
     await assertActivityOpen(db, activity);
     const sourceContext = prizeContextOf(activity, context.get("user").id);
-    await assertDonorExists(db, body.donorId);
+    const donor = await resolvePrizeDonor(db, body);
 
-    const source = await createPrizeSource(db, sourceContext, body);
+    const source = await createPrizeSource(db, sourceContext, { ...body, ...donor });
     const id = newId();
     await db
       .insert(activityPrizes)
@@ -347,9 +400,9 @@ export const activityFinanceRoutes = new Hono<TAppEnv>()
     await assertActivityOpen(db, activity);
     const sourceContext = prizeContextOf(activity, context.get("user").id);
     const { prize } = await findPrize(db, activityId, prizeId);
-    await assertDonorExists(db, body.donorId);
+    const donor = await resolvePrizeDonor(db, body);
 
-    const source = await updatePrizeSource(db, sourceContext, sourceIdsOf(prize), body);
+    const source = await updatePrizeSource(db, sourceContext, sourceIdsOf(prize), { ...body, ...donor });
     await db
       .update(activityPrizes)
       .set({ name: body.name, origin: body.origin, note: body.note, ...source })

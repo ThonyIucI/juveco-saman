@@ -8,6 +8,7 @@ import { users } from "@juveco/db/schema/users";
 import { type TActivityType, activityItemLabels } from "@juveco/shared/activities";
 import type { IActivityBalance } from "@juveco/shared/activity-expenses";
 import { roundSoles } from "@juveco/shared/money";
+import { prizeDonorNameOf } from "@juveco/shared/activity-prizes";
 import { fullName } from "@juveco/shared/people";
 import {
   EPublicIncomeSource,
@@ -200,7 +201,8 @@ const toPublicProject = async (db: TDb, project: typeof projects.$inferSelect): 
       prizes: ownPrizes.map(
         (prize): IPublicPrize => ({
           name: prize.name,
-          donorName: prize.donor ? fullName(prize.donor) : null,
+          /* Si lo donó un negocio, el negocio (Thony, 2026-12-14). */
+          donorName: prizeDonorNameOf(prize),
           winner: prize.winner ? { serial: prize.winner.serial, name: fullName(prize.winner.buyer) } : null,
         }),
       ),
@@ -208,7 +210,10 @@ const toPublicProject = async (db: TDb, project: typeof projects.$inferSelect): 
   });
 
   const supporters = uniqueConcepts(
-    prizes.flatMap((prize) => (prize.donor ? [fullName(prize.donor)] : [])),
+    prizes.flatMap((prize) => {
+      const donorName = prizeDonorNameOf(prize);
+      return donorName ? [donorName] : [];
+    }),
   ).sort((first, second) => first.localeCompare(second, "es"));
 
   return {
